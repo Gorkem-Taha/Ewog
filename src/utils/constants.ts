@@ -1,21 +1,3 @@
-/*
- * Vencord, a modification for Discord's desktop app
- * Copyright (c) 2022 Vendicated and contributors
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
-*/
-
 export const REACT_GLOBAL = "Vencord.Webpack.Common.React";
 
 // Vencord
@@ -720,7 +702,7 @@ export const Devs = /* #__PURE__*/ Object.freeze({
     }
 } satisfies Record<string, Dev>);
 
-export const EquicordDevs = Object.freeze({
+export const EwogDevs = Object.freeze({
     lethied: {
         name: "lethied",
         id: 892246841016590386n
@@ -1505,9 +1487,9 @@ export const VencordDevsById = /* #__PURE__*/ (() =>
     ))
 )() as Record<string, Dev>;
 
-export const EquicordDevsById = /* #__PURE__*/ (() =>
+export const EwogDevsById = /* #__PURE__*/ (() =>
     Object.freeze(Object.fromEntries(
-        Object.entries(EquicordDevs)
+        Object.entries(EwogDevs)
             .filter(d => d[1].id !== 0n)
             .map(([_, v]) => [v.id, v] as const)
     ))

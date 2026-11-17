@@ -20,7 +20,6 @@ catalog:
     "@vap/shiki": "0.10.5"
     "diff": "^9.0.0"
     "esbuild": "^0.28.2"
-    "eslint-plugin-simple-header": "^1.2.1"
     "eslint-plugin-simple-import-sort": "^14.0.0"
     "fflate": "^0.8.3"
     "fs-extra": "^11.3.6"
@@ -70,4 +69,4 @@ minimumReleaseAge: 7
 minimumReleaseAgeExclude:
     - "@song-spotlight/api"
     - "@vencord/*"
-    - "@equicord/*"
+    - "@ewog/*"

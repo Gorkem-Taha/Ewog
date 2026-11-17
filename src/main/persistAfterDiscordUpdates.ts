@@ -1,9 +1,3 @@
-/*
- * Vencord, a Discord client mod
- * Copyright (c) 2026 Vendicated and contributors
- * SPDX-License-Identifier: GPL-3.0-or-later
- */
-
 /**
  * fallback for `hostUpdateHook.ts`. scans for a newer squirrel sibling
  * `app-VERSION` directory on quit and re-applies the patch there.
@@ -22,7 +16,7 @@ function patchLatest() {
         const stale = findStaleSibling(dirname(process.execPath));
         if (stale) patchResourcesDir(stale, join(__dirname, "patcher.js"));
     } catch (err) {
-        console.error("[Equicord] Failed to repatch latest host update", err);
+        console.error("[Ewog] Failed to repatch latest host update", err);
     }
 }
 

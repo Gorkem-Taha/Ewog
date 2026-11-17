@@ -1,9 +1,3 @@
-/*
- * Vencord, a Discord client mod
- * Copyright (c) 2025 Vendicated and contributors
- * SPDX-License-Identifier: GPL-3.0-or-later
- */
-
 // https://css-tricks.com/converting-color-spaces-in-javascript/
 export function hexToHSL(hexCode: string) {
     // Hex => RGB normalized to 0-1

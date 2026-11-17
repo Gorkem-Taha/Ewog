@@ -1,9 +1,3 @@
-/*
- * Vencord, a Discord client mod
- * Copyright (c) 2025 Vendicated and contributors
- * SPDX-License-Identifier: GPL-3.0-or-later
- */
-
 import { Text, type TextProps, type TextSize, type TextWeight } from "./Text";
 
 export type HeadingTag = `h${1 | 2 | 3 | 4 | 5 | 6}`;

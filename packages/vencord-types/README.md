@@ -1,11 +1,11 @@
-# Equicord Types
+# Ewog Types
 
-Typings for Equicord's api, published to npm
+Typings for Ewog's api, published to npm
 
 ```sh
-npm i @equicord/types
+npm i @ewog/types
 
-yarn add @equicord/types
+yarn add @ewog/types
 
-pnpm add @equicord/types
+pnpm add @ewog/types
 ```

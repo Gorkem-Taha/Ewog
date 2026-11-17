@@ -3,15 +3,15 @@
     "version": "1.15.17.3",
     "private": "true",
     "description": "The other cutest Discord client mod",
-    "homepage": "https://github.com/Equicord/Equicord#readme",
+    "homepage": "https://github.com/Gorkem-Taha/Ewog#readme",
     "bugs": {
-        "url": "https://github.com/Equicord/Equicord/issues"
+        "url": "https://github.com/Gorkem-Taha/Ewog/issues"
     },
-    "license": "GPL-3.0-or-later",
-    "author": "Equicord",
+    "license": "UNLICENSED",
+    "author": "Ewog",
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/Equicord/Equicord.git"
+        "url": "git+https://github.com/Gorkem-Taha/Ewog.git"
     },
     "scripts": {
         "build": "node --require=./scripts/suppressExperimentalWarnings.js scripts/build/build.mjs",
@@ -25,12 +25,9 @@
         "watchWeb": "pnpm buildWeb --watch",
         "generateDevsList": "tsx scripts/generateDevsList.ts",
         "generatePluginJson": "tsx scripts/generatePluginList.ts",
-        "generateEquicordPluginJson": "tsx scripts/generatePluginList.ts --equicord",
+        "generateEwogPluginJson": "tsx scripts/generatePluginList.ts --ewog",
         "generateVencordPluginJson": "tsx scripts/generatePluginList.ts --vencord",
         "generateTypes": "tspc --emitDeclarationOnly --declaration --outDir packages/vencord-types --allowJs false",
-        "inject": "node scripts/runInstaller.mjs -- --install",
-        "uninject": "node scripts/runInstaller.mjs -- --uninstall",
-        "repair": "node scripts/runInstaller.mjs -- --repair",
         "lint": "oxlint",
         "fmt": "oxfmt \"**/*.{css,html,json,yml,yaml}\"",
         "fmt:check": "pnpm fmt --check",
@@ -70,7 +67,6 @@
         "@vencord/discord-types": "link:packages/discord-types",
         "diff": "catalog:",
         "esbuild": "catalog:",
-        "eslint-plugin-simple-header": "catalog:",
         "eslint-plugin-simple-import-sort": "catalog:",
         "html-minifier-terser": "catalog:",
         "lodash": "catalog:",

@@ -1,10 +1,10 @@
 {
     "manifest_version": 3,
     "minimum_chrome_version": "111",
-    "name": "Equicord Web",
+    "name": "Ewog Web",
     "description": "The other cutest Discord mod now in your browser",
-    "author": "Equicord",
-    "homepage_url": "https://github.com/Equicord/Equicord",
+    "author": "Ewog",
+    "homepage_url": "https://github.com/Gorkem-Taha/Ewog",
     "icons": {
         "128": "icon.png"
     },
@@ -24,7 +24,7 @@
         {
             "run_at": "document_start",
             "matches": ["*://*.discord.com/*"],
-            "js": ["dist/Equicord.js"],
+            "js": ["dist/Ewog.js"],
             "all_frames": true,
             "world": "MAIN"
         }

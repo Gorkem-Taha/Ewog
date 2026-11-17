@@ -1,9 +1,3 @@
-/*
- * Vencord, a Discord client mod
- * Copyright (c) 2023 Vendicated and contributors
- * SPDX-License-Identifier: GPL-3.0-or-later
- */
-
 import { Decoration } from "@plugins/decor/lib/api";
 import { decorationToAvatarDecoration } from "@plugins/decor/lib/utils/decoration";
 import { ContextMenuApi } from "@webpack/common";

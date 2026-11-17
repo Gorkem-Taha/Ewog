@@ -1,13 +1,13 @@
 {
-    "name": "@equicord/discord-types",
+    "name": "@ewog/discord-types",
     "version": "1.15.17",
-    "private": false,
+    "private": true,
     "description": "Typescript definitions for the webpack modules of the Discord Web app",
-    "license": "LGPL-3.0-or-later",
-    "author": "Equicord & Vencord Contributors",
+    "license": "UNLICENSED",
+    "author": "Ewog",
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/Equicord/Equicord.git",
+        "url": "git+https://github.com/Gorkem-Taha/Ewog.git",
         "directory": "packages/discord-types"
     },
     "type": "module",

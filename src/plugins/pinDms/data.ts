@@ -1,9 +1,3 @@
-/*
- * Vencord, a Discord client mod
- * Copyright (c) 2024 Vendicated and contributors
- * SPDX-License-Identifier: GPL-3.0-or-later
- */
-
 import { PinOrder, settings } from "@plugins/pinDms";
 import { useForceUpdater } from "@utils/react";
 import { PrivateChannelSortStore, UserStore } from "@webpack/common";

@@ -1,9 +1,3 @@
-/*
- * Vencord, a Discord client mod
- * Copyright (c) 2026 Vendicated and contributors
- * SPDX-License-Identifier: GPL-3.0-or-later
- */
-
 // Remuxes the Opus packets of a WebM file (as produced by Chromium's MediaRecorder) into an Ogg container.
 // Chromium's MediaRecorder can't record Ogg directly, but Discord voice messages must be OggOpus
 

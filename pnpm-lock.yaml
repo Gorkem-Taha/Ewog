@@ -218,9 +218,6 @@ catalogs:
     esbuild:
       specifier: ^0.28.2
       version: 0.28.2
-    eslint-plugin-simple-header:
-      specifier: ^1.2.1
-      version: 1.2.2
     eslint-plugin-simple-import-sort:
       specifier: ^14.0.0
       version: 14.0.0
@@ -389,9 +386,6 @@ importers:
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
-      eslint-plugin-simple-header:
-        specifier: 'catalog:'
-        version: 1.2.2(eslint@10.13.0(supports-color@7.2.0))
       eslint-plugin-simple-import-sort:
         specifier: 'catalog:'
         version: 14.0.0(eslint@10.13.0(supports-color@7.2.0))
@@ -474,7 +468,7 @@ importers:
         specifier: 'catalog:'
         version: 19.2.3(@types/react@19.2.3)
       '@vencord/discord-types':
-        specifier: workspace:@equicord/discord-types@^
+        specifier: workspace:@ewog/discord-types@^
         version: link:../discord-types
       lodash:
         specifier: 'catalog:'
@@ -1299,11 +1293,6 @@ packages:
   escape-string-regexp@4.0.0:
     resolution: {integrity: sha512-TtpcNJ3XAzx3Gq8sWRzJaVajRs0uVxA2YAkdb1jm2YkPz4G6egUFAyA3n5vtEIZefPk5Wa4UXbKuS5fKkJWdgA==}
     engines: {node: '>=10'}
-
-  eslint-plugin-simple-header@1.2.2:
-    resolution: {integrity: sha512-LO4PejdYPraY5GKd9hutst82yAAL21MGIiFbHKIpoPDOWOW8zz3ZaDdQB3vx/yQGjWd5GifyQ/AGfNkr5c9kPw==}
-    peerDependencies:
-      eslint: '>=8.41.0'
 
   eslint-plugin-simple-import-sort@14.0.0:
     resolution: {integrity: sha512-NUJO0+XFCkk+o5EsAJruTgnfMEpeWrPWeJS15UVF60GgXmqz1BJ9/3hzlvG7lkL8Bubzos5cCLptThbFfPnSMQ==}
@@ -2496,10 +2485,6 @@ snapshots:
   escalade@3.1.2: {}
 
   escape-string-regexp@4.0.0: {}
-
-  eslint-plugin-simple-header@1.2.2(eslint@10.13.0(supports-color@7.2.0)):
-    dependencies:
-      eslint: 10.13.0(supports-color@7.2.0)
 
   eslint-plugin-simple-import-sort@14.0.0(eslint@10.13.0(supports-color@7.2.0)):
     dependencies:

@@ -1,9 +1,3 @@
-/*
- * Vencord, a Discord client mod
- * Copyright (c) 2026 Vendicated and contributors
- * SPDX-License-Identifier: GPL-3.0-or-later
- */
-
 import { BasicMessage, Message } from "@vencord/discord-types";
 import { findByCodeLazy } from "@webpack";
 import { EmojiStore, SelectedGuildStore, showToast } from "@webpack/common";

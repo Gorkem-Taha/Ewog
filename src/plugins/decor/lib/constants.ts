@@ -1,9 +1,3 @@
-/*
- * Vencord, a Discord client mod
- * Copyright (c) 2023 Vendicated and contributors
- * SPDX-License-Identifier: GPL-3.0-or-later
- */
-
 export let BASE_URL = "https://decor.fieryflames.dev";
 export let API_URL = BASE_URL + "/api";
 export let AUTHORIZE_URL = API_URL + "/authorize";

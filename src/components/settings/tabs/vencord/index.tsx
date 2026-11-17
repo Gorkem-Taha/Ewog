@@ -1,9 +1,3 @@
-/*
- * Vencord, a Discord client mod
- * Copyright (c) 2024 Vendicated and contributors
- * SPDX-License-Identifier: GPL-3.0-or-later
- */
-
 import "./VencordTab.css";
 
 import { openNotificationLogModal } from "@api/Notifications/notificationLog";
@@ -156,7 +150,7 @@ function Switches() {
     });
 }
 
-function EquicordSettings() {
+function EwogSettings() {
     return (
         <SettingsTab>
             <Heading>Quick Actions</Heading>
@@ -232,4 +226,4 @@ function EquicordSettings() {
     );
 }
 
-export default wrapTab(EquicordSettings, "Ewog Settings");
+export default wrapTab(EwogSettings, "Ewog Settings");
