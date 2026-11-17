@@ -22,27 +22,27 @@ interface CommonProps {
     repoPending: boolean;
 }
 
-function EquibopSection() {
-    if (!IS_EQUIBOP) return null;
+function EwogDesktopSection() {
+    if (!IS_EWOG_DESKTOP) return null;
 
-    const [isEquibopOutdated] = useAwaiter<boolean>(VesktopNative.app.isOutdated, { fallbackValue: false });
+    const [isEwogDesktopOutdated] = useAwaiter<boolean>(EwogDesktopNative.app.isOutdated, { fallbackValue: false });
 
     return (
         <Flex className={Margins.bottom20} flexDirection="column" gap="1em">
             <Card variant="brand">
-                <Heading tag="h3" className={Margins.bottom8}>Equibop & Ewog</Heading>
-                <Paragraph>Equibop and Ewog are two separate things. This updater is for Ewog.</Paragraph>
+                <Heading tag="h3" className={Margins.bottom8}>EwogDesktop & Ewog</Heading>
+                <Paragraph>EwogDesktop and Ewog are two separate things. This updater is for Ewog.</Paragraph>
                 <Paragraph className={Margins.top8}>
-                    You receive separate popups for Equibop updates. You can also manually update by installing the <Link href="https://equibop.org/install">latest version</Link>.
+                    You receive separate popups for EwogDesktop updates. You can also manually update by installing the <Link href="https://equibop.org/install">latest version</Link>.
                 </Paragraph>
             </Card>
 
-            {isEquibopOutdated && (
+            {isEwogDesktopOutdated && (
                 <Card variant="warning">
-                    <Heading tag="h3" className={Margins.bottom8}>Equibop Outdated</Heading>
+                    <Heading tag="h3" className={Margins.bottom8}>EwogDesktop Outdated</Heading>
                     <Flex flexDirection="column" gap="0.5em">
-                        <Paragraph>Your version of Equibop is outdated!</Paragraph>
-                        <Button variant="link" onClick={() => VesktopNative.app.openUpdater()}>Open Equibop Updater</Button>
+                        <Paragraph>Your version of EwogDesktop is outdated!</Paragraph>
+                        <Button variant="link" onClick={() => EwogDesktopNative.app.openUpdater()}>Open EwogDesktop Updater</Button>
                     </Flex>
                 </Card>
             )}
@@ -67,7 +67,7 @@ function Updater() {
 
     return (
         <SettingsTab>
-            <EquibopSection />
+            <EwogDesktopSection />
             <Heading className={Margins.top16}>Update Preferences</Heading>
             <Paragraph className={Margins.bottom20}>
                 Control how Ewog keeps itself up to date. You can choose to update automatically in the background or be notified when new updates are available.

@@ -1,4 +1,4 @@
-import type { Message } from "@vencord/discord-types";
+import type { Message } from "@ewog/discord-types";
 
 export interface TranslateResponse {
     src: string;

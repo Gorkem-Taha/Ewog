@@ -1,5 +1,5 @@
 import type { MessageObject } from "@api/MessageEvents";
-import type { BasicGuild, Channel, CloudUpload, ConfirmModalProps, Guild, GuildFeatures, GuildProfile, MediaModalItem, MediaModalProps, Message, User } from "@vencord/discord-types";
+import type { BasicGuild, Channel, CloudUpload, ConfirmModalProps, Guild, GuildFeatures, GuildProfile, MediaModalItem, MediaModalProps, Message, User } from "@ewog/discord-types";
 import { ChannelActionCreators, ChannelStore, ComponentDispatch, ConfirmModal, Constants, FluxDispatcher, GuildStore, i18n, InviteActions, MessageActions, openMediaModal, openModal, openUserProfileModal, RestAPI, SelectedChannelStore, SelectedGuildStore, showToast, UserProfileStore, UserSettingsActionCreators, UserUtils } from "@webpack/common";
 import { Except } from "type-fest";
 

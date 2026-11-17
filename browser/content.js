@@ -6,7 +6,7 @@ document.addEventListener(
     "DOMContentLoaded",
     () => {
         window.postMessage({
-            type: "vencord:meta",
+            type: "ewog:meta",
             meta: {
                 EXTENSION_VERSION: browser.runtime.getManifest().version,
                 EXTENSION_BASE_URL: browser.runtime.getURL(""),
@@ -15,7 +15,7 @@ document.addEventListener(
         });
 
         chrome.runtime.onMessage.addListener(request => {
-            window.postMessage({ type: "vencord:keybinds", meta: request.command });
+            window.postMessage({ type: "ewog:keybinds", meta: request.command });
         });
 
         window.addEventListener("message", function(event) {

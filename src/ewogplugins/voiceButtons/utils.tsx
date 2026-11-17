@@ -1,7 +1,7 @@
 import "./styles.css";
 
 import { Button } from "@components/Button";
-import { Icon, User } from "@vencord/discord-types";
+import { Icon, User } from "@ewog/discord-types";
 import { findComponentByCodeLazy } from "@webpack";
 import { ChannelActionCreators, ChannelStore, GuildActions, MediaEngineStore, NavigationRouter, PermissionsBits, PermissionStore, SoundboardStore, Tooltip, UserStore, VoiceActions, VoiceStateStore } from "@webpack/common";
 import { JSX } from "react";

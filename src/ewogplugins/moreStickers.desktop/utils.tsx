@@ -9,7 +9,7 @@ import { FFmpegState } from "./types";
 export const cl = classNameFactory("vc-more-stickers-");
 export const clPicker = (className: string, ...args: any[]) => cl("picker-" + className, ...args);
 
-const Native = VencordNative.pluginHelpers.MoreStickers as PluginNative<typeof import("./native")>;
+const Native = EwogNative.pluginHelpers.MoreStickers as PluginNative<typeof import("./native")>;
 
 export async function nativeFetch(url: string | URL, init?: RequestInit) {
     const { status, type, data } = await Native.fetchLine(url.toString(), init);

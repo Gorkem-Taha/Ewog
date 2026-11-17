@@ -1,8 +1,8 @@
 import { Link } from "@components/Link";
 import { Paragraph } from "@components/Paragraph";
+import { RenderModalProps } from "@ewog/discord-types";
 import { settings } from "@plugins/decor/settings";
 import { DecorationModalClasses, requireAvatarDecorationModal } from "@plugins/decor/ui";
-import { RenderModalProps } from "@vencord/discord-types";
 import { ConfirmModal, openModal } from "@webpack/common";
 
 import { openCreateDecorationModal } from "./CreateDecorationModal";

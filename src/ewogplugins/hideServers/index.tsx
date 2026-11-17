@@ -9,9 +9,9 @@ import {
     removeServerListElement,
     ServerListRenderPosition,
 } from "@api/ServerList";
+import { Guild } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import definePlugin from "@utils/types";
-import { Guild } from "@vencord/discord-types";
 import { Menu, React, SortedGuildStore, useStateFromStores } from "@webpack/common";
 
 import hiddenServersButton from "./components/HiddenServersButton";

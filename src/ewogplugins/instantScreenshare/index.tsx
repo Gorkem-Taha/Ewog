@@ -2,9 +2,9 @@ import { getUserSettingLazy } from "@api/UserSettings";
 import { Heading } from "@components/Heading";
 import { Margins } from "@components/margins";
 import { Paragraph } from "@components/Paragraph";
+import { VoiceState } from "@ewog/discord-types";
 import { Devs, EwogDevs } from "@utils/constants";
 import definePlugin from "@utils/types";
-import { VoiceState } from "@vencord/discord-types";
 import { findByCodeLazy } from "@webpack";
 import { ApplicationStreamingSettingsStore, ChannelStore, MediaEngineStore, PermissionsBits, PermissionStore, SelectedChannelStore, showToast, UserStore, VoiceActions, WindowStore } from "@webpack/common";
 

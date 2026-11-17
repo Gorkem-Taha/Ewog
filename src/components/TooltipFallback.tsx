@@ -1,4 +1,4 @@
-import { Tooltip } from "@vencord/discord-types";
+import { Tooltip } from "@ewog/discord-types";
 
 const NOOP = () => { };
 

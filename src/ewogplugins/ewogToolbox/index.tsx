@@ -1,7 +1,7 @@
 import "./styles.css";
 
 import { HeaderBarButton } from "@api/HeaderBar";
-import { definePluginSettings, migratePluginSettings } from "@api/Settings";
+import { definePluginSettings } from "@api/Settings";
 import { Devs } from "@utils/constants";
 import definePlugin, { OptionType } from "@utils/types";
 import { Popout, useRef, useState } from "@webpack/common";
@@ -26,7 +26,7 @@ function Icon(props: React.SVGProps<SVGSVGElement>) {
     );
 }
 
-function VencordPopoutButton() {
+function EwogPopoutButton() {
     const buttonRef = useRef(null);
     const [show, setShow] = useState(false);
 
@@ -55,7 +55,6 @@ function VencordPopoutButton() {
     );
 }
 
-migratePluginSettings("EwogToolbox", "VencordToolbox");
 export default definePlugin({
     name: "EwogToolbox",
     description: "Adds a button next to the inbox button in the channel header that houses Ewog quick actions",
@@ -65,7 +64,7 @@ export default definePlugin({
     settings,
     headerBarButton: {
         icon: Icon,
-        render: VencordPopoutButton,
+        render: EwogPopoutButton,
         priority: 1337
     }
 });

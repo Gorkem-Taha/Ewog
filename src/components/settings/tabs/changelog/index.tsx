@@ -304,7 +304,7 @@ function ChangelogContent() {
         const checkRecentStatus = async () => {
             try {
                 const lastRepoCheck = await getLastRepositoryCheckHash();
-                const updates = await VencordNative.updater.getUpdates();
+                const updates = await EwogNative.updater.getUpdates();
 
                 if (updates.ok) {
                     const currentRepoHash =
@@ -332,7 +332,7 @@ function ChangelogContent() {
 
         try {
             // check if the repository was recently refreshed and that nothing has changed
-            const updates = await VencordNative.updater.getUpdates();
+            const updates = await EwogNative.updater.getUpdates();
             const lastRepoCheck = await getLastRepositoryCheckHash();
             const currentRepoHash =
                 updates.ok && updates.value.length > 0

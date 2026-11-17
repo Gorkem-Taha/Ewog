@@ -1,7 +1,7 @@
 import { definePluginSettings } from "@api/Settings";
+import { CodecInfo } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import definePlugin, { OptionType } from "@utils/types";
-import { CodecInfo } from "@vencord/discord-types";
 
 const settings = definePluginSettings({
     disableAv1Codec: {

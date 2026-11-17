@@ -1,6 +1,6 @@
+import type { Channel } from "@ewog/discord-types";
+import { ChannelType } from "@ewog/discord-types/enums";
 import { Logger } from "@utils/Logger";
-import type { Channel } from "@vencord/discord-types";
-import { ChannelType } from "@vencord/discord-types/enums";
 import { ChannelStore, GuildChannelStore, GuildStore, PermissionsBits, PermissionStore, RestAPI, showToast } from "@webpack/common";
 
 const logger = new Logger("Dragify");

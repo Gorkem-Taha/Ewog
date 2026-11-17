@@ -4,14 +4,14 @@ import { DecoratorProps } from "@api/MemberListDecorators";
 import { isPluginEnabled } from "@api/PluginManager";
 import { definePluginSettings } from "@api/Settings";
 import { AttachmentIcon, GifIcon, ImageIcon, Microphone, StickerIcon, VideoIcon } from "@components/Icons";
+import { Activity, ApplicationStream, Channel, Message, OnlineStatus, User } from "@ewog/discord-types";
+import { MessageFlags } from "@ewog/discord-types/enums";
 import betterActivities from "@ewogplugins/betterActivities";
 import showMeYourName from "@plugins/showMeYourName";
 import { Devs, EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import { classes, pluralize } from "@utils/misc";
 import definePlugin, { OptionType } from "@utils/types";
-import { Activity, ApplicationStream, Channel, Message, OnlineStatus, User } from "@vencord/discord-types";
-import { MessageFlags } from "@vencord/discord-types/enums";
 import { findByCodeLazy, findByPropsLazy, findComponentByCodeLazy, findCssClassesLazy } from "@webpack";
 import { ChannelStore, ExperimentStore, MessageStore, Parser, RelationshipStore, SnowflakeUtils, UserGuildSettingsStore, UserStore, useStateFromStores } from "@webpack/common";
 

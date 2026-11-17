@@ -1,5 +1,5 @@
 import SettingsPlugin from "@plugins/_core/settings";
-import { gitHashShort } from "@shared/vencordUserAgent";
+import { gitHashShort } from "@shared/ewogUserAgent";
 import { detectClient } from "@utils/detectClient";
 import { React } from "@webpack/common";
 import { JSX } from "react";
@@ -26,8 +26,8 @@ export function makeDevBanner(state?: string): string | JSX.Element {
         .replace(/{chromiumVersion}/g, chromiumVersion)
         .replace(/{clientName}/g, clientInfo.name)
         .replace(/{clientVersion}/g, `v${clientInfo?.version ?? "0.0.0"}`)
-        .replace(/{equibopHash}/g, clientInfo.shortHash ?? "Not Supported")
-        .replace(/{equibopPlatform}/g, `v${clientInfo?.dev ? "Dev Build" : "Standalone"}`)
+        .replace(/{ewogdesktopHash}/g, clientInfo.shortHash ?? "Not Supported")
+        .replace(/{ewogdesktopPlatform}/g, `v${clientInfo?.dev ? "Dev Build" : "Standalone"}`)
         .replace(/\\n|{newline}/g, "__NEWLINE__");
 
     if (!replaced.includes("__NEWLINE__") && !/{.*Icon}/.test(baseFormat)) {

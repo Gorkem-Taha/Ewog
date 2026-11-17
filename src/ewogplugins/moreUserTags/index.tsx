@@ -1,11 +1,11 @@
 import "./styles.css";
 
 import { migratePluginToSettings } from "@api/Settings";
+import { Channel, Message, User } from "@ewog/discord-types";
 import { Devs, EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import { getCurrentChannel, getIntlMessage } from "@utils/discord";
 import definePlugin from "@utils/types";
-import { Channel, Message, User } from "@vencord/discord-types";
 import { ChannelStore, GuildStore, PermissionsBits, SelectedChannelStore, UserStore } from "@webpack/common";
 
 import { computePermissions, Tag, tags } from "./consts";

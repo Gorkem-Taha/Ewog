@@ -1,4 +1,4 @@
-import { QuestRewardType, QuestTaskType } from "@vencord/discord-types/enums";
+import { QuestRewardType, QuestTaskType } from "@ewog/discord-types/enums";
 import type { JSX } from "react";
 
 import { enabledOnStartup } from "..";

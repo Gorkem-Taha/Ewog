@@ -150,7 +150,7 @@ export function getNative(): PluginNative<typeof import("../native")> {
 
     }
 
-    return Object.values(VencordNative.pluginHelpers)
+    return Object.values(EwogNative.pluginHelpers)
         .find(m => m.messageLoggerEnhancedUniqueIdThingyIdkMan) as PluginNative<typeof import("../native")>;
 
 }

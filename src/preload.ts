@@ -2,17 +2,17 @@ import { debounce } from "@shared/debounce";
 import { IpcEvents } from "@shared/IpcEvents";
 import { contextBridge, webFrame } from "electron/renderer";
 
-import VencordNative, { invoke, sendSync } from "./VencordNative";
+import EwogNative, { invoke, sendSync } from "./EwogNative";
 
 // Monaco popout
 if (location.href === DESKTOP_MONACO_EDITOR_URL) {
-    contextBridge.exposeInMainWorld("setCss", debounce(VencordNative.quickCss.set));
-    contextBridge.exposeInMainWorld("getCurrentCss", VencordNative.quickCss.get);
-    contextBridge.exposeInMainWorld("getTheme", VencordNative.quickCss.getEditorTheme);
+    contextBridge.exposeInMainWorld("setCss", debounce(EwogNative.quickCss.set));
+    contextBridge.exposeInMainWorld("getCurrentCss", EwogNative.quickCss.get);
+    contextBridge.exposeInMainWorld("getTheme", EwogNative.quickCss.getEditorTheme);
 }
 // Discord
 else {
-    contextBridge.exposeInMainWorld("VencordNative", VencordNative);
+    contextBridge.exposeInMainWorld("EwogNative", EwogNative);
     invoke(IpcEvents.INIT_FILE_WATCHERS);
 
     if (IS_DISCORD_DESKTOP) {

@@ -9,7 +9,7 @@ export const ewogCommands: PaletteCommand[] = [
         id: "ewog.settings",
         title: "Open Ewog Settings",
         section: SECTION,
-        keywords: ["ewog", "vencord", "settings"],
+        keywords: ["ewog", "settings"],
         icon: GearIcon,
         actions: [{
             id: "run",
@@ -26,7 +26,7 @@ export const ewogCommands: PaletteCommand[] = [
         actions: [{
             id: "run",
             label: "Open QuickCSS",
-            run: () => VencordNative.quickCss.openEditor()
+            run: () => EwogNative.quickCss.openEditor()
         }]
     },
     {

@@ -13,14 +13,14 @@ const settings = definePluginSettings({
     overrideCommonKeybinds: {
         type: OptionType.BOOLEAN,
         description: "Allows discord to override the most common tab navigation keybinds (ctrl+t, ctrl+shift+t, ctrl+tab, ctrl+shift+tab, ctrl+n). Only works in a few select browsers that allow website keybinds to take priority over native ones.",
-        default: IS_VESKTOP || IS_EQUIBOP,
+        default: IS_VESKTOP || IS_EWOG_DESKTOP,
         restartNeeded: true,
     }
 });
 
 export default definePlugin({
     name: "WebKeybinds",
-    description: "Re-adds keybinds missing in the web version of Discord. Only works fully on Vesktop/Equibop/Legcord, not inside your browser",
+    description: "Re-adds keybinds missing in the web version of Discord. Only works fully on Vesktop/EwogDesktop/Legcord, not inside your browser",
     tags: ["Shortcuts"],
     authors: [Devs.Ven, Devs.Davri],
     enabledByDefault: true,

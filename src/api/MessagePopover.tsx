@@ -2,10 +2,10 @@ import "./MessagePopover.css";
 
 import ErrorBoundary from "@components/ErrorBoundary";
 import { ChevronSmallLeftIcon, ChevronSmallRightIcon } from "@components/Icons";
+import { Message } from "@ewog/discord-types";
 import { Logger } from "@utils/Logger";
 import { classes } from "@utils/misc";
 import { IconComponent, IconProps } from "@utils/types";
-import { Message } from "@vencord/discord-types";
 import { findCssClassesLazy } from "@webpack";
 import { Clickable, useLayoutEffect, useRef } from "@webpack/common";
 import type { ComponentType, HTMLProps, ReactElement, ReactNode } from "react";
@@ -60,7 +60,7 @@ export function removeMessagePopoverButton(identifier: string) {
     MessagePopoverButtonMap.delete(identifier);
 }
 
-function VencordPopoverButtons(props: { Component: React.ComponentType<MessagePopoverButtonItem>, message: Message; }) {
+function EwogPopoverButtons(props: { Component: React.ComponentType<MessagePopoverButtonItem>, message: Message; }) {
     const { Component, message } = props;
 
     const { messagePopoverButtons } = useSettings(["uiElements.messagePopoverButtons.*"]).uiElements;
@@ -149,5 +149,5 @@ export function _buildPopoverElements(
     Component: React.ComponentType<MessagePopoverButtonItem>,
     message: Message
 ) {
-    return <VencordPopoverButtons Component={Component} message={message} />;
+    return <EwogPopoverButtons Component={Component} message={message} />;
 }

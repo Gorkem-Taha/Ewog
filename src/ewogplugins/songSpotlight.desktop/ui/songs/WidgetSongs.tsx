@@ -1,6 +1,7 @@
 import { Button } from "@components/Button";
 import { Flex } from "@components/Flex";
 import { Text } from "@components/Text";
+import { User } from "@ewog/discord-types";
 import { listData } from "@ewogplugins/songSpotlight.desktop/lib/api";
 import { useAuthorizationStore } from "@ewogplugins/songSpotlight.desktop/lib/stores/AuthorizationStore";
 import { useSongStore } from "@ewogplugins/songSpotlight.desktop/lib/stores/SongStore";
@@ -9,7 +10,6 @@ import { Spinner, WidgetClasses } from "@ewogplugins/songSpotlight.desktop/ui/co
 import { openSettingsModal } from "@ewogplugins/songSpotlight.desktop/ui/settings";
 import { sid } from "@song-spotlight/api/util";
 import { classes } from "@utils/misc";
-import { User } from "@vencord/discord-types";
 import { React, ScrollerThin, useEffect, UserStore, useState } from "@webpack/common";
 import { JSX } from "react";
 

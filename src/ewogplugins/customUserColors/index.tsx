@@ -3,9 +3,9 @@ import "./styles.css";
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { get } from "@api/DataStore";
 import { definePluginSettings, Settings } from "@api/Settings";
+import { Channel, User } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import definePlugin, { OptionType } from "@utils/types";
-import { Channel, User } from "@vencord/discord-types";
 import { extractAndLoadChunksLazy } from "@webpack";
 import { ChannelStore, Menu, openModal,SelectedChannelStore } from "@webpack/common";
 

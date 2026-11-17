@@ -5,7 +5,7 @@ import { Heading } from "@components/Heading";
 import { InfoIcon } from "@components/Icons";
 import { Margins } from "@components/margins";
 import { Paragraph } from "@components/Paragraph";
-import { RenderModalProps } from "@vencord/discord-types";
+import { RenderModalProps } from "@ewog/discord-types";
 import { Modal, openModal, TextArea, TextInput, useState } from "@webpack/common";
 
 import { parseTagArguments } from ".";

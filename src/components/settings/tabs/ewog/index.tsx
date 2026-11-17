@@ -1,4 +1,4 @@
-import "./VencordTab.css";
+import "./EwogTab.css";
 
 import { openNotificationLogModal } from "@api/Notifications/notificationLog";
 import { useSettings } from "@api/Settings";
@@ -12,7 +12,7 @@ import { openPluginModal, SettingsTab, wrapTab } from "@components/settings";
 import { QuickAction, QuickActionCard } from "@components/settings/QuickAction";
 import NoTrack from "@plugins/_core/noTrack";
 import SettingsPlugin from "@plugins/_core/settings";
-import { gitRemote } from "@shared/vencordUserAgent";
+import { gitRemote } from "@shared/ewogUserAgent";
 import { IS_WINDOWS } from "@utils/constants";
 import { Margins } from "@utils/margins";
 import { relaunch } from "@utils/native";
@@ -167,7 +167,7 @@ function EwogSettings() {
                 <QuickAction
                     Icon={PaintbrushIcon}
                     text="Edit QuickCSS"
-                    action={() => VencordNative.quickCss.openEditor()}
+                    action={() => EwogNative.quickCss.openEditor()}
                 />
                 {!IS_WEB && (
                     <QuickAction
@@ -180,14 +180,14 @@ function EwogSettings() {
                     <QuickAction
                         Icon={FolderIcon}
                         text="Open Settings Folder"
-                        action={() => VencordNative.settings.openFolder()}
+                        action={() => EwogNative.settings.openFolder()}
                     />
                 )}
                 <QuickAction
                     Icon={GithubIcon}
                     text="View Source Code"
                     action={() =>
-                        VencordNative.native.openExternal(
+                        EwogNative.native.openExternal(
                             "https://github.com/" + gitRemote,
                         )
                     }

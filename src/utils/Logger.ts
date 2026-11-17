@@ -14,7 +14,7 @@ export class Logger {
     constructor(public name: string, public color: string = "white") { }
 
     private _log(level: "log" | "error" | "warn" | "info" | "debug", levelColor: string, args: any[], customFmt = "") {
-        if (IS_REPORTER && IS_WEB && !IS_VESKTOP && !IS_EQUIBOP) {
+        if (IS_REPORTER && IS_WEB && !IS_VESKTOP && !IS_EWOG_DESKTOP) {
             console[level]("[Ewog]", this.name + ":", ...args);
             return;
         }

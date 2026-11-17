@@ -1,4 +1,4 @@
-import { Channel } from "@vencord/discord-types";
+import { Channel } from "@ewog/discord-types";
 
 export interface ChannelDelete {
     type: "CHANNEL_DELETE";

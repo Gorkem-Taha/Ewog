@@ -1,8 +1,8 @@
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
+import type { Channel, User } from "@ewog/discord-types";
 import { copyToClipboard } from "@utils/clipboard";
 import { Devs, EwogDevs } from "@utils/constants";
 import definePlugin from "@utils/types";
-import type { Channel, User } from "@vencord/discord-types";
 import { Menu } from "@webpack/common";
 
 const MentionIcon = () => (

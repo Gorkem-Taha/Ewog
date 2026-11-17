@@ -6,7 +6,7 @@ node_modules
 .input
 
 *.exe
-vencord_installer
+ewog_installer
 ewog_installer
 
 .idea
@@ -29,7 +29,7 @@ lerna-debug.log*
 ExtensionCache/
 /settings
 
-# vencord companion module cache
+# ewog companion module cache
 .modules
 
 # wakatime related stuff

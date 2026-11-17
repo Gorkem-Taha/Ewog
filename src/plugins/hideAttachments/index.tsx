@@ -4,10 +4,10 @@ import { get, set } from "@api/DataStore";
 import { updateMessage } from "@api/MessageUpdater";
 import { migratePluginSettings } from "@api/Settings";
 import { ImageInvisible, ImageVisible } from "@components/Icons";
+import { BasicMessage } from "@ewog/discord-types";
 import { Devs } from "@utils/constants";
 import { classes } from "@utils/misc";
 import definePlugin from "@utils/types";
-import { BasicMessage } from "@vencord/discord-types";
 
 const KEY = "HideMedia_HiddenIds";
 

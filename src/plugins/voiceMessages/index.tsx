@@ -8,6 +8,8 @@ import { Heading } from "@components/Heading";
 import { ClockIcon, Microphone } from "@components/Icons";
 import { Link } from "@components/Link";
 import { Paragraph } from "@components/Paragraph";
+import { RenderModalProps } from "@ewog/discord-types";
+import { CloudUploadPlatform } from "@ewog/discord-types/enums";
 import { takeSilentFlag } from "@plugins/silentMessageToggle";
 import { Devs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
@@ -15,8 +17,6 @@ import { Margins } from "@utils/margins";
 import { useAwaiter } from "@utils/react";
 import definePlugin, { OptionType } from "@utils/types";
 import { chooseFile } from "@utils/web";
-import { RenderModalProps } from "@vencord/discord-types";
-import { CloudUploadPlatform } from "@vencord/discord-types/enums";
 import { CloudUploader, Constants, FluxDispatcher, lodash, Menu, MessageActions, Modal, openModal, PendingReplyStore, PermissionsBits, PermissionStore, RestAPI, showToast, SnowflakeUtils, useEffect, useState } from "@webpack/common";
 import { ComponentType } from "react";
 
@@ -77,7 +77,7 @@ const ctxMenuPatch: NavContextMenuPatchCallback = (children, props) => {
             label={hasNativeRecorder ? "Send Audio File as Voice Message" : "Send Voice Message"}
             action={() =>
                 openModal(modalProps => <VoiceMessageModal modalProps={modalProps} channelId={props.channel.id} />, {
-                    onCloseCallback: () => FluxDispatcher.dispatch({ type: "VENCORD_STOP_RECORDING" })
+                    onCloseCallback: () => FluxDispatcher.dispatch({ type: "EWOG_STOP_RECORDING" })
                 })
             }
         />

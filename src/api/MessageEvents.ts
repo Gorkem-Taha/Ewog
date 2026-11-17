@@ -1,5 +1,5 @@
+import type { Channel, CloudUpload, CustomEmoji, Message } from "@ewog/discord-types";
 import { Logger } from "@utils/Logger";
-import type { Channel, CloudUpload, CustomEmoji, Message } from "@vencord/discord-types";
 import { MessageStore } from "@webpack/common";
 import type { Promisable } from "type-fest";
 

@@ -1,12 +1,12 @@
 import { isPluginEnabled } from "@api/PluginManager";
 import { definePluginSettings } from "@api/Settings";
+import type { Channel, Message } from "@ewog/discord-types";
+import { ApplicationIntegrationType, MessageFlags } from "@ewog/discord-types/enums";
 import NoReplyMentionPlugin from "@plugins/noReplyMention";
 import { Devs, EwogDevs } from "@utils/constants";
 import { copyWithToast, insertTextIntoChatInputBox } from "@utils/discord";
 import { Logger } from "@utils/Logger";
 import definePlugin, { makeRange, OptionType } from "@utils/types";
-import type { Channel, Message } from "@vencord/discord-types";
-import { ApplicationIntegrationType, MessageFlags } from "@vencord/discord-types/enums";
 import { AuthenticationStore, Constants, EditMessageStore, FluxDispatcher, MessageActions, MessageTypeSets, PermissionsBits, PermissionStore, PinActions, RestAPI, showToast,WindowStore } from "@webpack/common";
 
 import { AdditionalReactEmojisSetting, MAX_ADDITIONAL_REACT_EMOJIS, ReactEmojiSetting } from "./ReactEmojiSetting";
@@ -429,7 +429,7 @@ function quoteMessage(channel: Channel, msg: Message) {
 }
 
 function openInNewTab(msg: Message, channel: Channel) {
-    VencordNative.native.openExternal(getMessageLink(msg, channel));
+    EwogNative.native.openExternal(getMessageLink(msg, channel));
 }
 
 function openInThread(msg: Message, channel: Channel) {

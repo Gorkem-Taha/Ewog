@@ -78,7 +78,7 @@ export const SpotifyStore = proxyLazyWebpack(() => {
                 ? "spotify:" + path.replaceAll("/", (_, idx) => idx === 0 ? "" : ":")
                 : "https://open.spotify.com" + path;
 
-            VencordNative.native.openExternal(url);
+            EwogNative.native.openExternal(url);
         }
 
         // Need to keep track of this manually
@@ -144,7 +144,7 @@ export const SpotifyStore = proxyLazyWebpack(() => {
                     position_ms: Math.round(ms)
                 }
             }).catch((e: any) => {
-                console.error("[VencordSpotifyControls] Failed to seek", e);
+                console.error("[EwogSpotifyControls] Failed to seek", e);
                 this.isSettingPosition = false;
             });
         }

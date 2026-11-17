@@ -1,10 +1,10 @@
+import { Channel, MessageAttachment } from "@ewog/discord-types";
 import { classNameFactory } from "@utils/css";
 import { sendMessage } from "@utils/discord";
 import { proxyLazy } from "@utils/lazy";
 import { Queue } from "@utils/Queue";
 import { useForceUpdater } from "@utils/react";
 import { PluginNative } from "@utils/types";
-import { Channel, MessageAttachment } from "@vencord/discord-types";
 import { findByCodeLazy, findByPropsLazy } from "@webpack";
 import { Constants, DraftType, FluxDispatcher, Humanize, MessageActions, PendingReplyStore, PermissionStore, RestAPI, showToast,UploadAttachmentStore, UploadHandler, UploadManager, useCallback, useEffect, useRef, UserSettingsActionCreators, UserSettingsProtoStore, useStateFromStores } from "@webpack/common";
 import { deflateSync, inflateSync } from "fflate";
@@ -14,7 +14,7 @@ import { JsonValue } from "type-fest";
 import { settings } from ".";
 import { AttachmentTransformer, CustomItemDef, CustomItemFormat, FavoriteItem, FavoriteItemFormat, ImageUtils as ImageUtils_, ItemsDef, ResizeObserverHook, UnfurledEmbedsResponse } from "./types";
 
-const Native = VencordNative.pluginHelpers.FavoriteAnything as PluginNative<typeof import("./native")>;
+const Native = EwogNative.pluginHelpers.FavoriteAnything as PluginNative<typeof import("./native")>;
 
 export const cl = classNameFactory("vc-favoriteAnything-");
 

@@ -1,7 +1,7 @@
+import { Activity } from "@ewog/discord-types";
+import { ActivityFlags, ActivityStatusDisplayType } from "@ewog/discord-types/enums";
 import { Logger } from "@utils/Logger";
 import { parseUrl } from "@utils/misc";
-import { Activity } from "@vencord/discord-types";
-import { ActivityFlags, ActivityStatusDisplayType } from "@vencord/discord-types/enums";
 import { ApplicationAssetUtils, FluxDispatcher } from "@webpack/common";
 import md5 from "md5";
 

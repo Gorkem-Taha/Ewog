@@ -1,6 +1,6 @@
+import { Guild, GuildMember, Role } from "@ewog/discord-types";
+import { PermissionOverwriteType } from "@ewog/discord-types/enums";
 import { classNameFactory } from "@utils/css";
-import { Guild, GuildMember, Role } from "@vencord/discord-types";
-import { PermissionOverwriteType } from "@vencord/discord-types/enums";
 import { extractAndLoadChunksLazy, findByPropsLazy } from "@webpack";
 import { GuildRoleStore } from "@webpack/common";
 

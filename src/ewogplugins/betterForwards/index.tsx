@@ -4,11 +4,11 @@ import { Flex } from "@components/Flex";
 import { InfoIcon } from "@components/Icons";
 import { Margins } from "@components/margins";
 import { Text } from "@components/Text";
+import { Message } from "@ewog/discord-types";
 import { Devs, EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import { sendMessage } from "@utils/discord";
 import definePlugin, { OptionType } from "@utils/types";
-import { Message } from "@vencord/discord-types";
 import { proxyLazyWebpack } from "@webpack";
 import { ChannelActionCreators, ChannelStore, Checkbox, React, Tooltip, useMemo, useState } from "@webpack/common";
 import { Dispatch, MouseEvent, ReactNode, SetStateAction } from "react";
@@ -130,7 +130,7 @@ export default definePlugin({
                     // we need to anchor to the one that is used as an onClick handler
                     match: /((\i)=\i\.useCallback\(\()(\)=>\{)(null!=\i&&\i\.\i\.clearDraft)(?=.{1500,2000}onClick:\2)/,
                     replace: (_, beforeParen, _1, beforeBody, body) =>
-                        `${beforeParen}vencordArg1${beforeBody}$self.setShift(vencordArg1);${body}`,
+                        `${beforeParen}ewogArg1${beforeBody}$self.setShift(ewogArg1);${body}`,
                     predicate: () => settings.store.dontFollowForwards
                 }
             ]

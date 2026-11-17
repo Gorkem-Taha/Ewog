@@ -1,4 +1,4 @@
-import type { Channel, User } from "@vencord/discord-types";
+import type { Channel, User } from "@ewog/discord-types";
 
 import { extractChannelFromUrl, extractChannelPath, extractSnowflakeFromString, extractUserFromAvatar, extractUserFromProfile } from "./utils";
 

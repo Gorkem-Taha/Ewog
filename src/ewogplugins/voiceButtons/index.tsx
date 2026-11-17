@@ -1,7 +1,7 @@
 import { Flex } from "@components/Flex";
+import { User } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import definePlugin from "@utils/types";
-import { User } from "@vencord/discord-types";
 import { React } from "@webpack/common";
 
 import { settings } from "./settings";

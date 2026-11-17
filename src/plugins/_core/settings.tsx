@@ -3,13 +3,13 @@ import { BackupRestoreIcon, LogIcon, MainSettingsIcon, PaintbrushIcon, PatchHelp
 import {
     BackupAndRestoreTab,
     ChangelogTab,
+    EwogTab,
     PatchHelperTab,
     PluginsTab,
     ThemesTab,
     UpdaterTab,
-    VencordTab,
 } from "@components/settings";
-import { gitHashShort } from "@shared/vencordUserAgent";
+import { gitHashShort } from "@shared/ewogUserAgent";
 import { Devs } from "@utils/constants";
 import { isTruthy } from "@utils/guards";
 import definePlugin, { IconProps, OptionType } from "@utils/types";
@@ -95,7 +95,7 @@ const settings = definePluginSettings({
             { label: "At the very bottom", value: "bottom" },
         ] as { label: string; value: SettingsLocation; default?: boolean; }[]
     },
-    includeVencordInfoWhenCopying: {
+    includeEwogInfoWhenCopying: {
         type: OptionType.BOOLEAN,
         description: "Also copy Ewog info (Ewog, Electron, Chromium) when clicking the version info in the bottom left area of the Settings page",
         default: true
@@ -181,7 +181,7 @@ export default definePlugin({
                 key: "ewog_main",
                 title: "Ewog",
                 panelTitle: "Ewog Settings",
-                Component: VencordTab,
+                Component: EwogTab,
                 Icon: MainSettingsIcon
             }),
             buildEntry({
@@ -260,13 +260,13 @@ export default definePlugin({
     customEntries: [] as EntryOptions[],
 
     get electronVersion() {
-        return VencordNative.native.getVersions().electron ?? window.legcord?.electron ?? null;
+        return EwogNative.native.getVersions().electron ?? window.legcord?.electron ?? null;
     },
 
     get chromiumVersion() {
         try {
             return (
-                VencordNative.native.getVersions().chrome ??
+                EwogNative.native.getVersions().chrome ??
                 // @ts-expect-error userAgentData types
                 navigator.userAgentData?.brands?.find(
                     (b: { brand: string; }) => b.brand === "Chromium" || b.brand === "Google Chrome",
@@ -283,8 +283,8 @@ export default definePlugin({
 
         if (IS_DEV) version = "Dev Build";
         if (IS_WEB) version = "Web";
-        if (IS_VESKTOP) version = `Vesktop v${VesktopNative.app.getVersion()}`;
-        if (IS_EQUIBOP) version = `Equibop v${VesktopNative.app.getVersion()}`;
+        if (IS_VESKTOP) version = `Vesktop v${EwogDesktopNative.app.getVersion()}`;
+        if (IS_EWOG_DESKTOP) version = `EwogDesktop v${EwogDesktopNative.app.getVersion()}`;
         if (IS_STANDALONE) version = "Standalone";
 
         return support && version ? ` (${version})` : version;
@@ -302,7 +302,7 @@ export default definePlugin({
     },
 
     getInfoString() {
-        if (!settings.store.includeVencordInfoWhenCopying) return "";
+        if (!settings.store.includeEwogInfoWhenCopying) return "";
         return "\n" + this.getInfoRows().join("\n");
     },
 

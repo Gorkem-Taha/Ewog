@@ -1,13 +1,13 @@
 # Navigation IDs
 
-1. Open console and run `Vencord.Util.loadLazyChunks();`
+1. Open console and run `Ewog.Util.loadLazyChunks();`
 2. Once it prints Finished loading all chunks! run the script below
 
 ```js
 function makeNavIdList() {
     const navIds = new Set();
 
-    for (const factory of Object.values(Vencord.Webpack.wreq.m)) {
+    for (const factory of Object.values(Ewog.Webpack.wreq.m)) {
         const src = String(factory);
         if (!src.includes("navId")) continue;
 

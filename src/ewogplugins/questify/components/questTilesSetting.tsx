@@ -1,4 +1,4 @@
-import type { Quest } from "@vencord/discord-types";
+import type { Quest } from "@ewog/discord-types";
 import { findComponentByCodeLazy } from "@webpack";
 import { QuestStore, useMemo, useState, useStateFromStores } from "@webpack/common";
 import type { JSX } from "react";

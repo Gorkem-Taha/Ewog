@@ -1,4 +1,4 @@
-import { User } from "@vencord/discord-types";
+import { User } from "@ewog/discord-types";
 import { IconUtils, UserStore } from "@webpack/common";
 import { applyPalette, GIFEncoder, quantize } from "gifenc";
 

@@ -1,5 +1,5 @@
-import type { Quest } from "@vencord/discord-types";
-import { QuestTaskType } from "@vencord/discord-types/enums";
+import type { Quest } from "@ewog/discord-types";
+import { QuestTaskType } from "@ewog/discord-types/enums";
 import { QuestStore } from "@webpack/common";
 
 import { getQuestifySettings, useQuestifySettings } from "../settings/access";

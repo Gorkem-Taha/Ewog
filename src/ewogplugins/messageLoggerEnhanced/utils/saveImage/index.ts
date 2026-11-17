@@ -1,4 +1,4 @@
-import { MessageAttachment } from "@vencord/discord-types";
+import { MessageAttachment } from "@ewog/discord-types";
 
 import { Flogger, settings } from "../..";
 import { LoggedAttachment, LoggedMessage, LoggedMessageJSON } from "../../types";

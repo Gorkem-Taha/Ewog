@@ -44,7 +44,7 @@ export function QuickActionsSection({ fileInputRef, onFileUpload, refreshLocalTh
             ) : (
                 <QuickAction
                     text="Open Themes Folder"
-                    action={() => VencordNative.themes.openFolder()}
+                    action={() => EwogNative.themes.openFolder()}
                     Icon={FolderIcon}
                 />
             )}
@@ -55,7 +55,7 @@ export function QuickActionsSection({ fileInputRef, onFileUpload, refreshLocalTh
             />
             <QuickAction
                 text="Edit QuickCSS"
-                action={() => VencordNative.quickCss.openEditor()}
+                action={() => EwogNative.quickCss.openEditor()}
                 Icon={PaintbrushIcon}
             />
             {Settings.plugins.ClientTheme.enabled && (

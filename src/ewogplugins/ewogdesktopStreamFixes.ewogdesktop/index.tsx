@@ -81,8 +81,8 @@ const settings = definePluginSettings({
 });
 
 export default definePlugin({
-    name: "EquibopStreamFixes",
-    description: "Tries to fix stream quality on Equibop by patching Discord's encoder and quality restrictions.",
+    name: "EwogDesktopStreamFixes",
+    description: "Tries to fix stream quality on EwogDesktop by patching Discord's encoder and quality restrictions.",
     tags: ["Voice"],
     authors: [EwogDevs.creations],
     settings,
@@ -183,7 +183,7 @@ export default definePlugin({
     getStreamConfig() {
         let quality: { frameRate?: string; resolution?: string; } | undefined;
         try {
-            const state = JSON.parse(localStorage.getItem("EquibopState") ?? "{}");
+            const state = JSON.parse(localStorage.getItem("EwogDesktopState") ?? "{}");
             quality = state.screenshareQuality;
         } catch { }
         const framerate = Number(quality?.frameRate ?? 30);

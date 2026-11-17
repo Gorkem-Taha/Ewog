@@ -14,7 +14,7 @@ export function showInstallFinishedAlert(pluginToEnable: string, native: boolean
         confirmText: `Enable & ${native ? "restart" : "refresh"}`,
         cancelText: native ? "Restart" : "Refresh",
         onConfirm() {
-            !Vencord.Plugins.plugins[pluginToEnable] ? Vencord.Settings.plugins[pluginToEnable] = { enabled: true } : Vencord.Settings.plugins[pluginToEnable].enabled = true;
+            !Ewog.Plugins.plugins[pluginToEnable] ? Ewog.Settings.plugins[pluginToEnable] = { enabled: true } : Ewog.Settings.plugins[pluginToEnable].enabled = true;
             native ? relaunch() : window.location.reload();
         },
         onCancel: () => native ? relaunch() : window.location.reload()

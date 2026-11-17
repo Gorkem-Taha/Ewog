@@ -1,10 +1,10 @@
 import "./style.css";
 
 import { definePluginSettings } from "@api/Settings";
+import { Channel } from "@ewog/discord-types";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { Devs, EwogDevs } from "@utils/constants";
 import definePlugin, { OptionType } from "@utils/types";
-import { Channel } from "@vencord/discord-types";
 import { React } from "@webpack/common";
 
 import { Packs, PickerContent, PickerHeader, PickerSidebar, Wrapper } from "./components";

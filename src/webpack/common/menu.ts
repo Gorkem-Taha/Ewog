@@ -1,4 +1,4 @@
-import type * as t from "@vencord/discord-types";
+import type * as t from "@ewog/discord-types";
 import { filters, mapMangledModuleLazy, waitFor } from "@webpack";
 
 export const Menu = {} as t.Menu;

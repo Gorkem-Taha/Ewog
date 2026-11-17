@@ -84,18 +84,18 @@ const enum SearchStatus {
     ENABLED,
     DISABLED,
     EWOG,
-    VENCORD,
+    STOCK,
     NEW,
     USER_PLUGINS,
     API_PLUGINS
 }
 
 export const ExcludedReasons: Record<PluginTarget, string> = {
-    desktop: "Discord Desktop app or Vesktop/Equibop",
+    desktop: "Discord Desktop app or Vesktop/EwogDesktop",
     discordDesktop: "Discord Desktop app",
-    vesktop: "Vesktop/Equibop apps",
-    equibop: "Vesktop/Equibop apps",
-    web: "Vesktop/Equibop apps & Discord web",
+    vesktop: "Vesktop/EwogDesktop apps",
+    ewogdesktop: "Vesktop/EwogDesktop apps",
+    web: "Vesktop/EwogDesktop apps & Discord web",
     dev: "Developer version of Ewog",
     browser: "Web Browser version of Ewog"
 };
@@ -200,7 +200,7 @@ export default function PluginSettings() {
             case SearchStatus.EWOG:
                 if (!PluginMeta[plugin.name].folderName.startsWith("src/ewogplugins/")) return false;
                 break;
-            case SearchStatus.VENCORD:
+            case SearchStatus.STOCK:
                 if (!PluginMeta[plugin.name].folderName.startsWith("src/plugins/")) return false;
                 break;
             case SearchStatus.NEW:
@@ -226,7 +226,7 @@ export default function PluginSettings() {
         );
     }, [searchValue, search]);
 
-    const [newPluginsSet] = useAwaiter(() => DataStore.get("Vencord_existingPlugins").then((cachedPlugins: Record<string, number> | undefined) => {
+    const [newPluginsSet] = useAwaiter(() => DataStore.get("Ewog_existingPlugins").then((cachedPlugins: Record<string, number> | undefined) => {
         const now = Date.now() / 1000;
         const existingTimestamps: Record<string, number> = {};
         const sortedPluginNames = Object.values(sortedPlugins).map(plugin => plugin.name);
@@ -238,7 +238,7 @@ export default function PluginSettings() {
                 newPlugins.push(p);
             }
         }
-        DataStore.set("Vencord_existingPlugins", existingTimestamps);
+        DataStore.set("Ewog_existingPlugins", existingTimestamps);
 
         return lodash.isEqual(newPlugins, sortedPluginNames) ? null : new Set(newPlugins);
     }));
@@ -402,7 +402,7 @@ export default function PluginSettings() {
                             { label: "Show Enabled", value: SearchStatus.ENABLED },
                             { label: "Show Disabled", value: SearchStatus.DISABLED },
                             { label: "Show Ewog", value: SearchStatus.EWOG },
-                            { label: "Show Vencord", value: SearchStatus.VENCORD },
+                            { label: "Show Stock", value: SearchStatus.STOCK },
                             { label: "Show New", value: SearchStatus.NEW },
                             hasUserPlugins && { label: "Show UserPlugins", value: SearchStatus.USER_PLUGINS },
                             { label: "Show API Plugins", value: SearchStatus.API_PLUGINS },

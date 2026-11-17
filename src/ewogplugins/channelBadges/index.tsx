@@ -1,8 +1,8 @@
 import "./style.css";
 
+import { Channel } from "@ewog/discord-types";
 import { Devs, EwogDevs } from "@utils/constants";
 import definePlugin from "@utils/types";
-import { Channel } from "@vencord/discord-types";
 import { GuildStore, React, SelectedGuildStore } from "@webpack/common";
 import { JSX } from "react";
 

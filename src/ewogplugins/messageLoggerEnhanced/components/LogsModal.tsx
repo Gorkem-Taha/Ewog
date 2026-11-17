@@ -2,9 +2,9 @@ import { Button } from "@components/Button";
 import { Flex } from "@components/Flex";
 import { InfoIcon } from "@components/Icons";
 import { Text } from "@components/Text";
+import { Channel, RenderModalProps, type User } from "@ewog/discord-types";
 import { copyWithToast, openUserProfile } from "@utils/discord";
 import { LazyComponent } from "@utils/react";
-import { Channel, RenderModalProps, type User } from "@vencord/discord-types";
 import { find, findByCodeLazy } from "@webpack";
 import { Alerts, ChannelStore, closeAllModals, ContextMenuApi, FluxDispatcher, GuildStore, Menu, Modal, NavigationRouter, openModal, React, TabBar, TextInput, Tooltip, useMemo, useRef, useState } from "@webpack/common";
 

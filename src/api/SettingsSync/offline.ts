@@ -64,9 +64,9 @@ export async function importSettings(data: string, type: BackupType = "all", clo
 
             if (parsed.settings) {
                 deepMerge(PlainSettings, parsed.settings);
-                await VencordNative.settings.set(PlainSettings);
+                await EwogNative.settings.set(PlainSettings);
             }
-            if (parsed.quickCss) await VencordNative.quickCss.set(parsed.quickCss);
+            if (parsed.quickCss) await EwogNative.quickCss.set(parsed.quickCss);
             if (parsed.dataStore) await DataStore.setMany(parsed.dataStore);
             break;
         }
@@ -74,13 +74,13 @@ export async function importSettings(data: string, type: BackupType = "all", clo
             if (!parsed.settings) throw new Error("Plugin settings missing");
 
             deepMerge(PlainSettings, parsed.settings);
-            await VencordNative.settings.set(PlainSettings);
+            await EwogNative.settings.set(PlainSettings);
             break;
         }
         case "css": {
             if (!parsed.quickCss) throw new Error("CSS missing");
 
-            await VencordNative.quickCss.set(parsed.quickCss);
+            await EwogNative.quickCss.set(parsed.quickCss);
             break;
         }
         case "datastore": {
@@ -93,8 +93,8 @@ export async function importSettings(data: string, type: BackupType = "all", clo
 }
 
 export async function exportSettings({ syncDataStore = true, type = "all", minify }: { syncDataStore?: boolean; type?: BackupType; minify?: boolean; }) {
-    const settings = VencordNative.settings.get();
-    const quickCss = await VencordNative.quickCss.get();
+    const settings = EwogNative.settings.get();
+    const quickCss = await EwogNative.quickCss.get();
     let dataStore: any;
 
     if (syncDataStore) {

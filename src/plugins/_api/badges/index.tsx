@@ -102,7 +102,7 @@ export default definePlugin({
             find: '"BadgeDirectoryStore"',
             replacement: {
                 match: /getBadgeById\((\i),(\i)\)\{/,
-                replace: "$&const vencordBadge=$self.getDirectoryBadge($1);if(vencordBadge)return vencordBadge;"
+                replace: "$&const ewogBadge=$self.getDirectoryBadge($1);if(ewogBadge)return ewogBadge;"
             }
         },
         {

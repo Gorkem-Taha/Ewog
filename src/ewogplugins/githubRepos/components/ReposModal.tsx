@@ -1,6 +1,6 @@
+import { RenderModalProps } from "@ewog/discord-types";
 import { RepoGroup, RepoSortMode } from "@ewogplugins/githubRepos/types";
 import { PERSONAL_GROUP_KEY, sortGroups } from "@ewogplugins/githubRepos/utils";
-import { RenderModalProps } from "@vencord/discord-types";
 import { Modal, React, useState } from "@webpack/common";
 
 import { cl, settings } from "..";

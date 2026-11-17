@@ -19,20 +19,20 @@ export function detectClient(): ClientData {
     }
     if (IS_VESKTOP) return {
         name: "Vesktop",
-        version: VesktopNative.app.getVersion(),
+        version: EwogDesktopNative.app.getVersion(),
     };
 
-    if (IS_EQUIBOP) {
-        const equibopGitHash = tryOrElse(() => VesktopNative.app.getGitHash?.(), null);
-        const spoofInfo = tryOrElse(() => VesktopNative.app.getPlatformSpoofInfo?.(), null);
-        const isDevBuild = tryOrElse(() => VesktopNative.app.isDevBuild?.(), false);
+    if (IS_EWOG_DESKTOP) {
+        const ewogdesktopGitHash = tryOrElse(() => EwogDesktopNative.app.getGitHash?.(), null);
+        const spoofInfo = tryOrElse(() => EwogDesktopNative.app.getPlatformSpoofInfo?.(), null);
+        const isDevBuild = tryOrElse(() => EwogDesktopNative.app.isDevBuild?.(), false);
         return {
-            name: "Equibop",
-            version: VesktopNative.app.getVersion(),
+            name: "EwogDesktop",
+            version: EwogDesktopNative.app.getVersion(),
             spoofed: spoofInfo?.spoofed ? `${navigator.platform} (spoofed from ${spoofInfo.originalPlatform})` : null,
             dev: isDevBuild,
-            shortHash: equibopGitHash?.slice(0, 7),
-            hash: equibopGitHash,
+            shortHash: ewogdesktopGitHash?.slice(0, 7),
+            hash: ewogdesktopGitHash,
         };
     }
 

@@ -82,7 +82,7 @@ export default definePlugin({
                 // Override limit of emojis to display with offset hook.
                 {
                     match: /\i=\(\(\i=\(0,\i\.\i\)\(\i\.guild_id\)\.filter\(/,
-                    replace: "[moreQuickReactionsScrollValue,setMoreQuickReactionsScrollValue]=Vencord.Webpack.Common.React.useState(0),$&"
+                    replace: "[moreQuickReactionsScrollValue,setMoreQuickReactionsScrollValue]=Ewog.Webpack.Common.React.useState(0),$&"
                 },
                 {
                     match: /\.length>4&&\(\i\.length=4\)/,

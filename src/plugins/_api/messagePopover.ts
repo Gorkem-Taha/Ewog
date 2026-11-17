@@ -13,7 +13,7 @@ export default definePlugin({
                     // TODO: (\i\.\i|\i) is for stable compat
                     match: /(?<=\]\}\)),(.{0,40}togglePopout:.+?\}\))\]\}\):null,(?<=\((\i\.\i|\i),\{label:.+?:null,(\i)\?\(0,\i\.jsxs?\)\(\i\.Fragment.+?message:(\i).+?)/,
                     replace: (_, ReactButton, ButtonComponent, showReactButton, message) => "" +
-                        `]}):null,Vencord.Api.MessagePopover._buildPopoverElements(${ButtonComponent},${message}),${showReactButton}?${ReactButton}:null,`
+                        `]}):null,Ewog.Api.MessagePopover._buildPopoverElements(${ButtonComponent},${message}),${showReactButton}?${ReactButton}:null,`
                 },
                 {
                     match: /className:(\i\(\)\(\i\.className,)(?=.{0,200}?#{intl::MESSAGE_UTILITIES_A11Y_LABEL})/,
@@ -25,7 +25,7 @@ export default definePlugin({
                 },
                 {
                     match: /(?<=#{intl::MESSAGE_UTILITIES_A11Y_LABEL}.{0,100})children:(\[\i,\i\])/,
-                    replace: "children:Vencord.Api.MessagePopover._wrapPopoverBar($1)"
+                    replace: "children:Ewog.Api.MessagePopover._wrapPopoverBar($1)"
                 }
             ]
         },

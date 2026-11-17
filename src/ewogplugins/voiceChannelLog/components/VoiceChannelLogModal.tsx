@@ -1,5 +1,5 @@
+import { Channel, RenderModalProps } from "@ewog/discord-types";
 import { classes } from "@utils/misc";
-import { Channel, RenderModalProps } from "@vencord/discord-types";
 import { AccessibilityStore, Modal, openModal, React, ScrollerThin } from "@webpack/common";
 
 import { clearLogs, getVcLogs, vcLogSubscribe } from "../logs";

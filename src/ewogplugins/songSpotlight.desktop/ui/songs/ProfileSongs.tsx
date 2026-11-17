@@ -2,6 +2,7 @@ import { Flex } from "@components/Flex";
 import { LinkIcon, PencilIcon } from "@components/Icons";
 import { Link } from "@components/Link";
 import { Text } from "@components/Text";
+import { User } from "@ewog/discord-types";
 import { listData } from "@ewogplugins/songSpotlight.desktop/lib/api";
 import { useAuthorizationStore } from "@ewogplugins/songSpotlight.desktop/lib/stores/AuthorizationStore";
 import { useSongStore } from "@ewogplugins/songSpotlight.desktop/lib/stores/SongStore";
@@ -17,7 +18,6 @@ import { openSettingsModal } from "@ewogplugins/songSpotlight.desktop/ui/setting
 import { sid } from "@song-spotlight/api/util";
 import { copyWithToast } from "@utils/discord";
 import { classes } from "@utils/misc";
-import { User } from "@vencord/discord-types";
 import {
     ContextMenuApi,
     FluxDispatcher,

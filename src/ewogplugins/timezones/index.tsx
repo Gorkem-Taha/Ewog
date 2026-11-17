@@ -6,9 +6,9 @@ import { showNotification } from "@api/Notifications";
 import { definePluginSettings, migratePluginSetting } from "@api/Settings";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
+import { Message, User } from "@ewog/discord-types";
 import { Devs, EwogDevs } from "@utils/constants";
 import definePlugin, { OptionType } from "@utils/types";
-import { Message, User } from "@vencord/discord-types";
 import { findByPropsLazy, findCssClassesLazy } from "@webpack";
 import { ChannelStore, Menu, openModal, showToast, Tooltip, useEffect, UserStore, useState } from "@webpack/common";
 
@@ -16,7 +16,7 @@ import { DatabaseUrlNotice, deleteTimezone, getTimezone, loadDatabaseTimezones, 
 import { SetTimezoneModal } from "./TimezoneModal";
 
 export let timezones: Record<string, string | null> = {};
-export const DATASTORE_KEY = "vencord-timezones";
+export const DATASTORE_KEY = "ewog-timezones";
 
 export function resolveUserTimezone(userId: string): string | null {
     const localTimezone = timezones[userId];

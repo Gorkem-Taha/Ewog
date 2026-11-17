@@ -1,10 +1,10 @@
 import { Notifications } from "@api/index";
 import { definePluginSettings } from "@api/Settings";
+import { MessageJSON } from "@ewog/discord-types";
+import { MessageType } from "@ewog/discord-types/enums";
 import { EwogDevs } from "@utils/constants";
 import { getCurrentChannel } from "@utils/discord";
 import definePlugin, { OptionType } from "@utils/types";
-import { MessageJSON } from "@vencord/discord-types";
-import { MessageType } from "@vencord/discord-types/enums";
 import { ChannelStore, GuildStore, NavigationRouter, RelationshipStore } from "@webpack/common";
 
 interface MessageCreatePayload {

@@ -158,7 +158,7 @@ export const AudioPlayer = $AudioPlayer;
 export const UserArea = $UserArea;
 
 /**
- * Just used to identify if user is on Ewog as Vencord doesn't have this.
+ * Just used to identify if user is on Ewog as Ewog doesn't have this.
  */
 export const isEwog = true;
 

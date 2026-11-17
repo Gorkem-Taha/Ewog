@@ -190,7 +190,7 @@ export const TidalStore = proxyLazyWebpack(() => {
         });
 
         public openExternal(path: string) {
-            VencordNative.native.openExternal(path.replace("http://www.tidal.com", "tidal://"));
+            EwogNative.native.openExternal(path.replace("http://www.tidal.com", "tidal://"));
 
         }
 

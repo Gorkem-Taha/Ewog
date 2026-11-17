@@ -17,8 +17,8 @@ const unconfigurable = ["arguments", "caller", "prototype"];
 
 const handler: ProxyHandler<any> = {};
 
-export const SYM_LAZY_GET = Symbol.for("vencord.lazy.get");
-export const SYM_LAZY_CACHED = Symbol.for("vencord.lazy.cached");
+export const SYM_LAZY_GET = Symbol.for("ewog.lazy.get");
+export const SYM_LAZY_CACHED = Symbol.for("ewog.lazy.cached");
 
 for (const method of [
     "apply",

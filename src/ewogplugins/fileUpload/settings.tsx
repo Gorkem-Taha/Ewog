@@ -12,7 +12,7 @@ import { parseShareXConfig } from "./utils/sharex";
 
 const Native = IS_WEB
     ? null
-    : VencordNative.pluginHelpers.FileUpload as PluginNative<typeof import("./native")>;
+    : EwogNative.pluginHelpers.FileUpload as PluginNative<typeof import("./native")>;
 
 const defaultFallbackOrder = fallbackServiceOrder.join(",");
 const cl = classNameFactory("vc-file-upload-settings-");

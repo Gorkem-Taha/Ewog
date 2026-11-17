@@ -1,8 +1,8 @@
 import { loadLazyChunks } from "@debug/loadLazyChunks";
-import { User } from "@vencord/discord-types";
+import { User } from "@ewog/discord-types";
 import { GuildMemberStore, IconUtils } from "@webpack/common";
 
-import { EwogDevsById, VencordDevsById } from "./constants";
+import { DevsById,EwogDevsById } from "./constants";
 
 /**
  * Calls .join(" ") on the arguments
@@ -61,13 +61,13 @@ export function identity<T>(value: T): T {
     return value;
 }
 
-export const isPluginDev = (id: string) => Object.hasOwn(VencordDevsById, id);
-export const shouldShowContributorBadge = (id: string) => isPluginDev(id) && VencordDevsById[id].badge !== false;
+export const isPluginDev = (id: string) => Object.hasOwn(DevsById, id);
+export const shouldShowContributorBadge = (id: string) => isPluginDev(id) && DevsById[id].badge !== false;
 
 export const isEwogPluginDev = (id: string) => Object.hasOwn(EwogDevsById, id);
 export const shouldShowEwogContributorBadge = (id: string) => isEwogPluginDev(id) && EwogDevsById[id].badge !== false;
 
-export const isAnyPluginDev = (id: string) => Object.hasOwn(VencordDevsById, id) || Object.hasOwn(EwogDevsById, id);
+export const isAnyPluginDev = (id: string) => Object.hasOwn(DevsById, id) || Object.hasOwn(EwogDevsById, id);
 
 export function pluralise(amount: number, singular: string, plural = singular + "s") {
     return amount === 1 ? `${amount} ${singular}` : `${amount} ${plural}`;

@@ -1,5 +1,5 @@
-import type { Quest } from "@vencord/discord-types";
-import { QuestRewardType, QuestTaskType } from "@vencord/discord-types/enums";
+import type { Quest } from "@ewog/discord-types";
+import { QuestRewardType, QuestTaskType } from "@ewog/discord-types/enums";
 
 export type QuestIncludedTypes = Record<QuestTaskType | QuestRewardType, boolean>;
 

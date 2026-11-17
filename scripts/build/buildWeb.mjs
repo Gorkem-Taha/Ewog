@@ -13,9 +13,9 @@ import { BUILD_TIMESTAMP, buildOrWatchAll, commonOpts, commonRendererPlugins, gl
  */
 const commonOptions = {
     ...commonOpts,
-    entryPoints: ["browser/Vencord.ts"],
+    entryPoints: ["browser/Ewog.ts"],
     format: "iife",
-    globalName: "Vencord",
+    globalName: "Ewog",
     external: ["~plugins", "~git-hash", "/assets/*"],
     target: ["esnext"],
     plugins: [
@@ -33,7 +33,7 @@ const commonOptions = {
         IS_ANTI_CRASH_TEST,
         IS_DISCORD_DESKTOP: false,
         IS_VESKTOP: false,
-        IS_EQUIBOP: false,
+        IS_EWOG_DESKTOP: false,
         IS_UPDATER_DISABLED: true,
         VERSION,
         BUILD_TIMESTAMP
@@ -45,7 +45,7 @@ const buildConfigs = [
     {
         ...commonOptions,
         outfile: "dist/browser/browser.js",
-        footer: { js: "//# sourceURL=file:///VencordWeb" }
+        footer: { js: "//# sourceURL=file:///EwogWeb" }
     },
     {
         ...commonOptions,
@@ -54,7 +54,7 @@ const buildConfigs = [
             ...commonOptions.define,
             IS_EXTENSION: "true"
         },
-        footer: { js: "//# sourceURL=file:///VencordWeb" }
+        footer: { js: "//# sourceURL=file:///EwogWeb" }
     },
     {
         ...commonOptions,
@@ -69,8 +69,8 @@ const buildConfigs = [
             js: readFileSync("browser/userscript.meta.js", "utf-8").replace("%version%", `${VERSION}.${new Date().getTime()}`)
         },
         footer: {
-            // UserScripts get wrapped in an iife, so define Vencord prop on window that returns our local
-            js: "Object.defineProperty(unsafeWindow,'Vencord',{get:()=>Vencord});"
+            // UserScripts get wrapped in an iife, so define Ewog prop on window that returns our local
+            js: "Object.defineProperty(unsafeWindow,'Ewog',{get:()=>Ewog});"
         }
     }
 ];

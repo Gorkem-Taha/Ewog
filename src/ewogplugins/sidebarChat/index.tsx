@@ -1,12 +1,12 @@
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { HeaderBarButton } from "@api/HeaderBar";
 import ErrorBoundary from "@components/ErrorBoundary";
+import { Channel, Guild, User } from "@ewog/discord-types";
+import { ChannelType } from "@ewog/discord-types/enums";
 import { Devs, EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import { getCurrentChannel } from "@utils/discord";
 import definePlugin from "@utils/types";
-import { Channel, Guild, User } from "@vencord/discord-types";
-import { ChannelType } from "@vencord/discord-types/enums";
 import {
     extractAndLoadChunksLazy,
     findByPropsLazy,

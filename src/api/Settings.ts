@@ -116,7 +116,7 @@ const DefaultSettings: Settings = {
     },
 };
 
-const settings = !IS_REPORTER ? VencordNative.settings.get() : {} as Settings;
+const settings = !IS_REPORTER ? EwogNative.settings.get() : {} as Settings;
 mergeDefaults(settings, DefaultSettings);
 
 export const SettingsStore = new SettingsStoreClass(settings, {
@@ -160,7 +160,7 @@ export const SettingsStore = new SettingsStoreClass(settings, {
 
 if (!IS_REPORTER) {
     SettingsStore.addGlobalChangeListener((_, path) => {
-        VencordNative.settings.set(SettingsStore.plain, path);
+        EwogNative.settings.set(SettingsStore.plain, path);
     });
 }
 

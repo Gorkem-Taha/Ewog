@@ -9,7 +9,7 @@
     "repository": {
         "type": "git",
         "url": "git+https://github.com/Gorkem-Taha/Ewog.git",
-        "directory": "packages/vencord-types"
+        "directory": "packages/ewog-types"
     },
     "types": "index.d.ts",
     "scripts": {
@@ -18,7 +18,7 @@
     },
     "dependencies": {
         "@types/node": "catalog:",
-        "@vencord/discord-types": "workspace:@ewog/discord-types@^",
+        "@ewog/discord-types": "workspace:@ewog/discord-types@^",
         "lodash": "catalog:",
         "moment": "catalog:",
         "ts-pattern": "catalog:",

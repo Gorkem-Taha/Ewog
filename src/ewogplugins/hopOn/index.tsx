@@ -1,7 +1,7 @@
 import { definePluginSettings } from "@api/Settings";
+import { Message } from "@ewog/discord-types";
 import { Devs } from "@utils/constants";
 import definePlugin, { OptionType } from "@utils/types";
-import { Message } from "@vencord/discord-types";
 import { RelationshipStore, SelectedChannelStore } from "@webpack/common";
 
 interface IMessageCreate {
@@ -37,7 +37,7 @@ export default definePlugin({
             if (channelId !== SelectedChannelStore.getChannelId()) return;
             if (!message.content?.match(new RegExp(settings.store.regex, "i"))) return;
 
-            VencordNative.native.openExternal(settings.store.url);
+            EwogNative.native.openExternal(settings.store.url);
         }
     }
 });

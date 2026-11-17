@@ -1,7 +1,7 @@
-import { Command } from "@vencord/discord-types";
-export { ApplicationCommandInputType, ApplicationCommandOptionType, ApplicationCommandType } from "@vencord/discord-types/enums";
+import { Command } from "@ewog/discord-types";
+export { ApplicationCommandInputType, ApplicationCommandOptionType, ApplicationCommandType } from "@ewog/discord-types/enums";
 
-export interface VencordCommand extends Command {
-    isVencordCommand?: boolean;
-    rootCommand?: VencordCommand;
+export interface EwogCommand extends Command {
+    isEwogCommand?: boolean;
+    rootCommand?: EwogCommand;
 }

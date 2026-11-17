@@ -1,6 +1,6 @@
 import { Flex } from "@components/Flex";
+import { RenderModalProps } from "@ewog/discord-types";
 import { characters } from "@ewogplugins/sekaiStickers/characters.json";
-import { RenderModalProps } from "@vencord/discord-types";
 import { Modal,React, ScrollerThin, TextInput } from "@webpack/common";
 
 export default function CharSelectModal({ modalProps, setCharacter }: { modalProps: RenderModalProps; setCharacter?: any; }) {

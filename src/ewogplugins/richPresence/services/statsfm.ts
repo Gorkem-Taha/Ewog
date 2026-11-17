@@ -1,6 +1,6 @@
+import { Activity, ActivityButton } from "@ewog/discord-types";
+import { ActivityFlags, ActivityType } from "@ewog/discord-types/enums";
 import { Logger } from "@utils/Logger";
-import { Activity, ActivityButton } from "@vencord/discord-types";
-import { ActivityFlags, ActivityType } from "@vencord/discord-types/enums";
 import { ApplicationAssetUtils, FluxDispatcher, SelfPresenceStore } from "@webpack/common";
 
 import { settings } from "../settings";

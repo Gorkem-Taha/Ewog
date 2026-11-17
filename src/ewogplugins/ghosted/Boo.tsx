@@ -1,4 +1,4 @@
-import { Channel } from "@vencord/discord-types";
+import { Channel } from "@ewog/discord-types";
 import { findCssClassesLazy } from "@webpack";
 import { MessageStore, useEffect, UserStore, useState, useStateFromStores } from "@webpack/common";
 

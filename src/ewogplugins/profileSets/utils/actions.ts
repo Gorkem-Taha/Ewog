@@ -1,5 +1,5 @@
+import { ProfilePreset } from "@ewog/discord-types";
 import { isNonNullish } from "@utils/guards";
-import { ProfilePreset } from "@vencord/discord-types";
 import { showToast, UserProfileSettingsStore } from "@webpack/common";
 
 import { getCurrentProfile } from "./profile";

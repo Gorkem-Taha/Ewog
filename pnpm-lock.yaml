@@ -377,7 +377,7 @@ importers:
       '@types/yazl':
         specifier: 'catalog:'
         version: 3.3.1
-      '@vencord/discord-types':
+      '@ewog/discord-types':
         specifier: link:packages/discord-types
         version: link:packages/discord-types
       diff:
@@ -456,7 +456,7 @@ importers:
         specifier: 'catalog:'
         version: 5.10.0
 
-  packages/vencord-types:
+  packages/ewog-types:
     dependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -467,7 +467,7 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.2.3(@types/react@19.2.3)
-      '@vencord/discord-types':
+      '@ewog/discord-types':
         specifier: workspace:@ewog/discord-types@^
         version: link:../discord-types
       lodash:

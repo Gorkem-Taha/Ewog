@@ -1,6 +1,7 @@
 import { isPluginEnabled } from "@api/PluginManager";
 import { definePluginSettings, migratePluginToSettings, Settings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
+import { Channel, User } from "@ewog/discord-types";
 import { getCustomColorString } from "@ewogplugins/customUserColors";
 import showMeYourName from "@plugins/showMeYourName";
 import { Devs, EwogDevs } from "@utils/constants";
@@ -9,7 +10,6 @@ import { openUserProfile } from "@utils/discord";
 import { isNonNullish } from "@utils/guards";
 import { Logger } from "@utils/Logger";
 import definePlugin, { OptionType } from "@utils/types";
-import { Channel, User } from "@vencord/discord-types";
 import { AuthenticationStore, Avatar, GuildMemberStore, React, RelationshipStore, TypingStore, UserStore, useStateFromStores } from "@webpack/common";
 import { PropsWithChildren } from "react";
 

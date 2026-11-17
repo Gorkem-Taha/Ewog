@@ -1,3 +1,3 @@
 # Translate+
 
-Vencord's translate plugin but with support for artistic languages!
+Ewog's translate plugin but with support for artistic languages!

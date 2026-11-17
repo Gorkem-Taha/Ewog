@@ -16,18 +16,18 @@ import UserpluginInstallButton from "./components/UserpluginInstallButton";
 import { VariableWithCallbacks } from "./VariableWithCallbacks";
 
 // @ts-ignore
-export const Native = VencordNative.pluginHelpers.UserpluginInstaller as PluginNative<typeof import("./native")>;
+export const Native = EwogNative.pluginHelpers.UserpluginInstaller as PluginNative<typeof import("./native")>;
 export const OpenSettingsModule = findByPropsLazy("openUserSettings");
 const AppsIcon = findComponentByCodeLazy("2.95H20a2 2 0");
 
 export const settings = definePluginSettings({
     allowlistedChannels: {
         type: OptionType.STRING,
-        description: "Comma separated list of channels where the Install Plugin button should be displayed. It is always displayed in the Vencord Userplugin channels"
+        description: "Comma separated list of channels where the Install Plugin button should be displayed. It is always displayed in the Ewog Userplugin channels"
     },
     notifyIfUpdate: {
         type: OptionType.BOOLEAN,
-        description: "Show a Vencord notification if UserPlugins need to be updated",
+        description: "Show a Ewog notification if UserPlugins need to be updated",
         default: true
     },
     neverNotifyForPlugins: {
@@ -73,14 +73,14 @@ export default definePlugin({
         });
     },
     section: {
-        key: "vencord_userplugins",
+        key: "ewog_userplugins",
         title: "UserPlugins",
         panelTitle: "UserPlugins",
         Component: SettingsTab,
         Icon: AppsIcon
     },
     async start() {
-        if (!VencordNative.pluginHelpers.UserpluginInstaller) return void Alerts.show({
+        if (!EwogNative.pluginHelpers.UserpluginInstaller) return void Alerts.show({
             title: "UserpluginInstaller not fully loaded",
             body: "You need to restart to allow the native to be loaded :)",
             confirmText: "Restart now",
@@ -106,7 +106,7 @@ export default definePlugin({
                     noPersist: true,
                     permanent: true,
                     onClick() {
-                        OpenSettingsModule.openUserSettings("vencord_userplugins_panel");
+                        OpenSettingsModule.openUserSettings("ewog_userplugins_panel");
                     },
                 });
         });

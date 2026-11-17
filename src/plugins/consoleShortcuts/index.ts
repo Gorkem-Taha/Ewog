@@ -17,12 +17,12 @@ const DESKTOP_ONLY = (f: string) => () => {
 };
 
 const switchBranch = (branch: string) => () => {
-    if (!IS_VESKTOP && !IS_EQUIBOP) throw new Error("This function only works on vesktop and equibop.");
+    if (!IS_VESKTOP && !IS_EWOG_DESKTOP) throw new Error("This function only works on vesktop and ewogdesktop.");
 
-    const target = IS_VESKTOP ? Vesktop : Equibop;
+    const target = IS_VESKTOP ? Vesktop : EwogDesktop;
     if (target.Settings.store.discordBranch === branch) throw new Error(`Already on ${branch}.`);
     target.Settings.store.discordBranch = branch;
-    VesktopNative.app.relaunch();
+    EwogDesktopNative.app.relaunch();
 };
 
 const define: typeof Object.defineProperty =
@@ -89,8 +89,8 @@ function makeShortcuts() {
         wp: Webpack,
         wpc: { getter: () => Webpack.cache },
         wreq: { getter: () => Webpack.wreq },
-        wpPatcher: { getter: () => Vencord.WebpackPatcher },
-        wpInstances: { getter: () => Vencord.WebpackPatcher.allWebpackInstances },
+        wpPatcher: { getter: () => Ewog.WebpackPatcher },
+        wpInstances: { getter: () => Ewog.WebpackPatcher.allWebpackInstances },
         wpsearch: search,
         wpex: extract,
         wpexs: (code: string) => extract(findModuleId(code)!),
@@ -106,11 +106,11 @@ function makeShortcuts() {
         findAllComponentsByCode: (...code: string[]) => findAll(filters.componentByCode(...code)),
         findExportedComponent: (...props: string[]) => findByProps(...props)[props[0]],
         findStore: findStoreWrapper(Webpack.findStore),
-        PluginsApi: { getter: () => Vencord.Plugins },
-        plugins: { getter: () => Vencord.Plugins.plugins },
-        Settings: { getter: () => Vencord.Settings },
-        Api: { getter: () => Vencord.Api },
-        Util: { getter: () => Vencord.Util },
+        PluginsApi: { getter: () => Ewog.Plugins },
+        plugins: { getter: () => Ewog.Plugins.plugins },
+        Settings: { getter: () => Ewog.Settings },
+        Api: { getter: () => Ewog.Api },
+        Util: { getter: () => Ewog.Util },
         reload: () => location.reload(),
         restart: IS_WEB ? DESKTOP_ONLY("restart") : relaunch,
         canonicalizeMatch,
@@ -136,7 +136,7 @@ function makeShortcuts() {
 
                     if (s.parentElement?.tagName === "HEAD")
                         doc.head.append(n);
-                    else if (n.id?.startsWith("vencord-") || n.id?.startsWith("vcd-"))
+                    else if (n.id?.startsWith("ewog-") || n.id?.startsWith("vcd-"))
                         doc.documentElement.append(n);
                     else
                         doc.body.append(n);
@@ -149,7 +149,7 @@ function makeShortcuts() {
             doc.addEventListener("close", () => root.unmount(), { once: true });
         },
 
-        preEnable: (plugin: string) => (Vencord.Settings.plugins[plugin] ??= { enabled: true }).enabled = true,
+        preEnable: (plugin: string) => (Ewog.Settings.plugins[plugin] ??= { enabled: true }).enabled = true,
 
         channel: { getter: () => getCurrentChannel(), preload: false },
         channelId: { getter: () => Common.SelectedChannelStore.getChannelId(), preload: false },
@@ -172,10 +172,10 @@ function makeShortcuts() {
             });
         },
         switchBranch,
-        ...IS_EQUIBOP ? {
-            equibopStable: switchBranch("stable"),
-            equibopCanary: switchBranch("canary"),
-            equibopPtb: switchBranch("ptb"),
+        ...IS_EWOG_DESKTOP ? {
+            ewogdesktopStable: switchBranch("stable"),
+            ewogdesktopCanary: switchBranch("canary"),
+            ewogdesktopPtb: switchBranch("ptb"),
         } : {},
     };
 }
@@ -187,8 +187,8 @@ function loadAndCacheShortcut(key: string, val: any, forceLoad: boolean) {
     function unwrapProxy(value: any) {
         if (value[SYM_LAZY_GET]) {
             forceLoad ? currentVal[SYM_LAZY_GET]() : currentVal[SYM_LAZY_CACHED];
-        } else if (value.$$vencordGetWrappedComponent) {
-            return forceLoad ? value.$$vencordGetWrappedComponent() : value;
+        } else if (value.$$ewogGetWrappedComponent) {
+            return forceLoad ? value.$$ewogGetWrappedComponent() : value;
         }
 
         return value;
@@ -264,7 +264,7 @@ export default definePlugin({
         this.eagerLoad(false);
 
         if (!IS_WEB) {
-            const Native = VencordNative.pluginHelpers.ConsoleShortcuts as PluginNative<typeof import("./native")>;
+            const Native = EwogNative.pluginHelpers.ConsoleShortcuts as PluginNative<typeof import("./native")>;
             Native.initDevtoolsOpenEagerLoad();
         }
     },

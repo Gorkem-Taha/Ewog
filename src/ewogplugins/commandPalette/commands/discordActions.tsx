@@ -1,5 +1,5 @@
 import { getUserSettingLazy } from "@api/UserSettings";
-import type { Theme } from "@vencord/discord-types";
+import type { Theme } from "@ewog/discord-types";
 import { findByCodeLazy } from "@webpack";
 import { showToast, ThemeStore, VoiceActions } from "@webpack/common";
 

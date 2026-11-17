@@ -1,7 +1,7 @@
 import type { NavContextMenuPatchCallback } from "@api/ContextMenu";
+import { RelationshipType } from "@ewog/discord-types/enums";
 import { EwogDevs } from "@utils/constants";
 import definePlugin from "@utils/types";
-import { RelationshipType } from "@vencord/discord-types/enums";
 import { findByPropsLazy } from "@webpack";
 import { Menu, RelationshipStore } from "@webpack/common";
 

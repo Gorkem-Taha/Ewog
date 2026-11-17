@@ -120,7 +120,7 @@ export default definePlugin({
             this.ctrl.abort();
             this.ctrl = new AbortController();
             window.addEventListener("message", ({ data, source }) => {
-                if (source === window && data?.type === "vencord:keybinds" && _keybinds) {
+                if (source === window && data?.type === "ewog:keybinds" && _keybinds) {
                     const { meta } = data;
                     if (meta in _keybinds) _keybinds[meta].onTrigger();
                 }

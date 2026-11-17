@@ -12,7 +12,7 @@ import type { NicknameIconFactory } from "@api/NicknameIcons";
 import { ProfileCollectionData } from "@api/ProfileCollections";
 import { ProfileSectionData } from "@api/ProfileSections";
 import type { UserAreaButtonData } from "@api/UserArea";
-import type { Command, FluxEvents } from "@vencord/discord-types";
+import type { Command, FluxEvents } from "@ewog/discord-types";
 import type { ReactNode } from "react";
 import type { LiteralUnion } from "type-fest";
 
@@ -176,7 +176,7 @@ export interface PluginDef {
      */
     contextMenus?: Record<string, NavContextMenuPatchCallback>;
     /**
-     * Allows you to add custom actions to the Vencord Toolbox.
+     * Allows you to add custom actions to the Ewog Toolbox.
      *
      * Can either be an object mapping labels to action functions or a Function returning Menu components.
      * Please note that you can only use Menu components.
@@ -220,13 +220,13 @@ export interface PluginDef {
     renderProfileSection?: ProfileSectionData;
 
     /**
-     * A Vencord plugin that is modified for extra features in Ewog
+     * A Ewog plugin that is modified for extra features in Ewog
      */
     isModified?: boolean;
 }
 
 export const enum StartAt {
-    /** Right away, as soon as Vencord initialised */
+    /** Right away, as soon as Ewog initialised */
     Init = "Init",
     /** On the DOMContentLoaded event, so once the document is ready */
     DOMContentLoaded = "DOMContentLoaded",

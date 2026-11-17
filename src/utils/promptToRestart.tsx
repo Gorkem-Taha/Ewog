@@ -1,4 +1,4 @@
-import { ConfirmModalProps } from "@vencord/discord-types";
+import { ConfirmModalProps } from "@ewog/discord-types";
 import { ConfirmModal, openModal } from "@webpack/common";
 
 import { relaunch } from "./native";

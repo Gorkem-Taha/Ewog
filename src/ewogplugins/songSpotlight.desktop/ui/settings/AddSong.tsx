@@ -2,11 +2,11 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import { Flex } from "@components/Flex";
 import { PlusIcon } from "@components/Icons";
 import { Text } from "@components/Text";
+import { RenderModalProps } from "@ewog/discord-types";
 import { cl, logger } from "@ewogplugins/songSpotlight.desktop/lib/utils";
 import { Native } from "@ewogplugins/songSpotlight.desktop/service";
 import { parsers } from "@song-spotlight/api/handlers";
 import { Song } from "@song-spotlight/api/structs";
-import { RenderModalProps } from "@vencord/discord-types";
 import { Clickable, closeModal, Modal, openModal, TextInput, useState } from "@webpack/common";
 
 interface AddSongModalProps {

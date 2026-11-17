@@ -1,4 +1,4 @@
-import { gitHash } from "@shared/vencordUserAgent";
+import { gitHash } from "@shared/ewogUserAgent";
 import { app, BaseWindow, BrowserWindow, dialog, Menu, MenuItemConstructorOptions, shell } from "electron";
 import aboutHtml from "file://about.html?minify";
 
@@ -50,7 +50,7 @@ const notify = (window: BaseWindow | undefined, title: string, message: string) 
 
 let isUpdating = false;
 
-function createVencordMenuItems(): MenuItemConstructorOptions[] {
+function createEwogMenuItems(): MenuItemConstructorOptions[] {
     return [
         { type: "separator" },
         {
@@ -108,7 +108,7 @@ export function patchTrayMenu(): void {
         if (isTrayMenu(template) && !template.some(item => item.id === "ewog")) {
             const separatorIndex = template.findIndex(item => item.type === "separator");
             const insertIndex = separatorIndex !== -1 ? separatorIndex : template.length - 1;
-            template.splice(insertIndex, 0, ...createVencordMenuItems());
+            template.splice(insertIndex, 0, ...createEwogMenuItems());
         }
 
         return originalBuildFromTemplate.call(this, template);

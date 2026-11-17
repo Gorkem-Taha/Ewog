@@ -36,8 +36,8 @@ export default definePlugin({
             replacement: {
                 // react.jsx)(AccountPanel, { ..., showTaglessAccountPanel: blah })
                 match: /(?<=\i\.jsxs?\)\()(\i),{(?=[^}]*?userTag:\i,occluded:)/,
-                // react.jsx(WrapperComponent, { VencordOriginal: AccountPanel, ...
-                replace: "$self.PanelWrapper,{VencordOriginal:$1,"
+                // react.jsx(WrapperComponent, { EwogOriginal: AccountPanel, ...
+                replace: "$self.PanelWrapper,{EwogOriginal:$1,"
             },
         },
         {
@@ -70,7 +70,7 @@ export default definePlugin({
         },
     ],
 
-    PanelWrapper({ VencordOriginal, ...props }) {
+    PanelWrapper({ EwogOriginal, ...props }) {
         const { showTidalControls, showTidalLyrics, showSpotifyLyrics, showSpotifyControls, lyricsPosition } = settings.store;
         return (
             <>
@@ -90,7 +90,7 @@ export default definePlugin({
                     {showSpotifyLyrics && lyricsPosition === "below" && <SpotifyLyrics />}
                 </ErrorBoundary>
 
-                <VencordOriginal {...props} />
+                <EwogOriginal {...props} />
             </>
         );
     },

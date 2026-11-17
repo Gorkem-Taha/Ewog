@@ -1,4 +1,4 @@
-import { User } from "@vencord/discord-types";
+import { User } from "@ewog/discord-types";
 
 export type LogEventType =
     | "join"

@@ -2,6 +2,7 @@ import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { Flex } from "@components/Flex";
 import { Text } from "@components/Text";
+import { RenderModalProps } from "@ewog/discord-types";
 import { apiConstants, deleteData, getData, saveData } from "@ewogplugins/songSpotlight.desktop/lib/api";
 import { presentOAuth2Modal } from "@ewogplugins/songSpotlight.desktop/lib/oauth2";
 import { useAuthorizationStore } from "@ewogplugins/songSpotlight.desktop/lib/stores/AuthorizationStore";
@@ -14,7 +15,6 @@ import { UserData, UserDataSchema } from "@song-spotlight/api/structs";
 import { sid } from "@song-spotlight/api/util";
 import { readClipboard } from "@utils/clipboard";
 import { copyWithToast } from "@utils/discord";
-import { RenderModalProps } from "@vencord/discord-types";
 import { Alerts, Modal, openModal, Parser, showToast, useCallback, useEffect, useMemo, useRef, useState } from "@webpack/common";
 
 interface ImportButtonProps {

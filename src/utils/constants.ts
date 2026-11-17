@@ -1,6 +1,6 @@
-export const REACT_GLOBAL = "Vencord.Webpack.Common.React";
+export const REACT_GLOBAL = "Ewog.Webpack.Common.React";
 
-// Vencord
+// Ewog
 export const VC_SUPPORT_CHANNEL_ID = "1026515880080842772";
 export const VC_GUILD_ID = "1015060230222131221";
 export const VENBOT_USER_ID = "1017176847865352332";
@@ -1479,7 +1479,7 @@ export const EwogDevs = Object.freeze({
 } satisfies Record<string, Dev>);
 
 // iife so #__PURE__ works correctly
-export const VencordDevsById = /* #__PURE__*/ (() =>
+export const DevsById = /* #__PURE__*/ (() =>
     Object.freeze(Object.fromEntries(
         Object.entries(Devs)
             .filter(d => d[1].id !== 0n)

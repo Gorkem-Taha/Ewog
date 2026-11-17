@@ -1,4 +1,4 @@
-import { Message } from "@vencord/discord-types";
+import { Message } from "@ewog/discord-types";
 import { MessageStore, SnowflakeUtils } from "@webpack/common";
 
 import { settings } from "../settings";

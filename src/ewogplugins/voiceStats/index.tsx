@@ -3,10 +3,10 @@ import "./styles.css";
 import { get, set } from "@api/DataStore";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { Text } from "@components/Text";
+import { VoiceState } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import { useTimer } from "@utils/react";
 import definePlugin from "@utils/types";
-import { VoiceState } from "@vencord/discord-types";
 import { findComponentByCodeLazy, findCssClassesLazy } from "@webpack";
 import { SelectedChannelStore, UserStore, VoiceStateStore } from "@webpack/common";
 

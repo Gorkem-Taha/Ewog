@@ -1,5 +1,5 @@
 import ErrorBoundary from "@components/ErrorBoundary";
-import { Channel, User } from "@vencord/discord-types";
+import { Channel, User } from "@ewog/discord-types";
 import { JSX } from "react";
 
 export type DecoratorProps = {

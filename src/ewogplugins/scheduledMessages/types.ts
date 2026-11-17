@@ -1,4 +1,4 @@
-import { Message } from "@vencord/discord-types";
+import { Message } from "@ewog/discord-types";
 
 export interface ScheduledReaction {
     emoji: {

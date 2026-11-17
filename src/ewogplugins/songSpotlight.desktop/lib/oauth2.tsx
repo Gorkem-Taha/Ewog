@@ -1,4 +1,4 @@
-import { ApplicationIntegrationType } from "@vencord/discord-types/enums";
+import { ApplicationIntegrationType } from "@ewog/discord-types/enums";
 import { OAuth2AuthorizeModal, openModal, showToast } from "@webpack/common";
 
 import { apiConstants, authFetch, getData } from "./api";

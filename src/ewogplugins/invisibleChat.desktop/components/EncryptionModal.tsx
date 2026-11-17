@@ -1,7 +1,7 @@
 import { FormSwitch } from "@components/FormSwitch";
 import { Heading } from "@components/Heading";
+import { RenderModalProps } from "@ewog/discord-types";
 import { insertTextIntoChatInputBox } from "@utils/discord";
-import { RenderModalProps } from "@vencord/discord-types";
 import { Modal, openModal, React, TextInput } from "@webpack/common";
 
 import { encrypt } from "../index";

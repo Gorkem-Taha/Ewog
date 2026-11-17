@@ -21,7 +21,7 @@ async function fetchImage(url: string) {
 let requiredByPlatform = false;
 let hideSetting = false;
 
-if (IS_VESKTOP || IS_EQUIBOP) {
+if (IS_VESKTOP || IS_EWOG_DESKTOP) {
     requiredByPlatform = true;
     hideSetting = true;
 } else if ("legcord" in window || "goofcord" in window) {
@@ -108,7 +108,7 @@ export default definePlugin({
                 // Fix silly Discord calling the non web support copy
                 {
                     match: /\i\.\i\.copy/,
-                    replace: "Vencord.Util.copyToClipboard"
+                    replace: "Ewog.Util.copyToClipboard"
                 }
             ]
         },
@@ -226,7 +226,7 @@ export default definePlugin({
                 },
                 {
                     match: /\i\.\i\.copy(?=\(\i)/,
-                    replace: "Vencord.Util.copyToClipboard"
+                    replace: "Ewog.Util.copyToClipboard"
                 }
             ],
             all: true,
@@ -263,8 +263,8 @@ export default definePlugin({
             });
         }
 
-        if (IS_VESKTOP && VesktopNative.clipboard || IS_EQUIBOP && VesktopNative.clipboard) {
-            VesktopNative.clipboard.copyImage(await imageData.arrayBuffer(), url);
+        if (IS_VESKTOP && EwogDesktopNative.clipboard || IS_EWOG_DESKTOP && EwogDesktopNative.clipboard) {
+            EwogDesktopNative.clipboard.copyImage(await imageData.arrayBuffer(), url);
             return;
         } else {
             navigator.clipboard.write([

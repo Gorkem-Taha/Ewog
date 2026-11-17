@@ -1,12 +1,12 @@
 import { showNotice } from "@api/Notices";
 import { plugins, startDependenciesRecursive, startPlugin, stopPlugin } from "@api/PluginManager";
 import { Settings } from "@api/Settings";
+import { Module } from "@ewog/discord-types/webpack";
 import { canonicalizeMatch } from "@utils/patches";
-import { Module } from "@vencord/discord-types/webpack";
 import { CodeFilter, FilterFn, stringMatches, wreq } from "@webpack";
 import { showToast } from "@webpack/common";
 
-import { WebpackPatcher } from "../../Vencord";
+import { WebpackPatcher } from "../../Ewog";
 import { logger, settings as companionSettings } from ".";
 import { FindNode } from "./types/recieve";
 

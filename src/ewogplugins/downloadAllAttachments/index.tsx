@@ -1,11 +1,11 @@
 import { definePluginSettings } from "@api/Settings";
 import { CloudDownloadIcon } from "@components/Icons";
+import type { Message, MessageAttachment } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import { Logger } from "@utils/Logger";
 import { pluralize } from "@utils/misc";
 import definePlugin, { OptionType } from "@utils/types";
 import { saveFile } from "@utils/web";
-import type { Message, MessageAttachment } from "@vencord/discord-types";
 import { ChannelStore, showToast } from "@webpack/common";
 import { zipSync } from "fflate";
 import pLimit from "p-limit";

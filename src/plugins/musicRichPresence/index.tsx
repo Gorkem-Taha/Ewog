@@ -4,12 +4,12 @@ import { Card } from "@components/Card";
 import { Heading } from "@components/Heading";
 import { Margins } from "@components/margins";
 import { Paragraph } from "@components/Paragraph";
+import { Activity, ActivityAssets, ActivityButton } from "@ewog/discord-types";
+import { ActivityFlags, ActivityStatusDisplayType, ActivityType } from "@ewog/discord-types/enums";
 import { Devs } from "@utils/constants";
 import { promptToRestart } from "@utils/promptToRestart";
 import { useAwaiter, useForceUpdater } from "@utils/react";
 import definePlugin, { OptionType } from "@utils/types";
-import { Activity, ActivityAssets, ActivityButton } from "@vencord/discord-types";
-import { ActivityFlags, ActivityStatusDisplayType, ActivityType } from "@vencord/discord-types/enums";
 import { ApplicationAssetUtils, AuthenticationStore, FluxDispatcher, PresenceStore } from "@webpack/common";
 
 import { LastFMScrobbler } from "./lastfm";
@@ -225,7 +225,7 @@ function CustomInstanceAboutComponent() {
 
     const [cspAllowed] = useAwaiter(async () => {
         if (!instanceAPIBaseUrl || !instanceBaseURL) return true;
-        return await VencordNative.csp.isDomainAllowed(instanceAPIBaseUrl, ["connect-src"]) && await VencordNative.csp.isDomainAllowed(instanceBaseURL, ["connect-src"]);
+        return await EwogNative.csp.isDomainAllowed(instanceAPIBaseUrl, ["connect-src"]) && await EwogNative.csp.isDomainAllowed(instanceBaseURL, ["connect-src"]);
     }, { fallbackValue: true, deps: [instanceAPIBaseUrl, instanceBaseURL, signal] });
 
     if (!instanceAPIBaseUrl || !instanceBaseURL)
@@ -239,15 +239,15 @@ function CustomInstanceAboutComponent() {
     if (!cspAllowed)
         return (
             <Card variant="warning">
-                <Heading className={Margins.bottom8}>Allow Vencord to connect to ListenBrainz instance</Heading>
-                <Paragraph>To use your custom ListenBrainz instance, you must first allow Vencord to connect to it.</Paragraph>
+                <Heading className={Margins.bottom8}>Allow Ewog to connect to ListenBrainz instance</Heading>
+                <Paragraph>To use your custom ListenBrainz instance, you must first allow Ewog to connect to it.</Paragraph>
                 <Button
                     size="small"
                     className={Margins.top8}
                     variant="secondary"
                     onClick={async () => {
                         for (const host of [instanceAPIBaseUrl, instanceBaseURL]) {
-                            const res = await VencordNative.csp.requestAddOverride(host, ["connect-src"], "MusicRichPresence");
+                            const res = await EwogNative.csp.requestAddOverride(host, ["connect-src"], "MusicRichPresence");
                             if (!res) return;
                         }
                         forceUpdate();

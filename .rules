@@ -52,7 +52,7 @@ Does NOT get merged:
 
 - No license or copyright headers. Files start directly with imports.
 - Folder per plugin. `src/plugins/<name>/index.tsx` or `src/ewogplugins/<name>/index.tsx`. Single-file plugins still get a folder.
-- Folder suffixes the build filters on: `.desktop`, `.web`, `.dev`, `.discordDesktop`, `.vesktop`, `.equibop`.
+- Folder suffixes the build filters on: `.desktop`, `.web`, `.dev`, `.discordDesktop`, `.vesktop`, `.ewogdesktop`.
 - `export default definePlugin({ ... })`. Never named.
 - Required fields: `name`, `description`, `authors`. Use `Devs` or `EwogDevs`, never inline.
 - List `dependencies` for every API plugin used.
@@ -61,7 +61,7 @@ Does NOT get merged:
 - `startAt?: StartAt` overrides default `WebpackReady`. Values: `Init`, `DOMContentLoaded`, `WebpackReady`.
 - `settingsAboutComponent?: React.ComponentType` renders above settings UI.
 - `reporterTestable?: ReporterTestable` flags parts the auto-reporter exercises (`Start`, `Patches`, `FluxEvents`, `None`).
-- `isModified?: true` marks an upstream Vencord plugin Ewog modified.
+- `isModified?: true` marks an upstream Ewog plugin Ewog modified.
 - Optional: `tags?: PluginTag[]` (closed list in `src/utils/types.ts`), `required` (forced on, hidden toggle), `enabledByDefault` (on at first run, toggleable), `hidden` (off the UI), `searchTerms?: string[]`.
 
 ### Declarative over imperative
@@ -101,7 +101,7 @@ Declarative fields auto-enable these. Imperative doesn't.
 - `stop()` reverses everything `start()` did.
 - Never throw from `start`/`stop`.
 - Methods called via `$self` must live on the plugin object. Closures over module locals aren't callable.
-- Never `Vencord.Plugins.plugins["Name"]`. Import directly, use `isPluginEnabled(name)` from `@api/PluginManager`.
+- Never `Ewog.Plugins.plugins["Name"]`. Import directly, use `isPluginEnabled(name)` from `@api/PluginManager`.
 
 ## Settings
 
@@ -243,7 +243,7 @@ replace: "$self.exampleWrap({ children: $& })";
 - `shell.openExternal`: only with https allowlist.
 - Renderer side:
     ```ts
-    const Native = VencordNative.pluginHelpers.MyPlugin as PluginNative<
+    const Native = EwogNative.pluginHelpers.MyPlugin as PluginNative<
         typeof import("./native")
     >;
     ```
@@ -339,7 +339,7 @@ Search before writing. Common needs:
 | Margins             | `Margins.top8` etc, not inline `style`                             |
 | Deep clone          | `lodash.cloneDeep`                                                 |
 | Clamp / range       | `lodash.clamp`, `makeRange` from `@utils/types`                    |
-| Open URL            | `VencordNative.native.openExternal(url)` or `MaskedLink`           |
+| Open URL            | `EwogNative.native.openExternal(url)` or `MaskedLink`           |
 | Copy clipboard      | `copyWithToast` from `@utils/discord`                              |
 | Fetch uncached user | `fetchUserProfile(id)` from `@utils/discord`                       |
 | Open user profile   | `openUserProfile(id)`                                              |
@@ -385,7 +385,7 @@ Reuse from `@webpack/common`. Don't recreate.
 - `localStorage` / `sessionStorage` / `indexedDB`. Use `DataStore`.
 - `window.addEventListener` / `document.addEventListener` without matching `removeEventListener` in `stop()` or effect cleanup.
 - `fetch` to Discord endpoints. Use `RestAPI`.
-- `Vencord.Plugins.plugins["Name"]` access.
+- `Ewog.Plugins.plugins["Name"]` access.
 - `await new Promise(r => setTimeout(r, ms))`. Use `sleep`.
 - Hand-rolled debounce / throttle / date formatter / button / input / select / checkbox / tooltip / modal.
 - `useState` + flux subscription mirroring a store. Use `useStateFromStores`.
@@ -410,13 +410,13 @@ Replaced at build time. Reference only in plugin TS, never literally inside `rep
 | `IS_ANTI_CRASH_TEST`  | Anti-crash test                                 |
 | `IS_DISCORD_DESKTOP`  | Discord desktop injection                       |
 | `IS_VESKTOP`          | Vesktop                                         |
-| `IS_EQUIBOP`          | Equibop                                         |
+| `IS_EWOG_DESKTOP`          | EwogDesktop                                         |
 | `VERSION`             | Ewog version string                             |
 | `BUILD_TIMESTAMP`     | Build epoch ms                                  |
 
 ## Reference
 
-### `@vencord/discord-types`
+### `@ewog/discord-types`
 
 `Channel`, `Guild`, `GuildMember`, `User`, `Role`, `Message`, `Command`, `FluxEvents`, store types.
 

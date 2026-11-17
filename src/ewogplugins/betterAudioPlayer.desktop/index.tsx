@@ -6,7 +6,7 @@ import { classNameFactory } from "@utils/css";
 import definePlugin, { OptionType, PluginNative } from "@utils/types";
 import { ColorUtils, React, showToast } from "@webpack/common";
 
-const Native = VencordNative.pluginHelpers.BetterAudioPlayer as PluginNative<typeof import("./native")>;
+const Native = EwogNative.pluginHelpers.BetterAudioPlayer as PluginNative<typeof import("./native")>;
 
 const cl = classNameFactory("vc-better-audio-player-");
 const MAX_FILE_SIZE = 12e6;

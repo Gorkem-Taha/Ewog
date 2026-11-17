@@ -1,5 +1,5 @@
 import { fetchBuffer, fetchJson } from "@main/utils/http";
-import { VENCORD_USER_AGENT } from "@shared/vencordUserAgent";
+import { EWOG_USER_AGENT } from "@shared/ewogUserAgent";
 import { writeFileSync } from "original-fs";
 
 import gitHash from "~git-hash";
@@ -17,7 +17,7 @@ async function githubGet<T = any>(endpoint: string) {
             Accept: "application/vnd.github+json",
             // "All API requests MUST include a valid User-Agent header.
             // Requests with no User-Agent header will be rejected."
-            "User-Agent": VENCORD_USER_AGENT
+            "User-Agent": EWOG_USER_AGENT
         }
     });
 }

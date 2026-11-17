@@ -3,11 +3,11 @@ import "./styles.css";
 import { findGroupChildrenByChildId, NavContextMenuPatchCallback } from "@api/ContextMenu";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { CopyIcon } from "@components/Icons";
+import type { Channel, RenderModalProps } from "@ewog/discord-types";
+import { ChannelType } from "@ewog/discord-types/enums";
 import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import definePlugin from "@utils/types";
-import type { Channel, RenderModalProps } from "@vencord/discord-types";
-import { ChannelType } from "@vencord/discord-types/enums";
 import { ChannelStore, Constants, Menu, Modal, openModal, PermissionsBits, PermissionStore, RestAPI, showToast, TextInput, useState } from "@webpack/common";
 
 const cl = classNameFactory("vc-duplicate-category-");

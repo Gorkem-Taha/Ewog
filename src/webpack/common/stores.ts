@@ -1,6 +1,6 @@
+import * as t from "@ewog/discord-types";
+import * as enums from "@ewog/discord-types/enums";
 import { ConstEnumToRuntimeEnum } from "@utils/types";
-import * as t from "@vencord/discord-types";
-import * as enums from "@vencord/discord-types/enums";
 import { findByCodeLazy, findByPropsLazy } from "@webpack";
 
 import { waitForStore } from "./internal";
@@ -240,5 +240,5 @@ waitForStore("ThemeStore", m => {
     ThemeStore = m;
     // Importing this directly causes all webpack commons to be imported, which can easily cause circular dependencies.
     // For this reason, use a non import access here.
-    Vencord.Api.Themes.initQuickCssThemeStore(m);
+    Ewog.Api.Themes.initQuickCssThemeStore(m);
 });

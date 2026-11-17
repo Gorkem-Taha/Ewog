@@ -1,7 +1,7 @@
 import "./VoiceChannelLogEntryComponent.css";
 
+import { Channel } from "@ewog/discord-types";
 import { openUserProfile } from "@utils/discord";
-import { Channel } from "@vencord/discord-types";
 import { ApplicationStore, Clickable, closeAllModals,IconUtils, NavigationRouter, Timestamp, Tooltip, UserStore } from "@webpack/common";
 
 import { getCallStartTime } from "../logs";

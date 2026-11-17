@@ -50,7 +50,7 @@ async function runReporter() {
             } catch { }
         }
 
-        if (IS_REPORTER && IS_WEB && !IS_VESKTOP && !IS_EQUIBOP) {
+        if (IS_REPORTER && IS_WEB && !IS_VESKTOP && !IS_EWOG_DESKTOP) {
             console.log("[REPORTER_META]", {
                 buildNumber: getBuildNumber(),
                 buildHash: window.GLOBAL_ENV.SENTRY_TAGS.buildId
@@ -102,12 +102,12 @@ async function runReporter() {
                     result = Webpack[method](...args);
                 }
 
-                if (result == null || (result.$$vencordGetWrappedComponent != null && result.$$vencordGetWrappedComponent() == null)) throw new Error("Webpack Find Fail");
+                if (result == null || (result.$$ewogGetWrappedComponent != null && result.$$ewogGetWrappedComponent() == null)) throw new Error("Webpack Find Fail");
             } catch (e) {
                 let logMessage = LazySearchNames[searchType] ?? searchType;
                 if (method === "find" || method === "proxyLazyWebpack" || method === "LazyComponentWebpack") {
-                    if (args[0].$$vencordProps != null) {
-                        logMessage += `(${args[0].$$vencordProps.map(arg => `"${arg}"`).join(", ")})`;
+                    if (args[0].$$ewogProps != null) {
+                        logMessage += `(${args[0].$$ewogProps.map(arg => `"${arg}"`).join(", ")})`;
                     } else {
                         logMessage += `(${args[0].toString().slice(0, 147)}...)`;
                     }
@@ -117,9 +117,9 @@ async function runReporter() {
                     const failedMappings = Object.keys(args[1]).filter(key => result?.[key] == null);
                     const mappings = failedMappings.map(mapping => {
                         const filter = args[1][mapping];
-                        if (filter.$$vencordProps == null) return `\t${mapping}: ${filter.toString().slice(0, 147)}...`;
+                        if (filter.$$ewogProps == null) return `\t${mapping}: ${filter.toString().slice(0, 147)}...`;
 
-                        return `\t${mapping}: filters.${filter.$$vencordFilter}(${filter.$$vencordProps.map(arg => `'${arg}'`).join(", ")})`;
+                        return `\t${mapping}: filters.${filter.$$ewogFilter}(${filter.$$ewogProps.map(arg => `'${arg}'`).join(", ")})`;
                     });
 
                     logMessage += `('${args[0]}', {\n${mappings.join(",\n")}\n})`;

@@ -1,6 +1,6 @@
 import { Text } from "@components/Text";
+import { RenderModalProps } from "@ewog/discord-types";
 import { TidalStore, Track } from "@ewogplugins/musicControls/tidal/TidalStore";
-import { RenderModalProps } from "@vencord/discord-types";
 import { Modal,React } from "@webpack/common";
 
 import { cl, NoteSvg, scrollClasses, useLyrics } from "./util";

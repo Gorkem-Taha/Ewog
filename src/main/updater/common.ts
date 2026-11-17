@@ -1,4 +1,4 @@
-export const ASAR_FILE = IS_VESKTOP ? "vesktop.asar" : IS_EQUIBOP ? "equibop.asar" : "desktop.asar";
+export const ASAR_FILE = IS_VESKTOP ? "vesktop.asar" : IS_EWOG_DESKTOP ? "ewogdesktop.asar" : "desktop.asar";
 
 export function serializeErrors(func: (...args: any[]) => any) {
     return async function () {

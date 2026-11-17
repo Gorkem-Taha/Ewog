@@ -1,7 +1,7 @@
 # Authoring Plugins
 
-Ewog plugins go in `src/ewogplugins`. `src/plugins` holds upstream Vencord plugins; set `isModified: true` on any you change. Use `src/userplugins` for local private plugins.
-Folder names can be suffixed to limit scope, e.g. `myPlugin.desktop`. Scopes are `web, browser, discordDesktop, vesktop, equibop, desktop, dev`
+Ewog plugins go in `src/ewogplugins`. `src/plugins` holds upstream Ewog plugins; set `isModified: true` on any you change. Use `src/userplugins` for local private plugins.
+Folder names can be suffixed to limit scope, e.g. `myPlugin.desktop`. Scopes are `web, browser, discordDesktop, vesktop, ewogdesktop, desktop, dev`
 
 Use `Devs` or `EwogDevs` from `@utils/constants` for `authors`, never inline objects.
 
@@ -32,7 +32,7 @@ Replacements should be as concise as possible. Create a method on the plugin obj
 
 ## Discord Modules
 
-Vencord exports many Discord modules from `@webpack/commons`. Use `find*` methods when no common exists. Discord organises all data into stores, `window.Stores` contains all of them.
+Ewog exports many Discord modules from `@webpack/commons`. Use `find*` methods when no common exists. Discord organises all data into stores, `window.Stores` contains all of them.
 Subscribe to store changes with `useStateFromStores`.
 
 ## Error Safety

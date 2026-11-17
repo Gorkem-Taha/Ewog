@@ -1,4 +1,4 @@
-import { MessageAttachment } from "@vencord/discord-types";
+import { MessageAttachment } from "@ewog/discord-types";
 
 const allowedHosts = new Set([
     "cdn.discordapp.com",

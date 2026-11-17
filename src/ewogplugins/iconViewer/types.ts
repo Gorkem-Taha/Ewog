@@ -1,4 +1,4 @@
-import { Icon } from "@vencord/discord-types";
+import { Icon } from "@ewog/discord-types";
 
 export type IconsDef = Record<string, Icon>;
 

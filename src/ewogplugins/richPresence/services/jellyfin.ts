@@ -1,6 +1,6 @@
+import { Activity } from "@ewog/discord-types";
 import { Logger } from "@utils/Logger";
 import { formatDurationMs } from "@utils/text";
-import { Activity } from "@vencord/discord-types";
 import { ApplicationAssetUtils, FluxDispatcher, showToast } from "@webpack/common";
 
 import { settings } from "../settings";

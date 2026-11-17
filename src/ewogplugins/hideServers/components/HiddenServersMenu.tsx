@@ -3,11 +3,11 @@ import { Card } from "@components/Card";
 import { Heading } from "@components/Heading";
 import { XSmallIcon } from "@components/Icons";
 import { Text } from "@components/Text";
+import { Guild, RenderModalProps } from "@ewog/discord-types";
 import { HiddenServersStore } from "@ewogplugins/hideServers/HiddenServersStore";
 import { classNameFactory } from "@utils/css";
 import { getGuildAcronym } from "@utils/discord";
 import { classes } from "@utils/misc";
-import { Guild, RenderModalProps } from "@vencord/discord-types";
 import { findCssClassesLazy } from "@webpack";
 import { closeModal, IconUtils, Modal, openModal, SortedGuildStore, useStateFromStores } from "@webpack/common";
 

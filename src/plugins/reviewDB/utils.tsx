@@ -1,5 +1,5 @@
+import * as t from "@ewog/discord-types";
 import { classNameFactory } from "@utils/css";
-import * as t from "@vencord/discord-types";
 import { showToast as originalShowToast, UserStore } from "@webpack/common";
 
 import { Auth } from "./auth";

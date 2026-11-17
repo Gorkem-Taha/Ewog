@@ -1,11 +1,11 @@
 import { traceFunction } from "@debug/Tracer";
+import type { FluxStore } from "@ewog/discord-types";
+import type { ModuleExports, ModuleFactory, WebpackRequire } from "@ewog/discord-types/webpack";
 import { makeLazy, proxyLazy } from "@utils/lazy";
 import { LazyComponent } from "@utils/lazyReact";
 import { Logger } from "@utils/Logger";
 import { canonicalizeMatch } from "@utils/patches";
 import { escapeRegExp } from "@utils/text";
-import type { FluxStore } from "@vencord/discord-types";
-import type { ModuleExports, ModuleFactory, WebpackRequire } from "@vencord/discord-types/webpack";
 
 import type { AnyModuleFactory, AnyWebpackRequire } from "./types";
 
@@ -46,8 +46,8 @@ export const filters = {
             ? m[props[0]] !== void 0
             : props.every(p => m[p] !== void 0);
 
-        filter.$$vencordProps = [...props];
-        filter.$$vencordFilter = "byProps";
+        filter.$$ewogProps = [...props];
+        filter.$$ewogFilter = "byProps";
         return filter;
     },
 
@@ -58,8 +58,8 @@ export const filters = {
             return stringMatches(Function.prototype.toString.call(m), parsedCode);
         };
 
-        filter.$$vencordProps = [...code];
-        filter.$$vencordFilter = "byCode";
+        filter.$$ewogProps = [...code];
+        filter.$$ewogFilter = "byCode";
         return filter;
     },
     byStoreName: (name: StoreNameFilter): FilterFn => m =>
@@ -81,8 +81,8 @@ export const filters = {
             return false;
         };
 
-        filter.$$vencordProps = [...code];
-        filter.$$vencordFilter = "componentByCode";
+        filter.$$ewogProps = [...code];
+        filter.$$ewogFilter = "componentByCode";
         return filter;
     },
 

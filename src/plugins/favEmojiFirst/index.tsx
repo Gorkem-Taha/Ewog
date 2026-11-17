@@ -7,11 +7,11 @@ import { Button } from "@components/Button";
 import { PencilIcon } from "@components/Icons";
 import { Paragraph } from "@components/Paragraph";
 import { Text } from "@components/Text";
+import { Emoji, Message } from "@ewog/discord-types";
 import { Devs, EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import { Logger } from "@utils/Logger";
 import definePlugin, { OptionType } from "@utils/types";
-import { Emoji, Message } from "@vencord/discord-types";
 import { findByPropsLazy } from "@webpack";
 import { EmojiStore, Menu, openModal, showToast,TextInput, useEffect, useState } from "@webpack/common";
 

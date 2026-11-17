@@ -3,12 +3,12 @@ import "./styles.css";
 import { showNotification } from "@api/Notifications";
 import { definePluginSettings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
+import { Message } from "@ewog/discord-types";
 import { copyToClipboard } from "@utils/clipboard";
 import { EwogDevs } from "@utils/constants";
 import { showItemInFolder } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
 import { saveFile } from "@utils/web";
-import { Message } from "@vencord/discord-types";
 import { Menu, showToast } from "@webpack/common";
 
 import { ContactsList } from "./types";

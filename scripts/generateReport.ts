@@ -312,7 +312,7 @@ page.on("console", async e => {
                     case "Webpack Find Fail:":
                         process.exitCode = 1;
 
-                        const line = Number(stack?.match(/VencordWeb:(\d+)/)?.[1]) - 3;
+                        const line = Number(stack?.match(/EwogWeb:(\d+)/)?.[1]) - 3;
                         const source = browserJs.split("\n").slice(0, line).findLast(l => l.trimStart().startsWith("// src/"))?.trim().slice(3);
 
                         report.badWebpackFinds.push({ find: otherMessage, source: source ?? "Unknown source" });

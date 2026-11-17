@@ -1,8 +1,8 @@
 import "./style.css";
 
+import { RenderModalProps } from "@ewog/discord-types";
 import { ButtonAction } from "@ewogplugins/keyboardNavigation/commands";
 import { classNameFactory } from "@utils/css";
-import { RenderModalProps } from "@vencord/discord-types";
 import { closeAllModals, Modal,openModal, React, TextInput, useEffect, useState } from "@webpack/common";
 
 import { settings } from "..";

@@ -1,4 +1,4 @@
-import { RenderModalProps } from "@vencord/discord-types";
+import { RenderModalProps } from "@ewog/discord-types";
 
 export type SetAliasSaveResult = { ok: true; } | { ok: false; error: string; };
 

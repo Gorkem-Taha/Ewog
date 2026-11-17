@@ -1,9 +1,9 @@
 import { definePluginSettings } from "@api/Settings";
 import { Button } from "@components/Button";
+import { Channel, Message } from "@ewog/discord-types";
+import { UserNotificationSetting } from "@ewog/discord-types/enums";
 import { EwogDevs } from "@utils/constants";
 import definePlugin, { makeRange, OptionType } from "@utils/types";
-import { Channel, Message } from "@vencord/discord-types";
-import { UserNotificationSetting } from "@vencord/discord-types/enums";
 import { findByPropsLazy } from "@webpack";
 import { ChannelStore, IconUtils, MessageStore, NavigationRouter, PresenceStore, RelationshipStore, SelectedChannelStore, StreamerModeStore, UserGuildSettingsStore, UserStore } from "@webpack/common";
 

@@ -1,4 +1,4 @@
-import { Message, MessageAttachment, MessageJSON } from "@vencord/discord-types";
+import { Message, MessageAttachment, MessageJSON } from "@ewog/discord-types";
 
 export interface LoggedAttachment extends MessageAttachment {
     fileExtension?: string | null;

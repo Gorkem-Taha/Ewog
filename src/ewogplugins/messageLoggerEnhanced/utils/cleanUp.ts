@@ -1,4 +1,4 @@
-import { User } from "@vencord/discord-types";
+import { User } from "@ewog/discord-types";
 import { MessageStore } from "@webpack/common";
 
 import { LoggedMessageJSON, RefrencedMessage } from "../types";

@@ -1,7 +1,7 @@
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
+import { Channel } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import definePlugin from "@utils/types";
-import { Channel } from "@vencord/discord-types";
 import { Menu, NavigationRouter, RestAPI, showToast,UserStore } from "@webpack/common";
 
 async function findLastMessageFromUser(guildId: string, channelId: string, userId: string) {

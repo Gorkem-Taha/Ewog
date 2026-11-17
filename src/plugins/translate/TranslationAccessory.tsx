@@ -1,4 +1,4 @@
-import { Message } from "@vencord/discord-types";
+import { Message } from "@ewog/discord-types";
 import { Parser, useEffect, useState } from "@webpack/common";
 
 import { TranslateIcon } from "./TranslateIcon";
@@ -35,7 +35,7 @@ export function TranslationAccessory({ message }: { message: Message; }) {
 
     useEffect(() => {
         // Ignore MessageLinkEmbeds messages
-        if ((message as any).vencordEmbeddedBy) return;
+        if ((message as any).ewogEmbeddedBy) return;
 
         const setter: TranslationSetter = {
             messageId: message.id,

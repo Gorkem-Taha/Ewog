@@ -16,7 +16,7 @@ import { parseShareXConfig, resolveShareXTemplate } from "./sharex";
 
 const Native = IS_WEB
     ? null
-    : VencordNative.pluginHelpers.FileUpload as PluginNative<typeof import("../native")>;
+    : EwogNative.pluginHelpers.FileUpload as PluginNative<typeof import("../native")>;
 
 export const logger = new Logger("FileUpload", "#7cb7ff");
 

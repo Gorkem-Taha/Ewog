@@ -1,6 +1,6 @@
 import { showNotification } from "@api/Notifications";
 import { Settings } from "@api/Settings";
-import { gitHashShort } from "@shared/vencordUserAgent";
+import { gitHashShort } from "@shared/ewogUserAgent";
 import { copyToClipboard } from "@utils/clipboard";
 import { relaunch, showItemInFolder } from "@utils/native";
 import { checkForUpdates, getRepo } from "@utils/updater";
@@ -26,9 +26,9 @@ export const actions: ButtonAction[] = [
     { id: "openUpdaterSettings", label: "Open Updater tab", callback: () => SettingsRouter.openUserSettings("ewog_updater_panel"), registrar: "Ewog" },
     { id: "openBackupSettings", label: "Open Backup & Restore tab", callback: () => SettingsRouter.openUserSettings("ewog_backup_restore_panel"), registrar: "Ewog" },
     { id: "restartClient", label: "Restart Client", callback: () => relaunch(), registrar: "Ewog" },
-    { id: "openQuickCSSFile", label: "Open Quick CSS File", callback: () => VencordNative.quickCss.openEditor(), registrar: "Ewog" },
-    { id: "openSettingsFolder", label: "Open Settings Folder", callback: async () => showItemInFolder(await VencordNative.settings.getSettingsDir()), registrar: "Ewog" },
-    { id: "openInGithub", label: "Open in Github", callback: async () => VencordNative.native.openExternal(await getRepo()), registrar: "Ewog" },
+    { id: "openQuickCSSFile", label: "Open Quick CSS File", callback: () => EwogNative.quickCss.openEditor(), registrar: "Ewog" },
+    { id: "openSettingsFolder", label: "Open Settings Folder", callback: async () => showItemInFolder(await EwogNative.settings.getSettingsDir()), registrar: "Ewog" },
+    { id: "openInGithub", label: "Open in Github", callback: async () => EwogNative.native.openExternal(await getRepo()), registrar: "Ewog" },
 
     {
         id: "openInBrowser", label: "Open in Browser", callback: async () => {
@@ -37,7 +37,7 @@ export const actions: ButtonAction[] = [
 
             try {
                 new URL(newUrl); // Throws if invalid
-                VencordNative.native.openExternal(newUrl);
+                EwogNative.native.openExternal(newUrl);
             } catch {
                 showToast({
                     text: "Invalid URL",

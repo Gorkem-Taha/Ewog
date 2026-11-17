@@ -2,8 +2,8 @@ import { Button } from "@components/Button";
 import { Flex } from "@components/Flex";
 import { Heading } from "@components/Heading";
 import { Paragraph } from "@components/Paragraph";
+import { RenderModalProps } from "@ewog/discord-types";
 import { classes } from "@utils/misc";
-import { RenderModalProps } from "@vencord/discord-types";
 import { FluxDispatcher, Modal, openModal, TextInput, useCallback, useState } from "@webpack/common";
 
 import { settings } from "../settings";

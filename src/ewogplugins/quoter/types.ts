@@ -1,4 +1,4 @@
-import { User } from "@vencord/discord-types";
+import { User } from "@ewog/discord-types";
 
 export enum QuoteFont {
     MPlusRounded = "M PLUS Rounded 1c",

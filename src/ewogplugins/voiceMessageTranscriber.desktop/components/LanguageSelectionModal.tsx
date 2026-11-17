@@ -1,6 +1,6 @@
 import { Flex } from "@components/Flex";
 import { Text } from "@components/Text";
-import { RenderModalProps } from "@vencord/discord-types";
+import { RenderModalProps } from "@ewog/discord-types";
 import { Modal, openModal, SearchableSelect, useState } from "@webpack/common";
 
 import { LANGUAGES } from "../utils/languages";

@@ -1,9 +1,9 @@
 import { PluginNative } from "@utils/types";
 
-const Native = VencordNative.pluginHelpers.VoiceMessageTranscriber as PluginNative<typeof import("../native")>;
+const Native = EwogNative.pluginHelpers.VoiceMessageTranscriber as PluginNative<typeof import("../native")>;
 
 export async function fetchVoiceMessage(src: string): Promise<Blob> {
-    if (IS_DISCORD_DESKTOP || IS_EQUIBOP) {
+    if (IS_DISCORD_DESKTOP || IS_EWOG_DESKTOP) {
         const data = await Native.fetchAudio(src);
         return new Blob([new Uint8Array(data)]);
     }

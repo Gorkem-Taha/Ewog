@@ -1,4 +1,4 @@
-import type { Channel, Message, Permissions, User } from "@vencord/discord-types";
+import type { Channel, Message, Permissions, User } from "@ewog/discord-types";
 
 import { tags } from "./consts";
 

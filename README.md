@@ -1,6 +1,6 @@
 # Ewog
 
-Kişisel Discord istemcisi. Equibop üzerinde çalışır.
+Kişisel Discord istemcisi. EwogDesktop üzerinde çalışır.
 
 ## Kurulum
 
@@ -13,7 +13,7 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
-Equibop'u kapatıp `~/.config/equibop/state.json` dosyasına şunu ekle:
+EwogDesktop'u kapatıp `~/.config/ewogdesktop/state.json` dosyasına şunu ekle:
 
 ```json
 "equicordDir": "/home/owog/projects/Ewog/dist"
@@ -22,7 +22,7 @@ Equibop'u kapatıp `~/.config/equibop/state.json` dosyasına şunu ekle:
 ## Geliştirme
 
 - Kendi eklentilerin `src/userplugins/<isim>/index.tsx` içinde.
-- `pnpm watch` her kayıtta yeniden derler. Equibop'ta `Ctrl+R` ile yenile.
+- `pnpm watch` her kayıtta yeniden derler. EwogDesktop'ta `Ctrl+R` ile yenile.
 - `pnpm testTsc` tip kontrolü, `pnpm lint` stil kontrolü yapar.
 
 ## Güncelleme

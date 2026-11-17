@@ -1,3 +1,3 @@
-export const VencordFragment = /* #__PURE__*/ Symbol.for("react.fragment");
-export let VencordCreateElement =
-    (...args) => (VencordCreateElement = Vencord.Webpack.Common.React.createElement)(...args);
+export const EwogFragment = /* #__PURE__*/ Symbol.for("react.fragment");
+export let EwogCreateElement =
+    (...args) => (EwogCreateElement = Ewog.Webpack.Common.React.createElement)(...args);

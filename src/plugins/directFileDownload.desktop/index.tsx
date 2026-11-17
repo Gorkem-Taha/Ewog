@@ -6,13 +6,13 @@ import definePlugin, { PluginNative } from "@utils/types";
 import { findComponentByCodeLazy, findCssClassesLazy } from "@webpack";
 import { Clickable } from "@webpack/common";
 
-const Native = VencordNative.pluginHelpers.DirectFileDownload as PluginNative<typeof import("./native")>;
+const Native = EwogNative.pluginHelpers.DirectFileDownload as PluginNative<typeof import("./native")>;
 
 const AttachmentButton = findComponentByCodeLazy("__unsupportedReactNodeAsText", "caretConfig");
 const ButtonWrapperClasses = findCssClassesLazy("hoverButton", "hoverButtonGroup");
 
 function saveAttachment(downloadURL: string) {
-    Native.saveAttachment(downloadURL).catch(() => VencordNative.native.openExternal(downloadURL));
+    Native.saveAttachment(downloadURL).catch(() => EwogNative.native.openExternal(downloadURL));
 }
 
 export default definePlugin({

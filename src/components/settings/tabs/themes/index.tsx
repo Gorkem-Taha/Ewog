@@ -89,7 +89,7 @@ function CspErrorCard() {
     const allowableHosts = new Set(allowableUrls.map(url => new URL(url).host));
 
     const allowUrls = async (urls: string[]) => {
-        const result = await VencordNative.csp.requestAddOverride(urls.map(url => new URL(url).origin), ["connect-src", "img-src", "style-src", "font-src"], "Ewog Themes");
+        const result = await EwogNative.csp.requestAddOverride(urls.map(url => new URL(url).origin), ["connect-src", "img-src", "style-src", "font-src"], "Ewog Themes");
         if (result !== "ok") return;
 
         const hosts = new Set(urls.map(url => new URL(url).host));
@@ -155,7 +155,7 @@ function ThemesTab() {
     }
 
     async function refreshLocalThemes() {
-        const themes = await VencordNative.themes.getThemesList();
+        const themes = await EwogNative.themes.getThemesList();
         setUserThemes(themes);
     }
 
@@ -176,7 +176,7 @@ function ThemesTab() {
             return new Promise<void>((resolve, reject) => {
                 const reader = new FileReader();
                 reader.onload = () => {
-                    VencordNative.themes.uploadTheme(name, reader.result as string)
+                    EwogNative.themes.uploadTheme(name, reader.result as string)
                         .then(resolve)
                         .catch(reject);
                 };
@@ -541,7 +541,7 @@ function ThemesTab() {
                                 onDelete={async () => {
                                     onLocalThemeChange(localTheme.fileName, false);
                                     clearThemeState(localTheme.fileName);
-                                    await VencordNative.themes.deleteTheme(localTheme.fileName);
+                                    await EwogNative.themes.deleteTheme(localTheme.fileName);
                                     refreshLocalThemes();
                                 }}
                                 showDeleteButton

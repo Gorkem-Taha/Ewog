@@ -23,7 +23,7 @@ export const DISCORD_SETTINGS_ROUTES: SettingsRoute[] = [
     { route: "authorized_apps", label: "Authorized Apps", keywords: ["oauth", "apps"] },
     { route: "family_center", label: "Family Center", keywords: ["family", "safety"] },
     { route: "advanced", label: "Advanced", keywords: ["developer"] },
-    { route: "ewog_main", label: "Ewog", keywords: ["vencord"] },
+    { route: "ewog_main", label: "Ewog", keywords: ["ewog"] },
     { route: "ewog_plugins", label: "Ewog Plugins", keywords: ["plugins"] },
     { route: "ewog_themes", label: "Ewog Themes", keywords: ["themes", "css"] },
     { route: "ewog_updater", label: "Ewog Updater", keywords: ["update"] },

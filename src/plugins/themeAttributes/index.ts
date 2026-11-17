@@ -1,7 +1,7 @@
+import { Message } from "@ewog/discord-types";
 import { Devs } from "@utils/constants";
 import { Logger } from "@utils/Logger";
 import definePlugin from "@utils/types";
-import { Message } from "@vencord/discord-types";
 import { UserStore } from "@webpack/common";
 
 export default definePlugin({

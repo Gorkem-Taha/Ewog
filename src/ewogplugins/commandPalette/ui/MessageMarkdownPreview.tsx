@@ -1,8 +1,8 @@
 import { generateId } from "@api/Commands";
 import ErrorBoundary from "@components/ErrorBoundary";
+import type { Message, MessageAttachment } from "@ewog/discord-types";
 import { classNameFactory } from "@utils/css";
 import { LazyComponent } from "@utils/react";
-import type { Message, MessageAttachment } from "@vencord/discord-types";
 import { find, findByCodeLazy } from "@webpack";
 import { moment, SelectedChannelStore, useEffect, useMemo, useRef, UserStore, useState } from "@webpack/common";
 

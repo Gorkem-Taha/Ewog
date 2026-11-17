@@ -1,8 +1,8 @@
 import { Flex } from "@components/Flex";
 import { Heading } from "@components/Heading";
 import { Text } from "@components/Text";
+import { RenderModalProps } from "@ewog/discord-types";
 import { copyToClipboard } from "@utils/clipboard";
-import { RenderModalProps } from "@vencord/discord-types";
 import { Modal, useEffect, useRef, useState } from "@webpack/common";
 
 import { settings } from "../settings";

@@ -8,11 +8,11 @@ import { Heart } from "@components/Heart";
 import { PencilIcon } from "@components/Icons";
 import { Margins } from "@components/margins";
 import { Notice } from "@components/Notice";
+import { User } from "@ewog/discord-types";
 import { Devs, EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import { openInviteModal } from "@utils/discord";
 import definePlugin, { OptionType } from "@utils/types";
-import { User } from "@vencord/discord-types";
 import { extractAndLoadChunksLazy } from "@webpack";
 import { IconUtils, Menu, openModal, UserStore } from "@webpack/common";
 
@@ -24,7 +24,7 @@ const INVITE_LINK = "userpfp-1129784704267210844";
 const USERPFP_IMG_URL = "https://raw.githubusercontent.com/UserPFP/img";
 
 export const requireSettingsModal = extractAndLoadChunksLazy(['type:"USER_SETTINGS_MODAL_OPEN"']);
-export const KEY_DATASTORE = "vencord-custom-avatars";
+export const KEY_DATASTORE = "ewog-custom-avatars";
 export const data = { avatars: {} as Record<string, string> };
 
 const settings = definePluginSettings({
@@ -79,7 +79,7 @@ export default definePlugin({
                 <Button
                     variant="secondary"
                     className={cl("settings-button")}
-                    onClick={() => VencordNative.native.openExternal(DONO_URL)}
+                    onClick={() => EwogNative.native.openExternal(DONO_URL)}
                 >
                     Support UserPFP here <Heart className={cl("settings-heart")} />
                 </Button>

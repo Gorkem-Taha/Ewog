@@ -1,4 +1,4 @@
-import { QuestRewardType, QuestTaskType } from "@vencord/discord-types/enums";
+import { QuestRewardType, QuestTaskType } from "@ewog/discord-types/enums";
 
 export type QuestButtonDisplayMode = "always" | "unclaimed" | "never";
 export type QuestButtonIndicatorMode = "pill" | "badge" | "both" | "none";
@@ -97,7 +97,7 @@ export function isAutoCompleteCompatible(questType: QuestTaskType): boolean {
     const capability = getQuestCapability(questType);
 
     return isEnrollmentCompatible(questType) && capability?.autoComplete === true
-        && (!capability.requiresNativeCompletion || typeof VencordNative?.pluginHelpers?.Questify?.complete === "function");
+        && (!capability.requiresNativeCompletion || typeof EwogNative?.pluginHelpers?.Questify?.complete === "function");
 }
 
 export type AutoCompleteQuestTypes = Partial<Record<QuestTaskType, boolean>>;

@@ -4,7 +4,7 @@ import { promisify } from "util";
 
 import { Updater } from ".";
 
-const VENCORD_SRC_DIR = join(__dirname, "..");
+const EWOG_SRC_DIR = join(__dirname, "..");
 const EWOG_DIR = join(__dirname, "../../");
 
 const execFile = promisify(cpExecFile);
@@ -14,7 +14,7 @@ const isFlatpak = process.platform === "linux" && !!process.env.FLATPAK_ID;
 if (process.platform === "darwin") process.env.PATH = `/usr/local/bin:${process.env.PATH}`;
 
 function git(...args: string[]) {
-    const opts = { cwd: VENCORD_SRC_DIR };
+    const opts = { cwd: EWOG_SRC_DIR };
 
     if (isFlatpak) return execFile("flatpak-spawn", ["--host", "git", ...args], opts);
     else return execFile("git", args, opts);

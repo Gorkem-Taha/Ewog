@@ -23,7 +23,7 @@ export const VoiceRecorderWeb: VoiceRecorder = ({ setAudioBlob, onRecordingChang
     const [recorder, setRecorder] = useState<MediaRecorder>();
     const closed = useRef(false);
 
-    useFluxSubscription("VENCORD_STOP_RECORDING", () => {
+    useFluxSubscription("EWOG_STOP_RECORDING", () => {
         closed.current = true;
         stopRecording();
     });

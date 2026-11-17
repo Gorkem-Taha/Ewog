@@ -1,8 +1,8 @@
 import { definePluginSettings } from "@api/Settings";
 import { Button } from "@components/Button";
+import type { Channel, Embed, GuildMember, MessageAttachment, User } from "@ewog/discord-types";
 import { Devs } from "@utils/constants";
 import definePlugin, { makeRange, OptionType, PluginNative, ReporterTestable } from "@utils/types";
-import type { Channel, Embed, GuildMember, MessageAttachment, User } from "@vencord/discord-types";
 import { findByCodeLazy, findLazy } from "@webpack";
 import { ChannelStore, GuildRoleStore, GuildStore, UserStore } from "@webpack/common";
 
@@ -182,7 +182,7 @@ async function start() {
     });
 }
 
-const Native = VencordNative.pluginHelpers.XSOverlay as PluginNative<typeof import("./native")>;
+const Native = EwogNative.pluginHelpers.XSOverlay as PluginNative<typeof import("./native")>;
 
 export default definePlugin({
     name: "XSOverlay",
@@ -336,7 +336,7 @@ function sendMsgNotif(titleString: string, content: string, message: Message) {
                 content: content,
                 useBase64Icon: true,
                 icon: result,
-                sourceApp: "Vencord"
+                sourceApp: "Ewog"
             };
 
             sendToOverlay(msgData);
@@ -366,7 +366,7 @@ async function sendToOverlay(notif: NotificationObject) {
         return;
     }
     const apiObject: ApiObject = {
-        sender: "Vencord",
+        sender: "Ewog",
         target: "xsoverlay",
         command: "SendNotification",
         jsonData: JSON.stringify(notif),

@@ -1,8 +1,8 @@
 import { isPluginEnabled } from "@api/PluginManager";
+import { CloudUpload } from "@ewog/discord-types";
 import anonymiseFileNames, { tarExtMatcher } from "@plugins/anonymiseFileNames";
 import { Devs } from "@utils/constants";
 import definePlugin, { ReporterTestable } from "@utils/types";
-import { CloudUpload } from "@vencord/discord-types";
 
 const extensionMap = {
     "ogg": [".ogv", ".oga", ".ogx", ".ogm", ".spx", ".aac", ".wma"],

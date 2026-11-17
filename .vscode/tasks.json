@@ -5,7 +5,7 @@
     "tasks": [
         {
             "label": "Build",
-            "detail": "Build vencord in development mode",
+            "detail": "Build ewog in development mode",
             "type": "shell",
             "command": "pnpm build --dev",
             "group": {
@@ -14,7 +14,7 @@
             }
         },
         {
-            // for use with the vencord companion extension
+            // for use with the ewog companion extension
             "label": "Build Companion Reporter",
             "type": "shell",
             "command": "pnpm build --dev --reporter --companion-test",

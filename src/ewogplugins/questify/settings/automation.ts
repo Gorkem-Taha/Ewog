@@ -1,5 +1,5 @@
 import { SettingsStore } from "@api/Settings";
-import type { Quest } from "@vencord/discord-types";
+import type { Quest } from "@ewog/discord-types";
 import { QuestStore } from "@webpack/common";
 
 import { initialQuestDataFetched } from "../state";

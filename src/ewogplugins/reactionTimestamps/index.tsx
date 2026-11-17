@@ -1,9 +1,9 @@
 import "./style.css";
 
 import ErrorBoundary from "@components/ErrorBoundary";
+import type { ReactionEmoji } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import definePlugin from "@utils/types";
-import type { ReactionEmoji } from "@vencord/discord-types";
 
 interface ReactionEvent {
     optimistic?: boolean;

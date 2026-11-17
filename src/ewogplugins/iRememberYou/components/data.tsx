@@ -1,5 +1,5 @@
 import { DataStore } from "@api/index";
-import { Guild, User } from "@vencord/discord-types";
+import { Guild, User } from "@ewog/discord-types";
 import { ChannelStore, GuildMemberStore, GuildStore, MessageStore, UserStore, } from "@webpack/common";
 
 export interface IUserExtra {

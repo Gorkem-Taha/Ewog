@@ -42,7 +42,7 @@ const nodeCommonOpts = {
     external: ["electron", "original-fs", "~pluginNatives", ...commonOpts.external]
 };
 
-const sourceMapFooter = s => watch ? "" : `//# sourceMappingURL=vencord://${s}.js.map`;
+const sourceMapFooter = s => watch ? "" : `//# sourceMappingURL=ewog://${s}.js.map`;
 const sourcemap = watch ? "inline" : "external";
 
 /**
@@ -108,7 +108,7 @@ const buildConfigs = ([
         ...nodeCommonOpts,
         entryPoints: [join(dirname(fileURLToPath(import.meta.url)), "../../src/main/index.ts")],
         outfile: "dist/desktop/patcher.js",
-        footer: { js: "//# sourceURL=file:///VencordPatcher\n" + sourceMapFooter("patcher") },
+        footer: { js: "//# sourceURL=file:///EwogPatcher\n" + sourceMapFooter("patcher") },
         sourcemap,
         plugins: [
             // @ts-ignore this is never undefined
@@ -119,17 +119,17 @@ const buildConfigs = ([
             ...defines,
             IS_DISCORD_DESKTOP: "true",
             IS_VESKTOP: "false",
-            IS_EQUIBOP: "false"
+            IS_EWOG_DESKTOP: "false"
         }
     },
     {
         ...commonOpts,
-        entryPoints: [join(dirname(fileURLToPath(import.meta.url)), "../../src/Vencord.ts")],
+        entryPoints: [join(dirname(fileURLToPath(import.meta.url)), "../../src/Ewog.ts")],
         outfile: "dist/desktop/renderer.js",
         format: "iife",
         target: ["esnext"],
-        footer: { js: "//# sourceURL=file:///VencordRenderer\n" + sourceMapFooter("renderer") },
-        globalName: "Vencord",
+        footer: { js: "//# sourceURL=file:///EwogRenderer\n" + sourceMapFooter("renderer") },
+        globalName: "Ewog",
         sourcemap,
         plugins: [
             globPlugins("discordDesktop"),
@@ -139,29 +139,29 @@ const buildConfigs = ([
             ...defines,
             IS_DISCORD_DESKTOP: "true",
             IS_VESKTOP: "false",
-            IS_EQUIBOP: "false"
+            IS_EWOG_DESKTOP: "false"
         }
     },
     {
         ...nodeCommonOpts,
         entryPoints: [join(dirname(fileURLToPath(import.meta.url)), "../../src/preload.ts")],
         outfile: "dist/desktop/preload.js",
-        footer: { js: "//# sourceURL=file:///VencordPreload\n" + sourceMapFooter("preload") },
+        footer: { js: "//# sourceURL=file:///EwogPreload\n" + sourceMapFooter("preload") },
         sourcemap,
         define: {
             ...defines,
             IS_DISCORD_DESKTOP: "true",
             IS_VESKTOP: "false",
-            IS_EQUIBOP: "false"
+            IS_EWOG_DESKTOP: "false"
         }
     },
 
-    // Vencord Desktop main & renderer & preload
+    // Ewog Desktop main & renderer & preload
     {
         ...nodeCommonOpts,
         entryPoints: [join(dirname(fileURLToPath(import.meta.url)), "../../src/main/index.ts")],
-        outfile: "dist/equibop/main.js",
-        footer: { js: "//# sourceURL=file:///VencordDesktopMain\n" + sourceMapFooter("main") },
+        outfile: "dist/ewogdesktop/main.js",
+        footer: { js: "//# sourceURL=file:///EwogDesktopMain\n" + sourceMapFooter("main") },
         sourcemap,
         plugins: [
             ...nodeCommonOpts.plugins,
@@ -171,40 +171,40 @@ const buildConfigs = ([
             ...defines,
             IS_DISCORD_DESKTOP: "false",
             IS_VESKTOP: "false",
-            IS_EQUIBOP: "true"
+            IS_EWOG_DESKTOP: "true"
         }
     },
     {
         ...commonOpts,
-        entryPoints: [join(dirname(fileURLToPath(import.meta.url)), "../../src/Vencord.ts")],
-        outfile: "dist/equibop/renderer.js",
+        entryPoints: [join(dirname(fileURLToPath(import.meta.url)), "../../src/Ewog.ts")],
+        outfile: "dist/ewogdesktop/renderer.js",
         format: "iife",
         target: ["esnext"],
-        footer: { js: "//# sourceURL=file:///VencordDesktopRenderer\n" + sourceMapFooter("renderer") },
-        globalName: "Vencord",
+        footer: { js: "//# sourceURL=file:///EwogDesktopRenderer\n" + sourceMapFooter("renderer") },
+        globalName: "Ewog",
         sourcemap,
         plugins: [
-            globPlugins("equibop"),
+            globPlugins("ewogdesktop"),
             ...commonRendererPlugins
         ],
         define: {
             ...defines,
             IS_DISCORD_DESKTOP: "false",
             IS_VESKTOP: "false",
-            IS_EQUIBOP: "true"
+            IS_EWOG_DESKTOP: "true"
         }
     },
     {
         ...nodeCommonOpts,
         entryPoints: [join(dirname(fileURLToPath(import.meta.url)), "../../src/preload.ts")],
-        outfile: "dist/equibop/preload.js",
-        footer: { js: "//# sourceURL=file:///VencordPreload\n" + sourceMapFooter("preload") },
+        outfile: "dist/ewogdesktop/preload.js",
+        footer: { js: "//# sourceURL=file:///EwogPreload\n" + sourceMapFooter("preload") },
         sourcemap,
         define: {
             ...defines,
             IS_DISCORD_DESKTOP: "false",
             IS_VESKTOP: "false",
-            IS_EQUIBOP: "true"
+            IS_EWOG_DESKTOP: "true"
         }
     }
 ]);
@@ -216,7 +216,7 @@ await Promise.all([
         name: "ewog",
         main: "patcher.js"
     })),
-    writeFile("dist/equibop/package.json", JSON.stringify({
+    writeFile("dist/ewogdesktop/package.json", JSON.stringify({
         name: "ewog",
         main: "main.js"
     }))
@@ -224,5 +224,5 @@ await Promise.all([
 
 await Promise.all([
     createPackage("dist/desktop", "dist/desktop.asar"),
-    createPackage("dist/equibop", "dist/equibop.asar"),
+    createPackage("dist/ewogdesktop", "dist/ewogdesktop.asar"),
 ]);

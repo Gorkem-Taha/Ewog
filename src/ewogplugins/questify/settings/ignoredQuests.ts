@@ -1,4 +1,4 @@
-import type { Quest } from "@vencord/discord-types";
+import type { Quest } from "@ewog/discord-types";
 import { QuestStore } from "@webpack/common";
 
 import type { QuestIncludedTypes } from "../utils/filtering";

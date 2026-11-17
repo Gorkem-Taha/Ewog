@@ -20,7 +20,7 @@ async function Unwrap<T>(p: Promise<IpcRes<T>>) {
 }
 
 export async function checkForUpdates() {
-    changes = await Unwrap(VencordNative.updater.getUpdates());
+    changes = await Unwrap(EwogNative.updater.getUpdates());
 
     // we only want to check this for the git updater, not the http updater
     if (!IS_STANDALONE) {
@@ -36,18 +36,18 @@ export async function checkForUpdates() {
 export async function update() {
     if (!isOutdated) return true;
 
-    const res = await Unwrap(VencordNative.updater.fetchUpdate());
+    const res = await Unwrap(EwogNative.updater.fetchUpdate());
 
     if (res) {
         isOutdated = false;
-        if (!await Unwrap(VencordNative.updater.applyUpdate()))
+        if (!await Unwrap(EwogNative.updater.applyUpdate()))
             throw new Error("Failed to apply the update.");
     }
 
     return res;
 }
 
-export const getRepo = () => Unwrap(VencordNative.updater.getRepo());
+export const getRepo = () => Unwrap(EwogNative.updater.getRepo());
 
 export async function maybePromptToUpdate(confirmMessage: string, checkForDev = false) {
     if (IS_WEB || IS_UPDATER_DISABLED) return;

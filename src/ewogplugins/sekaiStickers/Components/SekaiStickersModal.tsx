@@ -1,8 +1,8 @@
 import { Flex } from "@components/Flex";
 import { FormSwitch } from "@components/FormSwitch";
 import { Heading } from "@components/Heading";
+import { RenderModalProps } from "@ewog/discord-types";
 import { characters } from "@ewogplugins/sekaiStickers/characters.json";
-import { RenderModalProps } from "@vencord/discord-types";
 import { ChannelStore, Modal, openModal, React, SelectedChannelStore, Slider, TextArea, UploadHandler } from "@webpack/common";
 
 import Canvas from "./Canvas";

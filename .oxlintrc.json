@@ -11,7 +11,7 @@
     "options": {
         "typeAware": true
     },
-    "ignorePatterns": ["dist", "browser", "packages/vencord-types", "misc/bundle", "misc/scripts"],
+    "ignorePatterns": ["dist", "browser", "packages/ewog-types", "misc/bundle", "misc/scripts"],
     "settings": {
         "react": {
             "version": "18"

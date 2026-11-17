@@ -1,9 +1,9 @@
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
+import { User } from "@ewog/discord-types";
 import { copyToClipboard } from "@utils/clipboard";
 import { EwogDevs } from "@utils/constants";
 import { Logger } from "@utils/Logger";
 import definePlugin from "@utils/types";
-import { User } from "@vencord/discord-types";
 import { Menu, SelectedGuildStore, showToast,UserProfileStore } from "@webpack/common";
 
 const logger = new Logger("CopyProfileColors");

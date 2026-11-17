@@ -1,8 +1,8 @@
 import "./styles.css";
 
 import ErrorBoundary from "@components/ErrorBoundary";
+import { Message } from "@ewog/discord-types";
 import { Paginator, requirePaginator } from "@plugins/reviewDB/components/ReviewModal";
-import { Message } from "@vencord/discord-types";
 import { findComponentByCodeLazy } from "@webpack";
 import { React, useRef, useState } from "@webpack/common";
 

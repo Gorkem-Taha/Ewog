@@ -4,10 +4,10 @@ import { addContextMenuPatch, NavContextMenuPatchCallback, removeContextMenuPatc
 import { DataStore } from "@api/index";
 import { definePluginSettings } from "@api/Settings";
 import { Button } from "@components/Button";
+import { CustomEmoji, ToastVariant, UnicodeEmoji } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import definePlugin, { OptionType } from "@utils/types";
 import { chooseFile, saveFile } from "@utils/web";
-import { CustomEmoji, ToastVariant, UnicodeEmoji } from "@vencord/discord-types";
 import { Alerts, EmojiStore, GuildStore, IconUtils, Menu, showToast as originalShowToast, useEffect, useState } from "@webpack/common";
 import { JSX } from "react";
 
@@ -274,7 +274,7 @@ const exportEmojis = async () => {
     const emojis = await getAllowedList();
     const json = JSON.stringify({ emojis }, null, 4);
 
-    if (IS_WEB || IS_EQUIBOP || IS_VESKTOP) {
+    if (IS_WEB || IS_EWOG_DESKTOP || IS_VESKTOP) {
         saveFile(new File([json], fileName, { type: "application/json" }));
     } else {
         DiscordNative.fileManager.saveWithDialog(new TextEncoder().encode(json), fileName);
@@ -286,7 +286,7 @@ const exportEmojis = async () => {
 const uploadEmojis = async () => {
     let data: string;
 
-    if (IS_WEB || IS_EQUIBOP || IS_VESKTOP) {
+    if (IS_WEB || IS_EWOG_DESKTOP || IS_VESKTOP) {
         const file = await chooseFile("application/json");
         if (!file) return;
         data = await file.text();

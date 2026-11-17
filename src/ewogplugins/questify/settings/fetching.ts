@@ -1,4 +1,4 @@
-import type { Quest } from "@vencord/discord-types";
+import type { Quest } from "@ewog/discord-types";
 
 import { fetchAndAlertQuests } from "../utils/fetching";
 import { QL } from "../utils/logging";

@@ -1,5 +1,5 @@
+import { Icon } from "@ewog/discord-types";
 import { iconsModule } from "@ewogplugins/_core/concatenatedModules";
-import { Icon } from "@vencord/discord-types";
 
 let iconNames: string[] | undefined;
 

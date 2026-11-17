@@ -1,4 +1,4 @@
-(window.VencordStyles ??= new Map()).set(STYLE_NAME, {
+(window.EwogStyles ??= new Map()).set(STYLE_NAME, {
     name: STYLE_NAME,
     source: STYLE_SOURCE,
     classNames: {},

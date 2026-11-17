@@ -1,9 +1,9 @@
 import { definePluginSettings, migratePluginSetting, Settings } from "@api/Settings";
+import { Message, User } from "@ewog/discord-types";
 import { containsBlockedKeywords } from "@ewogplugins/blockKeywords";
 import { Devs, EwogDevs } from "@utils/constants";
 import { Logger } from "@utils/Logger";
 import definePlugin, { OptionType } from "@utils/types";
-import { Message, User } from "@vencord/discord-types";
 import { MessageStore, ReferencedMessageStore, RelationshipStore } from "@webpack/common";
 
 interface ChannelStreamDividerProps {

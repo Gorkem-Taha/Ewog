@@ -121,7 +121,7 @@ export const Packs = () => {
                         <p>
                             Currently LINE stickers/emojis supported only. <br />
 
-                            Get Telegram stickers with <a href="#" onClick={() => VencordNative.native.openExternal("https://github.com/lekoOwO/MoreStickersConverter")}> MoreStickersConverter</a>.
+                            Get Telegram stickers with <a href="#" onClick={() => EwogNative.native.openExternal("https://github.com/lekoOwO/MoreStickersConverter")}> MoreStickersConverter</a>.
                         </p>
                     </Paragraph>
                     <Flex flexDirection="row" style={{

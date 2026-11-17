@@ -6,14 +6,14 @@ import { useAwaiter, useForceUpdater } from "./react";
 export function useCspPermission(url: string | undefined, directives: string[], callerName: string) {
     const [signal, forceUpdate] = useForceUpdater(true);
     const [isAllowed] = useAwaiter(
-        async () => IS_WEB || !url || !URL.canParse(url) || VencordNative.csp.isDomainAllowed(url, directives),
+        async () => IS_WEB || !url || !URL.canParse(url) || EwogNative.csp.isDomainAllowed(url, directives),
         { fallbackValue: true, deps: [url, signal] }
     );
 
     const requestPermission = async () => {
         if (!url) return;
 
-        const res = await VencordNative.csp.requestAddOverride(url, directives, callerName);
+        const res = await EwogNative.csp.requestAddOverride(url, directives, callerName);
         if (res === "ok") {
             forceUpdate();
             promptToRestart("relaunch");

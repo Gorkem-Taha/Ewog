@@ -25,14 +25,14 @@ declare global {
     export var IS_ANTI_CRASH_TEST: boolean;
     export var IS_DISCORD_DESKTOP: boolean;
     export var IS_VESKTOP: boolean;
-    export var IS_EQUIBOP: boolean;
+    export var IS_EWOG_DESKTOP: boolean;
     export var VERSION: string;
     export var BUILD_TIMESTAMP: number;
     export var DESKTOP_MONACO_EDITOR_URL: string;
 
-    export var VencordNative: typeof import("./VencordNative").default;
-    export var Vencord: typeof import("./Vencord");
-    export var VencordStyles: Map<string, Style>;
+    export var EwogNative: typeof import("./EwogNative").default;
+    export var Ewog: typeof import("./Ewog");
+    export var EwogStyles: Map<string, Style>;
     export var appSettings: {
         set(setting: string, v: any): void;
     };
@@ -44,8 +44,8 @@ declare global {
      */
     export var DiscordNative: any;
     export var Vesktop: any;
-    export var Equibop: any;
-    export var VesktopNative: any;
+    export var EwogDesktop: any;
+    export var EwogDesktopNative: any;
     export var unsafeWindow: any;
 
     interface Window extends Record<PropertyKey, any> { }

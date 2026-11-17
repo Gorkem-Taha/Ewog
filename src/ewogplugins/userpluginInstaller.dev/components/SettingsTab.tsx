@@ -73,7 +73,7 @@ function UserPluginsTab() {
     return (
         <STab
             // @ts-ignore
-            title={`UserPlugins${pluginsLoaded ? ` (${plugins.length}, ${plugins.filter(p => Vencord.Settings.plugins[p.name].enabled).length} enabled)` : ""}`}
+            title={`UserPlugins${pluginsLoaded ? ` (${plugins.length}, ${plugins.filter(p => Ewog.Settings.plugins[p.name].enabled).length} enabled)` : ""}`}
         >
             <div className={cl("update-check-container")}>
                 {isObjectEmpty(pluginsWithUpdates) ? (
@@ -194,7 +194,7 @@ function UserPluginsTab() {
                             })
                             .map(plugin => {
 
-                                const pl = Vencord.Plugins.plugins[
+                                const pl = Ewog.Plugins.plugins[
                                     plugin.name
                                 ];
                                 return <AddonCard
@@ -228,7 +228,7 @@ function UserPluginsTab() {
                                         <DeleteIcon />
                                     </button>}
                                     setEnabled={t => {
-                                        Vencord.Settings.plugins[pl.name].enabled = t;
+                                        Ewog.Settings.plugins[pl.name].enabled = t;
                                         if (pluginRequiresRestart(pl)) {
                                             showToast({ text: "Restart to apply changes!" });
                                         } else {
@@ -300,7 +300,7 @@ function UserPluginsTab() {
                                                 size="small"
                                                 disabled={plugin.remote === ""}
                                                 onClick={() =>
-                                                    VencordNative.native.openExternal(
+                                                    EwogNative.native.openExternal(
                                                         plugin.remote,
                                                     )
                                                 }

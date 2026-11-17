@@ -1,5 +1,5 @@
+import { Channel, Message } from "@ewog/discord-types";
 import { settings as PluginSettings } from "@ewogplugins/toastNotifications/index";
-import { Channel, Message } from "@vencord/discord-types";
 import { createRoot } from "@webpack/common";
 import type { JSX } from "react";
 import type { Root } from "react-dom/client";

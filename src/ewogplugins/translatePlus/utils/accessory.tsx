@@ -1,6 +1,6 @@
+import { Message } from "@ewog/discord-types";
 import { languages } from "@ewogplugins/translatePlus/misc/languages";
 import { cl, Translation } from "@ewogplugins/translatePlus/misc/types";
-import { Message } from "@vencord/discord-types";
 import { Parser, useEffect, useState } from "@webpack/common";
 
 import { Icon } from "./icon";
@@ -12,7 +12,7 @@ export function Accessory({ message }: { message: Message; }) {
     const [translation, setTranslation] = useState<Translation | undefined>(undefined);
 
     useEffect(() => {
-        if ((message as any).vencordEmbeddedBy) return;
+        if ((message as any).ewogEmbeddedBy) return;
 
         setters.set(message.id, setTranslation);
 

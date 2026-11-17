@@ -1,8 +1,8 @@
 import { Button, TextButton } from "@components/Button";
 import { Text } from "@components/Text";
+import { RenderModalProps } from "@ewog/discord-types";
 import { images } from "@ewogplugins/loginWithQR/images";
 import { getIntlMessage } from "@utils/discord";
-import { RenderModalProps } from "@vencord/discord-types";
 import { findByPropsLazy } from "@webpack";
 import {
     Modal,

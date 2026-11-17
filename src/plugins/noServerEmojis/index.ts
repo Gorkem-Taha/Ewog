@@ -1,7 +1,7 @@
 import { definePluginSettings } from "@api/Settings";
+import type { Channel, Emoji } from "@ewog/discord-types";
 import { Devs } from "@utils/constants";
 import definePlugin, { OptionType } from "@utils/types";
-import type { Channel, Emoji } from "@vencord/discord-types";
 
 const settings = definePluginSettings({
     shownEmojis: {

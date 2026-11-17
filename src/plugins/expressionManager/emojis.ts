@@ -1,4 +1,4 @@
-import { BasicMessage, Message } from "@vencord/discord-types";
+import { BasicMessage, Message } from "@ewog/discord-types";
 import { findByCodeLazy } from "@webpack";
 import { EmojiStore, SelectedGuildStore, showToast } from "@webpack/common";
 

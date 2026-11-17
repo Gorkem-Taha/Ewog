@@ -1,4 +1,4 @@
-import * as t from "@vencord/discord-types";
+import * as t from "@ewog/discord-types";
 import { filters, findByCodeLazy, mapMangledModuleLazy } from "@webpack";
 
 export const Modal: t.Modal = findByCodeLazy("leadingLayout:", "actions:", ".message");

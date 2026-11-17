@@ -1,19 +1,19 @@
 # Flux Events
 
-1. Open console and run `Vencord.Util.loadLazyChunks();`
+1. Open console and run `Ewog.Util.loadLazyChunks();`
 2. Once it prints Finished loading all chunks! run the script below
 
 ```js
 function makeFluxEventList() {
     const events = new Set(["MESSAGE_CREATE"]);
 
-    const { nodes } = Vencord.Webpack.Common.FluxDispatcher._actionHandlers._dependencyGraph;
+    const { nodes } = Ewog.Webpack.Common.FluxDispatcher._actionHandlers._dependencyGraph;
     for (const nodeId in nodes) {
         for (const event in nodes[nodeId].actionHandler) {
             events.add(event);
         }
     }
-    for (const event in Vencord.Webpack.Common.FluxDispatcher._subscriptions) {
+    for (const event in Ewog.Webpack.Common.FluxDispatcher._subscriptions) {
         events.add(event);
     }
 

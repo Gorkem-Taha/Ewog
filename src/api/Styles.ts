@@ -13,47 +13,47 @@ export interface Style {
     dom: HTMLStyleElement | null;
 }
 
-export const styleMap = window.VencordStyles ??= new Map();
+export const styleMap = window.EwogStyles ??= new Map();
 
-export const vencordRootNode = document.createElement("vencord-root");
+export const ewogRootNode = document.createElement("ewog-root");
 /**
- * Houses all Vencord core styles. This includes all imported css files
+ * Houses all Ewog core styles. This includes all imported css files
  */
-export const coreStyleRootNode = document.createElement("vencord-styles");
+export const coreStyleRootNode = document.createElement("ewog-styles");
 /**
  * Houses all plugin specific managed styles
  */
-export const managedStyleRootNode = document.createElement("vencord-managed-styles");
+export const managedStyleRootNode = document.createElement("ewog-managed-styles");
 /**
  * Houses the user's themes and quick css
  */
-export const userStyleRootNode = document.createElement("vencord-user-styles");
+export const userStyleRootNode = document.createElement("ewog-user-styles");
 
-vencordRootNode.style.display = "none";
-vencordRootNode.append(coreStyleRootNode, managedStyleRootNode, userStyleRootNode);
+ewogRootNode.style.display = "none";
+ewogRootNode.append(coreStyleRootNode, managedStyleRootNode, userStyleRootNode);
 
 export function initStyles() {
-    const osValuesNode = createAndAppendStyle("vencord-os-theme-values", coreStyleRootNode);
-    createAndAppendStyle("vencord-text", coreStyleRootNode).textContent = generateTextCss();
-    const rendererCssNode = createAndAppendStyle("vencord-css-core", coreStyleRootNode);
-    const vesktopCssNode = (IS_VESKTOP || IS_EQUIBOP) ? createAndAppendStyle("vesktop-css-core", coreStyleRootNode) : null;
-    createAndAppendStyle("vencord-margins", coreStyleRootNode).textContent = generateMarginCss();
+    const osValuesNode = createAndAppendStyle("ewog-os-theme-values", coreStyleRootNode);
+    createAndAppendStyle("ewog-text", coreStyleRootNode).textContent = generateTextCss();
+    const rendererCssNode = createAndAppendStyle("ewog-css-core", coreStyleRootNode);
+    const vesktopCssNode = (IS_VESKTOP || IS_EWOG_DESKTOP) ? createAndAppendStyle("vesktop-css-core", coreStyleRootNode) : null;
+    createAndAppendStyle("ewog-margins", coreStyleRootNode).textContent = generateMarginCss();
 
-    VencordNative.native.getRendererCss().then(css => rendererCssNode.textContent = css);
+    EwogNative.native.getRendererCss().then(css => rendererCssNode.textContent = css);
     if (IS_DEV) {
-        VencordNative.native.onRendererCssUpdate(newCss => {
+        EwogNative.native.onRendererCssUpdate(newCss => {
             rendererCssNode.textContent = newCss;
         });
     }
 
-    if (IS_VESKTOP && VesktopNative.app.getRendererCss || IS_EQUIBOP && VesktopNative.app.getRendererCss) {
-        VesktopNative.app.getRendererCss().then(css => vesktopCssNode!.textContent = css);
-        VesktopNative.app.onRendererCssUpdate(newCss => {
+    if (IS_VESKTOP && EwogDesktopNative.app.getRendererCss || IS_EWOG_DESKTOP && EwogDesktopNative.app.getRendererCss) {
+        EwogDesktopNative.app.getRendererCss().then(css => vesktopCssNode!.textContent = css);
+        EwogDesktopNative.app.onRendererCssUpdate(newCss => {
             vesktopCssNode!.textContent = newCss;
         });
     }
 
-    VencordNative.themes.getSystemValues().then(values => {
+    EwogNative.themes.getSystemValues().then(values => {
         const variables = Object.entries(values)
             .filter(([, v]) => !!v)
             .map(([k, v]) => `--${k}: ${v};`)
@@ -63,7 +63,7 @@ export function initStyles() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-    document.documentElement.append(vencordRootNode);
+    document.documentElement.append(ewogRootNode);
 }, { once: true });
 
 export function requireStyle(name: string) {
@@ -90,7 +90,7 @@ export function enableStyle(name: string) {
 
     if (!style.dom) {
         style.dom = document.createElement("style");
-        style.dom.dataset.vencordName = style.name;
+        style.dom.dataset.ewogName = style.name;
     }
     compileStyle(style);
 

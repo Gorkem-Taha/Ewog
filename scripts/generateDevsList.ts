@@ -90,7 +90,7 @@ function parseEwogDevs() {
     parseEwogDevs();
 
     const allDevs = {
-        vencord: devs,
+        stock: devs,
         ewog: ewogDevs,
     };
 

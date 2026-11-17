@@ -48,7 +48,7 @@ export type SongLinkResult = {
     };
 };
 
-export const Native = VencordNative.pluginHelpers.SongLink as PluginNative<typeof import("./native")>;
+export const Native = EwogNative.pluginHelpers.SongLink as PluginNative<typeof import("./native")>;
 
 function formatMessage(data: SongLinkResult): string | null {
     const lines: string[] = [];

@@ -5,9 +5,9 @@ import { plugins } from "@api/PluginManager";
 import { definePluginSettings } from "@api/Settings";
 import { HistoryIcon } from "@components/Icons";
 import { openPluginModal } from "@components/settings";
+import { ChannelMessages } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import definePlugin, { OptionType } from "@utils/types";
-import { ChannelMessages } from "@vencord/discord-types";
 import { findStoreLazy } from "@webpack";
 import { ChannelStore, ContextMenuApi, Menu, MessageStore, ReadStateStore, SnowflakeUtils, UserStore, useStateFromStores } from "@webpack/common";
 

@@ -7,10 +7,10 @@ import { Divider } from "@components/Divider";
 import { Heading } from "@components/Heading";
 import { Paragraph } from "@components/Paragraph";
 import { resolveError } from "@components/settings/tabs/plugins/components/Common";
+import { ActivityType } from "@ewog/discord-types/enums";
 import { debounce } from "@shared/debounce";
 import { classNameFactory } from "@utils/css";
 import { useAwaiter } from "@utils/react";
-import { ActivityType } from "@vencord/discord-types/enums";
 import { Select, showToast, TextInput, useState } from "@webpack/common";
 
 import CustomRPCPlugin, { RpcConfig, setRpc, settings, TimestampMode } from ".";
