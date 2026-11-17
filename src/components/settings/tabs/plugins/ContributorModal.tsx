@@ -8,7 +8,6 @@ import "./ContributorModal.css";
 
 import { useSettings } from "@api/Settings";
 import { Heading } from "@components/Heading";
-import { Link } from "@components/Link";
 import { Paragraph } from "@components/Paragraph";
 import { EquicordDevsById, VencordDevsById } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
@@ -55,8 +54,6 @@ function ContributorModal({ user, modalProps }: { user: User; modalProps: Render
             .sort((a, b) => Number(a.required ?? false) - Number(b.required ?? false));
     }, [user.id, user.username]);
 
-    const ContributedHyperLink = <Link href="https://github.com/Equicord/Equicord">contributed</Link>;
-
     const hasLinks = website || githubName;
 
     return (
@@ -76,12 +73,12 @@ function ContributorModal({ user, modalProps }: { user: User; modalProps: Render
                 plugins.length
                     ? (
                         <Paragraph>
-                            {user.username} has {ContributedHyperLink} to {pluralize(plugins.length, "plugin")}!
+                            {user.username} has contributed to {pluralize(plugins.length, "plugin")}!
                         </Paragraph>
                     )
                     : (
                         <Paragraph>
-                            {user.username} has not made any plugins. They likely {ContributedHyperLink} in other ways!
+                            {user.username} has not made any plugins.
                         </Paragraph>
                     )
             }

@@ -5,21 +5,13 @@
  */
 
 import { Settings } from "@api/Settings";
-import { Devs, EquicordDevs, GUILD_ID, SUPPORT_CHANNEL_ID, SUPPORT_CHANNEL_IDS, VC_SUPPORT_CHANNEL_IDS } from "@utils/constants";
-import { isAnyPluginDev } from "@utils/misc";
+import { Devs, EquicordDevs } from "@utils/constants";
 import definePlugin from "@utils/types";
-import { Alerts, NavigationRouter, UserStore } from "@webpack/common";
-
-import { PluginButtons } from "./pluginButtons";
-import { PluginCards } from "./pluginCards";
-
-let clicked = false;
 
 export default definePlugin({
     name: "EquicordHelper",
-    description: "Used to provide support and fix discord caused crashes.",
+    description: "Fixes crashes caused by Discord.",
     tags: ["Utility"],
-    dependencies: ["MessageAccessoriesAPI"],
     authors: [
         Devs.thororen,
         EquicordDevs.nyx,
@@ -78,36 +70,5 @@ export default definePlugin({
                 replace: "true?$2!$1?void 0:"
             }
         }
-    ],
-    renderMessageAccessory(props) {
-        return (
-            <>
-                <PluginButtons message={props.message} />
-                <PluginCards message={props.message} />
-            </>
-        );
-    },
-    flux: {
-        async CHANNEL_SELECT({ channelId }) {
-            const isSupportChannel = SUPPORT_CHANNEL_IDS.includes(channelId);
-            if (!isSupportChannel) return;
-
-            const selfId = UserStore.getCurrentUser()?.id;
-            if (!selfId || isAnyPluginDev(selfId)) return;
-            if (VC_SUPPORT_CHANNEL_IDS.includes(channelId) && !clicked) {
-                return Alerts.show({
-                    title: "Vencord Support Channel Warning",
-                    body: "Before asking for help. Check updates and if this issue is actually caused by Equicord!",
-                    confirmText: "Equicord Support",
-                    onConfirm() {
-                        NavigationRouter.transitionTo(`/channels/${GUILD_ID}/${SUPPORT_CHANNEL_ID}`);
-                    },
-                    cancelText: "Okay continue",
-                    onCancel() {
-                        clicked = true;
-                    },
-                });
-            }
-        },
-    }
+    ]
 });

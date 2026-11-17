@@ -22,7 +22,7 @@ import { Badge } from "@components/Badge";
 import { Switch } from "@components/Switch";
 import { Text } from "@components/Text";
 import { classNameFactory } from "@utils/css";
-import { Tooltip, useRef } from "@webpack/common";
+import { useRef } from "@webpack/common";
 import type { MouseEventHandler, ReactNode } from "react";
 
 const cl = classNameFactory("vc-addon-");
@@ -34,8 +34,6 @@ interface Props {
     setEnabled: (enabled: boolean) => void;
     disabled?: boolean;
     isNew?: boolean;
-    sourceBadge?: ReactNode;
-    tooltip?: string;
     onMouseEnter?: MouseEventHandler<HTMLDivElement>;
     onMouseLeave?: MouseEventHandler<HTMLDivElement>;
 
@@ -44,7 +42,7 @@ interface Props {
     author?: ReactNode;
 }
 
-export function AddonCard({ disabled, isNew, sourceBadge, tooltip, name, infoButton, footer, author, enabled, setEnabled, description, onMouseEnter, onMouseLeave }: Props) {
+export function AddonCard({ disabled, isNew, name, infoButton, footer, author, enabled, setEnabled, description, onMouseEnter, onMouseLeave }: Props) {
     const titleRef = useRef<HTMLDivElement>(null);
     const titleContainerRef = useRef<HTMLDivElement>(null);
 
@@ -81,18 +79,6 @@ export function AddonCard({ disabled, isNew, sourceBadge, tooltip, name, infoBut
                         </Text>
                     )}
                 </div>
-
-                <Tooltip text={tooltip}>
-                    {({ onMouseEnter, onMouseLeave }) => (
-                        <div
-                            className={cl("source")}
-                            onMouseEnter={onMouseEnter}
-                            onMouseLeave={onMouseLeave}
-                        >
-                            {sourceBadge}
-                        </div>
-                    )}
-                </Tooltip>
 
                 {infoButton}
 

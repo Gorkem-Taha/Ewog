@@ -94,13 +94,6 @@ export interface Settings {
         missed: boolean;
         logLimit: number;
     };
-
-    cloud: {
-        authenticated: boolean;
-        url: string;
-        settingsSync: boolean;
-        settingsSyncVersion: number;
-    };
 }
 
 const DefaultSettings: Settings = {
@@ -138,13 +131,6 @@ const DefaultSettings: Settings = {
         useNative: "not-focused",
         missed: true,
         logLimit: 50
-    },
-
-    cloud: {
-        authenticated: false,
-        url: "https://cloud.equicord.org/",
-        settingsSync: false,
-        settingsSyncVersion: 0
     },
 };
 
@@ -192,7 +178,6 @@ export const SettingsStore = new SettingsStoreClass(settings, {
 
 if (!IS_REPORTER) {
     SettingsStore.addGlobalChangeListener((_, path) => {
-        SettingsStore.plain.cloud.settingsSyncVersion = Date.now();
         VencordNative.settings.set(SettingsStore.plain, path);
     });
 }

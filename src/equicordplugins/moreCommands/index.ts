@@ -19,7 +19,7 @@
 import { ApplicationCommandInputType, ApplicationCommandOptionType, findOption, OptionalMessageOption, RequiredMessageOption, sendBotMessage } from "@api/Commands";
 import { addMessagePreEditListener, addMessagePreSendListener, MessageObject, removeMessagePreEditListener, removeMessagePreSendListener } from "@api/MessageEvents";
 import { migratePluginSettings } from "@api/Settings";
-import { Devs, EquicordDevs, GUILD_IDS } from "@utils/constants";
+import { Devs, EquicordDevs, VC_GUILD_ID } from "@utils/constants";
 import { sendMessage } from "@utils/discord";
 import definePlugin from "@utils/types";
 import { DraftType, UploadHandler, UploadManager, UserAffinitiesStore, UserStore } from "@webpack/common";
@@ -471,7 +471,7 @@ export default definePlugin({
             name: "gifroulette",
             description: "Tempt fate and send a gif",
             execute: (opts, other) => {
-                if (GUILD_IDS.includes(other?.guild?.id ?? "")) return sendBotMessage(other.channel.id, {
+                if (other?.guild?.id === VC_GUILD_ID) return sendBotMessage(other.channel.id, {
                     content: "This command is restricted in this server."
                 });
 
