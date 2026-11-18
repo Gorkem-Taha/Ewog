@@ -77,6 +77,12 @@ const REQUEST_DECLINED = "arkadaşlık isteğini reddetti.";
 const groupRemoved = (name: string) => `**${name}** grubundan çıkarıldın.`;
 const guildRemoved = (name: string) => `**${name}** sunucusundan atıldın ya da yasaklandın.`;
 
+let offlineCheck: Promise<void> | undefined;
+
+function checkOfflineOnce() {
+    return offlineCheck ??= checkOffline().finally(() => offlineCheck = undefined);
+}
+
 async function checkOffline() {
     const old = await DataStore.get<Snapshot>(snapshotKey());
     await sync();
@@ -132,7 +138,7 @@ export default definePlugin({
     ],
 
     flux: {
-        CONNECTION_OPEN: checkOffline,
+        CONNECTION_OPEN: checkOfflineOnce,
         RELATIONSHIP_ADD: sync,
         RELATIONSHIP_UPDATE: sync,
         GUILD_CREATE: sync,
@@ -187,7 +193,7 @@ export default definePlugin({
     },
 
     start() {
-        if (UserStore.getCurrentUser()) checkOffline();
+        if (UserStore.getCurrentUser()) checkOfflineOnce();
     },
 
     stop() {

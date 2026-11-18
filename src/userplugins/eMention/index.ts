@@ -80,6 +80,12 @@ async function report(message: RawMessage, offline: boolean) {
     await saveLastId(message.id);
 }
 
+let pendingCatchUp: Promise<void> | undefined;
+
+function catchUpOnce() {
+    return pendingCatchUp ??= catchUp().finally(() => pendingCatchUp = undefined);
+}
+
 async function catchUp() {
     const last = await DataStore.get<string>(LAST_ID_KEY);
     const { body } = await RestAPI.get({
@@ -110,7 +116,7 @@ export default definePlugin({
     settings,
 
     flux: {
-        CONNECTION_OPEN: catchUp,
+        CONNECTION_OPEN: catchUpOnce,
         async MESSAGE_CREATE({ message, guildId, optimistic }: { message: RawMessage; guildId?: string; optimistic: boolean; }) {
             if (optimistic || message.author.id === UserStore.getCurrentUser().id) return;
             if (RelationshipStore.isBlocked(message.author.id)) return;
@@ -120,6 +126,6 @@ export default definePlugin({
     },
 
     start() {
-        if (UserStore.getCurrentUser()) catchUp();
+        if (UserStore.getCurrentUser()) catchUpOnce();
     }
 });

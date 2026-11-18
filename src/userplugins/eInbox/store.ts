@@ -76,7 +76,9 @@ function guessCategory(text: string): Category {
 export async function loadInbox() {
     const [reports, lastSeen] = await DataStore.getMany([REPORTS_KEY, LAST_SEEN_KEY]);
     useInbox.setState({
-        reports: (reports as Report[] | undefined)?.map(r => r.category ? r : { ...r, category: guessCategory(r.text) }) ?? [],
+        reports: (reports as Report[] | undefined)
+            ?.filter((r, i, all) => !all.slice(0, i).some(o => o.text === r.text && r.time - o.time < 10_000))
+            .map(r => r.category ? r : { ...r, category: guessCategory(r.text) }) ?? [],
         lastSeen: typeof lastSeen === "number" ? Object.fromEntries(CATEGORY_KEYS.map(c => [c, lastSeen])) : lastSeen ?? {}
     });
 }
