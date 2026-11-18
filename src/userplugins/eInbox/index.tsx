@@ -30,6 +30,14 @@ export default definePlugin({
             ]
         },
         {
+            find: /\.MESSAGE_REQUESTS,\i\.\i\.COLLECTIBLES_SHOP,/,
+            all: true,
+            replacement: {
+                match: /(?=\i\.\i\.MESSAGE_REQUESTS,\i\.\i\.COLLECTIBLES_SHOP,)/,
+                replace: `"${ROUTE}",`
+            }
+        },
+        {
             find: "MESSAGE_REQUESTS,render:",
             replacement: {
                 match: /\(0,(\i)\.jsx\)\((\i\.\i),\{path:\i\.\i\.MESSAGE_REQUESTS,render:/,
