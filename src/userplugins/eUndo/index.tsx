@@ -16,6 +16,7 @@ import { bypass, bypassKey, type PendingSend, settings, undoApplies, useUndo } f
 const cl = classNameFactory("vc-eundo-");
 
 const timers = new Map<number, ReturnType<typeof setTimeout>>();
+const senders = new Map<number, () => void>();
 let nextId = 1;
 let root: Root | undefined;
 let container: HTMLDivElement | undefined;
@@ -31,10 +32,21 @@ function placeOf(channelId: string) {
 
 const removePending = (id: number) => useUndo.setState({ pending: useUndo.getState().pending.filter(p => p.id !== id) });
 
+function forget(id: number) {
+    clearTimeout(timers.get(id));
+    timers.delete(id);
+    senders.delete(id);
+    removePending(id);
+}
+
+function sendNow(id: number) {
+    const send = senders.get(id);
+    forget(id);
+    send?.();
+}
+
 function undo(item: PendingSend) {
-    clearTimeout(timers.get(item.id));
-    timers.delete(item.id);
-    removePending(item.id);
+    forget(item.id);
     if (SelectedChannelStore.getChannelId() === item.channelId) insertTextIntoChatInputBox(item.content);
 }
 
@@ -51,6 +63,7 @@ const PendingBar = ErrorBoundary.wrap(() => {
                         <b>{Math.max(0, Math.ceil((item.sendAt - Date.now()) / 1000))} sn</b> sonra {item.place} gönderilecek
                         <span className={cl("preview")}>{item.content}</span>
                     </div>
+                    <Clickable className={cl("now")} onClick={() => sendNow(item.id)}>Şimdi gönder</Clickable>
                     <Clickable className={cl("undo")} onClick={() => undo(item)}>Geri al</Clickable>
                 </div>
             ))}
@@ -78,12 +91,11 @@ export default definePlugin({
         ComponentDispatch.dispatchToLastSubscribed("CLEAR_TEXT");
         if (messageReference) FluxDispatcher.dispatch({ type: "DELETE_PENDING_REPLY", channelId });
         useUndo.setState({ pending: [...useUndo.getState().pending, item] });
-        timers.set(id, setTimeout(() => {
-            timers.delete(id);
-            removePending(id);
+        senders.set(id, () => {
             bypass.add(key);
             void Promise.resolve(sendMessage(channelId, data, true, { messageReference, allowedMentions })).finally(() => bypass.delete(key));
-        }, settings.store.seconds * 1000));
+        });
+        timers.set(id, setTimeout(() => sendNow(id), settings.store.seconds * 1000));
 
         return { cancel: true };
     },
@@ -97,13 +109,7 @@ export default definePlugin({
     },
 
     stop() {
-        for (const item of useUndo.getState().pending) {
-            clearTimeout(timers.get(item.id));
-            const key = bypassKey(item.channelId, item.content);
-            bypass.add(key);
-            void Promise.resolve(sendMessage(item.channelId, { content: item.content })).finally(() => bypass.delete(key));
-        }
-        timers.clear();
+        for (const item of useUndo.getState().pending) sendNow(item.id);
         useUndo.setState({ pending: [] });
         root?.unmount();
         container?.remove();

@@ -1,4 +1,6 @@
+import { PaneHeader } from "@userplugins/eInbox/PaneHeader";
 import { useInbox } from "@userplugins/eInbox/store";
+import { VIEW_META } from "@userplugins/eInbox/viewMeta";
 import { classNameFactory } from "@utils/css";
 import { ChannelStore, Clickable, GuildStore, moment, UserStore, useState } from "@webpack/common";
 
@@ -249,11 +251,7 @@ export default function DailyView() {
 
     return (
         <div className={cl("page")}>
-            <div className={cl("header")}>
-                <div className={cl("header-text")}>
-                    <span className={cl("title")}>Günlük</span>
-                    <small>{subtitle} · {streak(days)} gündür üst üste aktifsin</small>
-                </div>
+            <PaneHeader icon={VIEW_META.daily.icon} color={VIEW_META.daily.color} title={VIEW_META.daily.name} subtitle={`${subtitle} · ${streak(days)} gündür üst üste aktifsin`}>
                 <div className={cl("tabs")}>
                     {dayView ? <Clickable className={cl("tab")} onClick={() => setView("archive")}>← Arşiv</Clickable> : null}
                     {(Object.keys(PERIODS) as Period[]).map(p => (
@@ -263,7 +261,7 @@ export default function DailyView() {
                     ))}
                     <Clickable className={cl("tab", { selected: view === "archive" || Boolean(dayView) })} onClick={() => setView("archive")}>Arşiv</Clickable>
                 </div>
-            </div>
+            </PaneHeader>
             {view === "archive" ? <Archive days={days} onPick={openDay} /> : <Summary keys={keys} days={days} onPickDay={openDay} />}
         </div>
     );

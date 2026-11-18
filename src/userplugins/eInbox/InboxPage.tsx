@@ -12,14 +12,16 @@ import { findComponentByCodeLazy } from "@webpack";
 import { Alerts, Clickable, moment, React, Tooltip, useEffect, useRef, useState } from "@webpack/common";
 import type { ComponentType, SVGProps } from "react";
 
+import { PaneHeader } from "./PaneHeader";
 import { CATEGORIES, Category, CATEGORY_KEYS, categoryOf, clearReports, deleteReport, isUnread, jumpTo, markSeen, Report, ROUTE, useInbox } from "./store";
+import { VIEW_META } from "./viewMeta";
 
 const cl = classNameFactory("vc-einbox-");
 
 const SPECIAL_VIEWS = {
-    daily: { plugin: "EDaily", name: "Günlük", icon: "📊", color: "#2ecc71", preview: "Bugünün özeti ve istatistiklerin", Component: DailyView },
-    audit: { plugin: "EPrivacyAudit", name: "Gizlilik denetimi", icon: "🛡️", color: "#16a085", preview: "Hesabının günlük gizlilik durumu", Component: PrivacyView },
-    files: { plugin: "EMetadata", name: "Gönderilen dosyalar", icon: "📁", color: "#e67e22", preview: "Kime ne gönderdiğinin arşivi", Component: FilesView }
+    daily: { ...VIEW_META.daily, Component: DailyView },
+    audit: { ...VIEW_META.audit, Component: PrivacyView },
+    files: { ...VIEW_META.files, Component: FilesView }
 };
 
 type SpecialView = keyof typeof SPECIAL_VIEWS;
@@ -169,16 +171,11 @@ function Conversation({ view, reports }: { view: Category | "all"; reports: Repo
 
     return (
         <div className={cl("conversation")}>
-            <div className={cl("conversation-header")}>
-                <ChatAvatar view={view} />
-                <div className={cl("conversation-title")}>
-                    <span>{viewInfo(view).name}</span>
-                    <small>{visible.length ? `${visible.length} rapor` : "Rapor yok"}</small>
-                </div>
+            <PaneHeader icon={viewInfo(view).icon} color={viewInfo(view).color} title={viewInfo(view).name} subtitle={visible.length ? `${visible.length} rapor` : "Rapor yok"}>
                 <Button variant="dangerSecondary" size="small" disabled={!visible.length} onClick={() => confirmClear(view)}>
                     Sohbeti temizle
                 </Button>
-            </div>
+            </PaneHeader>
             <div ref={messagesRef} className={cl("messages")}>
                 {visible.length
                     ? visible.map((report, i) => (
@@ -202,12 +199,20 @@ function InboxPage() {
     const specials = SPECIAL_KEYS.filter(v => isPluginEnabled(SPECIAL_VIEWS[v].plugin));
     const Special = isSpecial(view) && specials.includes(view) ? SPECIAL_VIEWS[view].Component : null;
 
+    const lastSeen = useInbox(s => s.lastSeen);
+    const unread = reports.filter(r => isUnread(r, lastSeen)).length;
+
     return (
         <div className={cl("page")}>
-            <div className={cl("sidebar")}>
-                <div className={cl("sidebar-header")}>Ewog Raporları</div>
+            <aside className={cl("sidebar")}>
+                <div className={cl("sidebar-header")}>
+                    <span>Ewog Raporları</span>
+                    {unread ? <span className={cl("chat-unread")}>{unread}</span> : null}
+                </div>
                 <div className={cl("chats")}>
+                    {specials.length ? <div className={cl("section-label")}>Görünümler</div> : null}
                     {specials.map(v => <SpecialItem key={v} view={v} selected={view === v} onSelect={() => setView(v)} />)}
+                    <div className={cl("section-label")}>Raporlar</div>
                     {(["all", ...CATEGORY_KEYS] as const).map(v => (
                         <ChatItem
                             key={v}
@@ -218,8 +223,10 @@ function InboxPage() {
                         />
                     ))}
                 </div>
-            </div>
-            {Special ? <Special /> : <Conversation view={isSpecial(view) ? "all" : view} reports={reports} />}
+            </aside>
+            <section key={view} className={cl("pane")}>
+                {Special ? <Special /> : <Conversation view={isSpecial(view) ? "all" : view} reports={reports} />}
+            </section>
         </div>
     );
 }

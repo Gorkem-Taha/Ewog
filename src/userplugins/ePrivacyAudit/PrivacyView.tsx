@@ -1,4 +1,6 @@
 import { Button } from "@components/Button";
+import { PaneHeader } from "@userplugins/eInbox/PaneHeader";
+import { VIEW_META } from "@userplugins/eInbox/viewMeta";
 import { classNameFactory } from "@utils/css";
 import { Alerts, moment, showToast } from "@webpack/common";
 
@@ -36,13 +38,9 @@ export default function PrivacyView() {
 
     return (
         <div className={cl("page")}>
-            <div className={cl("header")}>
-                <div className={cl("header-text")}>
-                    <span className={cl("title")}>Gizlilik denetimi</span>
-                    <small>{audit ? `Son denetim: ${moment(audit.time).format("D MMMM HH:mm")} · Her gün kendiliğinden yapılır` : "Henüz denetim yapılmadı"}</small>
-                </div>
+            <PaneHeader icon={VIEW_META.audit.icon} color={VIEW_META.audit.color} title={VIEW_META.audit.name} subtitle={audit ? `Son denetim ${moment(audit.time).format("D MMMM HH:mm")} · her gün kendiliğinden yapılır` : "Henüz denetim yapılmadı"}>
                 <Button size="small" disabled={running} onClick={() => void runAudit().catch(() => showToast({ text: "Denetim yapılamadı. Ayrıntı sayfada.", variant: "critical" }))}>{running ? "Denetleniyor…" : "Şimdi denetle"}</Button>
-            </div>
+            </PaneHeader>
             {error ? <div className={cl("error")}>Son denetim yapılamadı: {error}</div> : null}
             {audit
                 ? (

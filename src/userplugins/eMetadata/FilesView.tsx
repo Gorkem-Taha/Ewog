@@ -1,4 +1,6 @@
 import { Button } from "@components/Button";
+import { PaneHeader } from "@userplugins/eInbox/PaneHeader";
+import { VIEW_META } from "@userplugins/eInbox/viewMeta";
 import { isHiddenTarget, useConcealKey } from "@userplugins/eLock/state";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast } from "@utils/discord";
@@ -92,19 +94,16 @@ export default function FilesView() {
 
     return (
         <div className={cl("page")}>
-            <div className={cl("header")}>
-                <div className={cl("header-text")}>
-                    <span className={cl("title")}>Gönderilen dosyalar</span>
-                    <small>{files.length} dosya · {formatSize(total)} · {cleaned} dosyada gizli bilgi silindi</small>
+            <PaneHeader icon={VIEW_META.files.icon} color={VIEW_META.files.color} title={VIEW_META.files.name} subtitle={`${files.length} dosya · ${formatSize(total)} · ${cleaned} dosyada gizli bilgi silindi`} />
+            <div className={cl("toolbar")}>
+                <div className={cl("tabs")}>
+                {(Object.keys(FILTERS) as Filter[]).map(f => (
+                    <Clickable key={f} className={cl("tab", { selected: f === filter })} onClick={() => setFilter(f)}>{FILTERS[f]}</Clickable>
+                ))}
                 </div>
                 <div className={cl("search")}>
                     <TextInput value={query} onChange={setQuery} placeholder="Dosya adı ya da kişi ara" />
                 </div>
-            </div>
-            <div className={cl("tabs")}>
-                {(Object.keys(FILTERS) as Filter[]).map(f => (
-                    <Clickable key={f} className={cl("tab", { selected: f === filter })} onClick={() => setFilter(f)}>{FILTERS[f]}</Clickable>
-                ))}
             </div>
             <div className={cl("content")}>
                 {files.length

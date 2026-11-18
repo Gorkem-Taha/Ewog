@@ -12,7 +12,8 @@
     --einbox-bubble: var(--ewog-bubble, #202c33);
     --einbox-hover: var(--ewog-hover, rgb(32 44 51 / 70%));
     --einbox-selected: var(--ewog-selected, rgb(42 57 66 / 90%));
-    --einbox-line: color-mix(in srgb, var(--einbox-muted) 15%, transparent);
+    --einbox-line: color-mix(in srgb, var(--einbox-muted) 18%, transparent);
+    --einbox-header-height: 48px;
 
     display: flex;
     flex: 1 1 auto;
@@ -21,62 +22,96 @@
     min-width: 0;
     overflow: hidden;
     color: var(--einbox-text);
+    background: var(--einbox-panel-2);
 }
 
 .vc-einbox-sidebar {
     display: flex;
     flex-direction: column;
-    flex: 0 0 340px;
+    flex: 0 0 300px;
     min-width: 0;
     overflow: hidden;
     border-right: 1px solid var(--einbox-line);
     background: var(--einbox-panel);
 }
 
+.vc-einbox-sidebar-header,
+.vc-einbox-pane-header {
+    box-sizing: border-box;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 10px;
+    height: var(--einbox-header-height);
+    padding: 0 16px;
+    border-bottom: 1px solid var(--einbox-line);
+    background: var(--einbox-bar);
+}
+
 .vc-einbox-sidebar-header {
-    padding: 18px 16px 12px;
-    font-size: 20px;
-    font-weight: 700;
+    justify-content: space-between;
+    font-size: 16px;
+    font-weight: 600;
 }
 
 .vc-einbox-chats {
     flex: 1;
     overflow-y: auto;
+    padding: 4px 8px 12px;
+}
+
+.vc-einbox-section-label {
+    padding: 14px 8px 6px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--einbox-muted);
 }
 
 .vc-einbox-chat {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 10px 14px;
+    gap: 10px;
+    margin: 1px 0;
+    padding: 7px 10px;
+    border-radius: 8px;
     cursor: pointer;
+    transition: background-color 0.12s ease;
 }
 
 .vc-einbox-chat:hover {
     background: var(--einbox-hover);
 }
 
-.vc-einbox-selected {
-    background: var(--einbox-selected);
+.vc-einbox-chat.vc-einbox-selected {
+    background: var(--einbox-panel-2);
+    box-shadow: inset 3px 0 0 var(--einbox-accent);
 }
 
-.vc-einbox-chat-avatar {
+.vc-einbox-chat-avatar,
+.vc-einbox-pane-icon {
     display: grid;
     flex-shrink: 0;
     place-items: center;
-    width: 46px;
-    height: 46px;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
-    font-size: 20px;
+    font-size: 17px;
     font-weight: 700;
     color: #fff;
+}
+
+.vc-einbox-pane-icon {
+    width: 28px;
+    height: 28px;
+    font-size: 14px;
 }
 
 .vc-einbox-chat-body {
     flex: 1;
     min-width: 0;
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--einbox-line);
 }
 
 .vc-einbox-chat-top,
@@ -88,13 +123,16 @@
 }
 
 .vc-einbox-chat-name {
-    font-size: 16px;
+    overflow: hidden;
+    font-size: 15px;
     font-weight: 500;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 
 .vc-einbox-chat-time {
     flex-shrink: 0;
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--einbox-muted);
 }
 
@@ -106,7 +144,7 @@
     flex: 1;
     min-width: 0;
     overflow: hidden;
-    font-size: 14px;
+    font-size: 13px;
     color: var(--einbox-muted);
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -114,51 +152,84 @@
 
 .vc-einbox-chat-unread {
     flex-shrink: 0;
-    min-width: 20px;
+    min-width: 18px;
     padding: 0 6px;
-    border-radius: 10px;
-    font-size: 12px;
+    border-radius: 9px;
+    font-size: 11.5px;
     font-weight: 700;
-    line-height: 20px;
+    line-height: 18px;
     text-align: center;
     color: var(--einbox-on-accent);
     background: var(--einbox-accent);
+}
+
+.vc-einbox-pane {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    animation: vc-einbox-enter 0.16s ease-out;
+}
+
+@keyframes vc-einbox-enter {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vc-einbox-pane {
+        animation: none;
+    }
+}
+
+.vc-einbox-pane-title {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.vc-einbox-pane-title span {
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+}
+
+.vc-einbox-pane-title small {
+    overflow: hidden;
+    font-size: 12.5px;
+    color: var(--einbox-muted);
+    text-overflow: ellipsis;
+}
+
+.vc-einbox-pane-title small::before {
+    content: "·";
+    margin-right: 8px;
+}
+
+.vc-einbox-pane-actions {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 8px;
 }
 
 .vc-einbox-conversation {
     display: flex;
     flex: 1;
     flex-direction: column;
-    min-width: 0;
-    background: var(--einbox-panel-2);
-}
-
-.vc-einbox-conversation-header {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 16px;
-    background: var(--einbox-bar);
-}
-
-.vc-einbox-conversation-header .vc-einbox-chat-avatar {
-    width: 40px;
-    height: 40px;
-    font-size: 18px;
-}
-
-.vc-einbox-conversation-title {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    font-size: 16px;
-    font-weight: 500;
-}
-
-.vc-einbox-conversation-title small {
-    font-size: 13px;
-    font-weight: 400;
-    color: var(--einbox-muted);
+    min-height: 0;
 }
 
 .vc-einbox-messages {
@@ -166,8 +237,9 @@
     flex: 1;
     flex-direction: column;
     gap: 6px;
+    min-height: 0;
     overflow-y: auto;
-    padding: 16px 7%;
+    padding: 16px 6%;
 }
 
 .vc-einbox-day {
@@ -176,9 +248,9 @@
 }
 
 .vc-einbox-day span {
-    padding: 5px 12px;
+    padding: 4px 12px;
     border-radius: 8px;
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--einbox-muted);
     background: var(--einbox-bar);
 }
@@ -209,17 +281,17 @@
 
 .vc-einbox-bubble {
     min-width: 0;
-    overflow-wrap: anywhere;
-    padding: 6px 9px 4px;
-    border-radius: 0 8px 8px;
+    padding: 6px 10px 4px;
+    border-radius: 0 10px 10px;
     font-size: 14.5px;
     line-height: 20px;
+    overflow-wrap: anywhere;
     background: var(--einbox-bubble);
 }
 
 .vc-einbox-bubble-category {
     margin-bottom: 2px;
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--einbox-link);
 }
@@ -272,8 +344,10 @@
 }
 
 .vc-einbox-footer {
-    padding: 12px 16px;
-    font-size: 13px;
+    flex-shrink: 0;
+    padding: 10px 16px;
+    border-top: 1px solid var(--einbox-line);
+    font-size: 12.5px;
     text-align: center;
     color: var(--einbox-muted);
     background: var(--einbox-bar);
