@@ -135,6 +135,7 @@ export default function DailyView() {
 
     const total = sumDays(keys.map(k => fullDay(days[k])));
     const played = sum(Object.values(total.games));
+    const hasHours = sum(total.hours) > 0;
     const busiestHour = total.hours.indexOf(Math.max(...total.hours));
     const single = keys.length === 1 ? fullDay(days[keys[0]]) : undefined;
     const trendKeys = keys.length === 1 ? periodKeys("week") : keys;
@@ -165,7 +166,7 @@ export default function DailyView() {
                     <div className={cl("stat")}><b>{formatVoice(played)}</b><span>oyunda</span></div>
                     <div className={cl("stat")}><b>{mentions}</b><span>etiket ve kelime</span></div>
                     <div className={cl("stat")}>
-                        <b>{total.messages ? `${String(busiestHour).padStart(2, "0")}:00` : "–"}</b>
+                        <b>{hasHours ? `${String(busiestHour).padStart(2, "0")}:00` : "–"}</b>
                         <span>en çok yazdığın saat</span>
                     </div>
                     {single
@@ -183,7 +184,7 @@ export default function DailyView() {
                         )}
                 </div>
                 <div className={cl("grid")}>
-                    <Columns title="Saatlere göre mesaj" values={total.hours} names={hourNames} label={String} highlight={total.messages ? busiestHour : undefined} />
+                    <Columns title="Saatlere göre mesaj" values={total.hours} names={hourNames} label={String} highlight={hasHours ? busiestHour : undefined} />
                     <Columns title="Saatlere göre ses" values={total.voiceHours} names={hourNames} label={shortDuration} />
                 </div>
                 <div className={cl("grid")}>
