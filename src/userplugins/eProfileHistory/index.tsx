@@ -100,7 +100,9 @@ async function compare() {
         }
     }
 
-    snapshot = { ...snapshot, ...now };
+    const old = snapshot;
+    if (!found.length && Object.keys(now).every(id => id in old)) return;
+    snapshot = { ...old, ...now };
     await DataStore.set(snapshotKey(), snapshot);
     if (!found.length) return;
 

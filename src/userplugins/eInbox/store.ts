@@ -48,6 +48,7 @@ interface InboxHook {
 
 const REPORTS_KEY = "EInbox_reports";
 const LAST_SEEN_KEY = "EInbox_lastSeen";
+const MAX_REPORTS = 1000;
 
 export const settings = definePluginSettings({
     notify: {
@@ -63,7 +64,8 @@ export const categoryOf = (report: Report): Category => report.category ?? "othe
 
 export const isUnread = (report: Report, lastSeen: LastSeen) => report.time > (lastSeen[categoryOf(report)] ?? 0);
 
-function saveReports(reports: Report[]) {
+function saveReports(all: Report[]) {
+    const reports = all.slice(-MAX_REPORTS);
     useInbox.setState({ reports });
     return DataStore.set(REPORTS_KEY, reports);
 }
@@ -78,9 +80,15 @@ function guessCategory(text: string): Category {
 
 export async function loadInbox() {
     const [reports, lastSeen] = await DataStore.getMany([REPORTS_KEY, LAST_SEEN_KEY]);
+    const lastTimeByText = new Map<string, number>();
     useInbox.setState({
         reports: (reports as Report[] | undefined)
-            ?.filter((r, i, all) => !all.slice(0, i).some(o => o.text === r.text && r.time - o.time < 10_000))
+            ?.filter(r => {
+                const previous = lastTimeByText.get(r.text);
+                lastTimeByText.set(r.text, r.time);
+                return previous === undefined || r.time - previous >= 10_000;
+            })
+            .slice(-MAX_REPORTS)
             .map(r => r.category ? r : { ...r, category: guessCategory(r.text) }) ?? [],
         lastSeen: typeof lastSeen === "number" ? Object.fromEntries(CATEGORY_KEYS.map(c => [c, lastSeen])) : lastSeen ?? {}
     });

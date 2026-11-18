@@ -3,8 +3,9 @@ import { definePluginSettings } from "@api/Settings";
 import { ChannelType, RelationshipType } from "@ewog/discord-types/enums";
 import { addReport, type Category } from "@userplugins/eInbox";
 import { EwogDevs } from "@utils/constants";
+import { proxyLazy } from "@utils/lazy";
 import definePlugin, { OptionType } from "@utils/types";
-import { ChannelStore, GuildAvailabilityStore, GuildStore, moment, RelationshipStore, UserStore, UserUtils } from "@webpack/common";
+import { ChannelStore, GuildAvailabilityStore, GuildStore, lodash, moment, RelationshipStore, UserStore, UserUtils } from "@webpack/common";
 
 const settings = definePluginSettings({
     friends: { type: OptionType.BOOLEAN, description: "Seni arkadaşlıktan çıkaranları raporla.", default: true },
@@ -55,6 +56,8 @@ function sync() {
     snapshot = takeSnapshot();
     return DataStore.set(snapshotKey(), snapshot);
 }
+
+const syncSoon = proxyLazy(() => lodash.debounce(sync, 2000));
 
 async function reportUser(id: string, action: string, offline = false) {
     const user = await UserUtils.getUser(id).catch(() => null);
@@ -139,10 +142,10 @@ export default definePlugin({
 
     flux: {
         CONNECTION_OPEN: checkOfflineOnce,
-        RELATIONSHIP_ADD: sync,
-        RELATIONSHIP_UPDATE: sync,
-        GUILD_CREATE: sync,
-        CHANNEL_CREATE: sync,
+        RELATIONSHIP_ADD: syncSoon,
+        RELATIONSHIP_UPDATE: syncSoon,
+        GUILD_CREATE: syncSoon,
+        CHANNEL_CREATE: syncSoon,
 
         async RELATIONSHIP_REMOVE({ relationship: { id, type } }: { relationship: { id: string; type: number; }; }) {
             if (manualFriend === id) manualFriend = undefined;
@@ -197,6 +200,7 @@ export default definePlugin({
     },
 
     stop() {
+        syncSoon.cancel();
         snapshot = undefined;
         voiceModeration.clear();
         reportedTimeouts.clear();
