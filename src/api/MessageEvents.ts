@@ -30,7 +30,7 @@ export interface SendMessageOptions extends MessageContentOptions {
     messageReference?: Message["messageReference"];
     allowedMentions?: {
         parse: string[];
-        repliedUser: boolean;
+        replied_user: boolean;
     };
     location: string;
     stickerIds?: string[];

@@ -3,6 +3,8 @@ import "./style.css";
 import { ChatBarButton, type ChatBarButtonFactory } from "@api/ChatButtons";
 import type { MessageObject } from "@api/MessageEvents";
 import { definePluginSettings } from "@api/Settings";
+import { isProtocolText } from "@userplugins/eEncrypt/crypto";
+import { bypass, bypassKey } from "@userplugins/eUndo/state";
 import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import definePlugin, { OptionType } from "@utils/types";
@@ -37,7 +39,7 @@ function fix(content: string) {
 }
 
 function apply(message: MessageObject) {
-    if (settings.store.active) message.content = fix(message.content);
+    if (settings.store.active && !isProtocolText(message.content)) message.content = fix(message.content);
 }
 
 const ACTIVE_KEY: ["active"] = ["active"];
@@ -72,8 +74,8 @@ export default definePlugin({
         render: TurkishButton
     },
 
-    onBeforeMessageSend(_, message) {
-        apply(message);
+    onBeforeMessageSend(channelId, message) {
+        if (!bypass.has(bypassKey(channelId, message.content))) apply(message);
     },
 
     onBeforeMessageEdit(_, __, message) {

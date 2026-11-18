@@ -1,0 +1,9 @@
+.vc-esensitive-confirm ul {
+    margin: 8px 0;
+    padding-left: 18px;
+    list-style: disc;
+}
+
+.vc-esensitive-confirm li {
+    overflow-wrap: anywhere;
+}

@@ -1,0 +1,54 @@
+.vc-eshield-card {
+    max-width: 560px;
+    margin-top: 4px;
+    padding: 8px 12px;
+    border-left: 3px solid var(--status-warning);
+    border-radius: 6px;
+    font-size: 13.5px;
+    color: var(--text-default);
+    background: color-mix(in srgb, var(--status-warning) 12%, transparent);
+}
+
+.vc-eshield-card.vc-eshield-danger {
+    border-left-color: var(--status-danger);
+    background: color-mix(in srgb, var(--status-danger) 14%, transparent);
+}
+
+.vc-eshield-title {
+    font-weight: 600;
+}
+
+.vc-eshield-list {
+    margin: 4px 0 0;
+    padding-left: 18px;
+    list-style: disc;
+}
+
+.vc-eshield-list li {
+    overflow-wrap: anywhere;
+}
+
+.vc-eshield-list .vc-eshield-danger {
+    color: var(--text-feedback-critical, var(--status-danger));
+}
+
+.vc-eshield-stranger {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+}
+
+.vc-eshield-confirm .vc-eshield-url {
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-family: var(--font-code);
+    font-size: 13px;
+    background: var(--background-mod-subtle);
+    overflow-wrap: anywhere;
+}
+
+.vc-eshield-confirm p {
+    margin-top: 8px;
+}

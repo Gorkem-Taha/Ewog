@@ -1,0 +1,256 @@
+import "./style.css";
+
+import { ChatBarButton, type ChatBarButtonFactory } from "@api/ChatButtons";
+import type { NavContextMenuPatchCallback } from "@api/ContextMenu";
+import { updateMessage } from "@api/MessageUpdater";
+import { definePluginSettings } from "@api/Settings";
+import { Button } from "@components/Button";
+import ErrorBoundary from "@components/ErrorBoundary";
+import type { Channel, Message, User } from "@ewog/discord-types";
+import { ChannelType } from "@ewog/discord-types/enums";
+import { EwogDevs } from "@utils/constants";
+import { classNameFactory } from "@utils/css";
+import { sendMessage } from "@utils/discord";
+import { Logger } from "@utils/Logger";
+import { useAwaiter } from "@utils/react";
+import definePlugin, { OptionType } from "@utils/types";
+import { Alerts, ChannelStore, FluxDispatcher, Menu, showToast, UserStore } from "@webpack/common";
+
+import { acceptPeer, decryptFrom, encryptFor, forgetPeer, isProtocolText, KEY_PREFIX, keyMessage, loadKeys, MSG_PREFIX, myPublicKey, parseKeyMessage, resetIdentity, safetyCode, useE2E } from "./crypto";
+
+const cl = classNameFactory("vc-eencrypt-");
+const logger = new Logger("EEncrypt");
+
+const settings = definePluginSettings({
+    off: {
+        type: OptionType.CUSTOM,
+        description: "Şifrelemenin kapatıldığı DM'ler.",
+        default: [] as string[]
+    }
+});
+
+const MAX_LENGTH = 2000;
+const OFF_KEY: ["off"] = ["off"];
+const decrypted = new Map<string, string>();
+
+function peerOf(channelId: string | undefined) {
+    const channel = channelId ? ChannelStore.getChannel(channelId) : undefined;
+    return channel?.type === ChannelType.DM ? channel.getRecipientId() : undefined;
+}
+
+const isActive = (channelId: string) => {
+    const peer = peerOf(channelId);
+    return Boolean(peer && useE2E.getState().peers[peer] && !settings.store.off.includes(channelId));
+};
+
+async function startSession(channelId: string) {
+    const key = await myPublicKey();
+    await sendMessage(channelId, { content: keyMessage(key) });
+    showToast({ text: "Şifreli sohbet isteği gönderildi. Karşı taraf kabul edince mesajlar şifrelenir.", variant: "success" });
+}
+
+interface RawMessage {
+    id: string;
+    channel_id: string;
+    content?: string;
+    author?: { id: string; };
+}
+
+async function reveal(message: RawMessage) {
+    const { content, id, channel_id } = message;
+    if (!content?.startsWith(MSG_PREFIX)) return;
+    const peer = peerOf(channel_id);
+    if (!peer) return;
+
+    const cached = decrypted.get(id);
+    const plain = cached ?? await decryptFrom(peer, content);
+    if (plain === undefined) return;
+    decrypted.set(id, plain);
+    updateMessage(channel_id, id, { content: plain });
+}
+
+const revealAll = (messages: RawMessage[]) => {
+    for (const m of messages) void reveal(m).catch(e => logger.warn("Mesaj çözülemedi.", e));
+};
+
+function KeyCard({ message }: { message: Message; }) {
+    const peers = useE2E(s => s.peers);
+    const key = parseKeyMessage(message.content) ?? "";
+    const me = UserStore.getCurrentUser().id;
+    const peerId = message.author.id === me ? peerOf(message.channel_id) : message.author.id;
+    const peer = peerId ? peers[peerId] : undefined;
+    const theirKey = message.author.id === me ? peer?.publicKey : key;
+    const [code] = useAwaiter(() => theirKey ? safetyCode(theirKey) : Promise.resolve(""), { fallbackValue: "", deps: [theirKey] });
+
+    if (message.author.id === me) {
+        return (
+            <div className={cl("card")}>
+                🔑 Şifreli sohbet isteği gönderdin. {peer ? <>Şifreleme etkin. Güvenlik kodu: <b>{code}</b></> : "Karşı taraf kabul edince mesajlar şifrelenmeye başlar."}
+            </div>
+        );
+    }
+
+    if (peer?.publicKey === key) {
+        return <div className={cl("card", "ok")}>✅ Şifreli sohbet etkin. Güvenlik kodu: <b>{code}</b> · Bu kodu karşı tarafla başka bir yoldan karşılaştırırsan araya kimsenin girmediğinden emin olursun.</div>;
+    }
+
+    const accept = async () => {
+        if (!peerId) return;
+        await acceptPeer(peerId, key);
+        await startSession(message.channel_id);
+    };
+
+    return (
+        <div className={cl("card", "pending")}>
+            <div>🔑 <b>{message.author.globalName ?? message.author.username}</b> seninle uçtan uca şifreli sohbet etmek istiyor.{peer ? " Daha önce kabul ettiğin anahtardan farklı, değişmiş olabilir." : ""}</div>
+            <div className={cl("code")}>Güvenlik kodu: <b>{code}</b></div>
+            <div className={cl("buttons")}>
+                <Button size="small" onClick={() => void accept()}>Kabul et ve anahtarımı gönder</Button>
+            </div>
+        </div>
+    );
+}
+
+const Accessory = ErrorBoundary.wrap(({ message }: { message: Message; }) => {
+    if (message.content.startsWith(KEY_PREFIX)) return <KeyCard message={message} />;
+    if (decrypted.has(message.id)) return <div className={cl("badge")}>🔒 Uçtan uca şifreli</div>;
+    if (message.content.startsWith(MSG_PREFIX)) return <div className={cl("badge", "locked")}>🔒 Bu mesaj şifreli. Okumak için bu kişiyle EEncrypt anahtarı değiştirmen gerekiyor.</div>;
+    return null;
+}, { noop: true });
+
+const LockButton: ChatBarButtonFactory = ({ channel, isMainChat }) => {
+    const peers = useE2E(s => s.peers);
+    const { off } = settings.use(OFF_KEY);
+    const peer = peerOf(channel.id);
+    if (!isMainChat || !peer) return null;
+
+    const established = Boolean(peers[peer]);
+    const on = established && !off.includes(channel.id);
+
+    return (
+        <ChatBarButton
+            tooltip={!established ? "Şifreli sohbet başlat" : on ? "Şifreleme açık (kapatmak için tıkla)" : "Şifreleme kapalı (açmak için tıkla)"}
+            onClick={() => {
+                if (!established) void startSession(channel.id);
+                else settings.store.off = on ? [...off, channel.id] : off.filter(id => id !== channel.id);
+            }}
+        >
+            <span className={cl("icon", { on })}>{on ? "🔒" : "🔓"}</span>
+        </ChatBarButton>
+    );
+};
+
+const userMenu: NavContextMenuPatchCallback = (children, { user, channel }: { user?: User; channel?: Channel; }) => {
+    const dmId = channel?.isDM() ? channel.id : user && ChannelStore.getDMFromUserId(user.id);
+    if (!dmId || !user) return;
+    const established = Boolean(useE2E.getState().peers[user.id]);
+    children.push(
+        <Menu.MenuItem
+            id="vc-eencrypt"
+            label={established ? "Şifreli sohbeti sıfırla" : "Şifreli sohbet başlat"}
+            action={() => established
+                ? Alerts.show({
+                    title: "Şifreli sohbet sıfırlansın mı?",
+                    body: "Bu kişinin anahtarı silinir. Eski şifreli mesajlar artık çözülemez.",
+                    confirmText: "Sıfırla",
+                    cancelText: "Vazgeç",
+                    onConfirm: () => forgetPeer(user.id)
+                })
+                : startSession(dmId)}
+        />
+    );
+};
+
+function notificationInterceptor(action: { type: string; body?: string; }) {
+    if (action.type === "NOTIFICATION_CREATE" && action.body && isProtocolText(action.body)) {
+        action.body = action.body.startsWith(MSG_PREFIX) ? "🔒 Şifreli mesaj" : "🔑 Şifreli sohbet isteği";
+    }
+    return false;
+}
+
+function SettingsPanel() {
+    return (
+        <div className={cl("panel")}>
+            <div>EEncrypt, Ewog kullanan biriyle DM'de uçtan uca şifreli mesajlaşmanı sağlar. Kişiye sağ tıklayıp "Şifreli sohbet başlat" de ya da DM'deki kilit düğmesini kullan. Karşı taraf kabul edince mesajlarınız Discord'da şifreli metin olarak saklanır ve yalnızca siz okursunuz.</div>
+            <div className={cl("muted")}>Ekler, tepkiler ve kimin kime ne zaman yazdığı şifrelenmez. Telefondan ya da başka bir cihazdan şifreli mesajları okuyamazsın. Anahtarın yalnızca bu cihazda saklanır.</div>
+            <Button
+                variant="dangerSecondary"
+                size="small"
+                onClick={() => Alerts.show({
+                    title: "Anahtarın sıfırlansın mı?",
+                    body: "Kendi anahtarın ve kabul ettiğin bütün anahtarlar silinir. Eski şifreli mesajlar artık çözülemez.",
+                    confirmText: "Sıfırla",
+                    cancelText: "Vazgeç",
+                    onConfirm: resetIdentity
+                })}
+            >
+                Anahtarımı sıfırla
+            </Button>
+        </div>
+    );
+}
+
+export default definePlugin({
+    name: "EEncrypt",
+    description: "Ewog kullanan biriyle DM'de uçtan uca şifreli mesajlaşma. Mesajlar Discord'da şifreli metin olarak durur, yalnızca ikiniz okursunuz.",
+    tags: ["Privacy", "Chat"],
+    authors: [EwogDevs.OWog],
+    settings,
+    settingsAboutComponent: SettingsPanel,
+
+    contextMenus: {
+        "user-context": userMenu
+    },
+
+    chatBarButton: {
+        icon: () => <span>🔒</span>,
+        render: LockButton
+    },
+
+    renderMessageAccessory: props => <Accessory message={props.message} />,
+
+    async onBeforeMessageSend(channelId, message, options) {
+        if (!isActive(channelId) || isProtocolText(message.content) || !message.content.trim()) return;
+        const peer = peerOf(channelId);
+        const encrypted = peer ? await encryptFor(peer, message.content) : undefined;
+        if (!encrypted) return;
+        if (encrypted.length > MAX_LENGTH) {
+            showToast({ text: "Şifrelenmiş mesaj Discord'un sınırını aşıyor. Mesajı kısaltıp tekrar dene.", variant: "critical" });
+            return { cancel: true };
+        }
+        if (options.uploads?.length) showToast({ text: "Metin şifrelendi, ekler şifrelenmeden gönderiliyor.", variant: "critical" });
+        message.content = encrypted;
+    },
+
+    async onBeforeMessageEdit(channelId, _, message) {
+        if (!isActive(channelId) || isProtocolText(message.content)) return;
+        const peer = peerOf(channelId);
+        const encrypted = peer ? await encryptFor(peer, message.content) : undefined;
+        if (encrypted && encrypted.length <= MAX_LENGTH) message.content = encrypted;
+    },
+
+    flux: {
+        MESSAGE_CREATE({ message }: { message: RawMessage; }) {
+            revealAll([message]);
+        },
+        MESSAGE_UPDATE({ message }: { message: RawMessage; }) {
+            decrypted.delete(message.id);
+            revealAll([message]);
+        },
+        LOAD_MESSAGES_SUCCESS({ messages }: { messages: RawMessage[]; }) {
+            revealAll(messages);
+        }
+    },
+
+    async start() {
+        await loadKeys();
+        FluxDispatcher.addInterceptor(notificationInterceptor);
+    },
+
+    stop() {
+        const interceptors = FluxDispatcher._interceptors ?? [];
+        const index = interceptors.indexOf(notificationInterceptor);
+        if (index !== -1) interceptors.splice(index, 1);
+        decrypted.clear();
+    }
+});
