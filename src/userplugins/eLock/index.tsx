@@ -95,15 +95,19 @@ function onActivity() {
     lastActivity = Date.now();
 }
 
-function onKeyDown(e: KeyboardEvent) {
+function isBlocking() {
     const { locked, prompt, hasPin } = useLock.getState();
-    if ((locked && hasPin) || prompt) {
-        if (!container?.contains(e.target as Node)) {
-            e.preventDefault();
-            e.stopPropagation();
-        }
-        return;
-    }
+    return (locked && hasPin) || Boolean(prompt);
+}
+
+function shieldKeys(e: KeyboardEvent) {
+    if (!isBlocking()) return;
+    if (!container?.contains(e.target as Node)) e.preventDefault();
+    e.stopImmediatePropagation();
+}
+
+function onKeyDown(e: KeyboardEvent) {
+    if (isBlocking()) return shieldKeys(e);
     if (settings.store.hotkey && e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
         e.preventDefault();
         e.stopPropagation();
@@ -248,6 +252,8 @@ export default definePlugin({
         FluxDispatcher.addInterceptor(interceptor);
 
         window.addEventListener("keydown", onKeyDown, true);
+        window.addEventListener("keypress", shieldKeys, true);
+        window.addEventListener("keyup", shieldKeys, true);
         window.addEventListener("mousemove", onActivity, { passive: true });
         window.addEventListener("mousedown", onActivity, { passive: true });
         window.addEventListener("keydown", onActivity, { passive: true });
@@ -260,6 +266,8 @@ export default definePlugin({
         clearInterval(idleTimer);
         idleTimer = undefined;
         window.removeEventListener("keydown", onKeyDown, true);
+        window.removeEventListener("keypress", shieldKeys, true);
+        window.removeEventListener("keyup", shieldKeys, true);
         window.removeEventListener("mousemove", onActivity);
         window.removeEventListener("mousedown", onActivity);
         window.removeEventListener("keydown", onActivity);

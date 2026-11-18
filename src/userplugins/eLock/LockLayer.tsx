@@ -1,7 +1,7 @@
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { classNameFactory } from "@utils/css";
-import { TextInput, useState } from "@webpack/common";
+import { useEffect, useRef, useState } from "@webpack/common";
 
 import { blockedSeconds, verifyPin } from "./pin";
 import { useLock } from "./state";
@@ -28,6 +28,16 @@ function PinForm({ submitText, onSuccess, onCancel }: PinFormProps) {
     const [pin, setPin] = useState("");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
+    const inputRef = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        const input = inputRef.current;
+        if (!input) return;
+        input.focus();
+        const keepFocus = () => setTimeout(() => input.isConnected && input.focus());
+        input.addEventListener("blur", keepFocus);
+        return () => input.removeEventListener("blur", keepFocus);
+    }, []);
 
     const submit = async () => {
         if (!pin || busy) return;
@@ -42,7 +52,16 @@ function PinForm({ submitText, onSuccess, onCancel }: PinFormProps) {
 
     return (
         <form className={cl("form")} onSubmit={e => { e.preventDefault(); void submit(); }}>
-            <TextInput type="password" autoFocus value={pin} onChange={setPin} placeholder="PIN" maxLength={32} />
+            <input
+                ref={inputRef}
+                className={cl("input")}
+                type="password"
+                autoComplete="off"
+                value={pin}
+                onChange={e => setPin(e.currentTarget.value)}
+                placeholder="PIN"
+                maxLength={32}
+            />
             {error ? <div className={cl("error")}>{error}</div> : null}
             <div className={cl("buttons")}>
                 {onCancel ? <Button variant="secondary" type="button" onClick={onCancel}>Vazgeç</Button> : null}
