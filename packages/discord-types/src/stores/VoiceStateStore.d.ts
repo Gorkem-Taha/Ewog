@@ -18,6 +18,7 @@ export interface VoiceState extends DiscordRecord {
     suppress: boolean;
     requestToSpeakTimestamp: string | null | undefined;
     discoverable: boolean;
+    connectedAt?: number;
 
     isVoiceMuted(): boolean;
     isVoiceDeafened(): boolean;
