@@ -72,6 +72,7 @@ async function report(message: RawMessage, offline: boolean) {
 
     await addReport({
         text: `${who} seni ${where} etiketledi: “${snippet(message.content)}”${offline ? " (Discord kapalıyken)" : ""}`,
+        category: "mention",
         userId: message.author.id,
         avatarUrl: user?.getAvatarURL(undefined, 64, false),
         jump: `/channels/${guildId ?? "@me"}/${message.channel_id}/${message.id}`

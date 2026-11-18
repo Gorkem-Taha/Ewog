@@ -1,24 +1,165 @@
-.vc-einbox-chat {
+.vc-einbox-page {
+    display: flex;
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    overflow: hidden;
+    color: #e9edef;
+}
+
+.vc-einbox-sidebar {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    min-height: 320px;
-    max-height: 60vh;
+    flex: 0 0 340px;
+    border-right: 1px solid rgb(134 150 160 / 15%);
+    background: rgb(17 27 33 / 88%);
+}
+
+.vc-einbox-sidebar-header {
+    padding: 18px 16px 12px;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.vc-einbox-chats {
+    flex: 1;
     overflow-y: auto;
-    padding: 12px;
-    border-radius: 8px;
-    background: #0b141a;
+}
+
+.vc-einbox-chat {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    cursor: pointer;
+}
+
+.vc-einbox-chat:hover {
+    background: rgb(32 44 51 / 70%);
+}
+
+.vc-einbox-selected {
+    background: rgb(42 57 66 / 90%);
+}
+
+.vc-einbox-chat-avatar {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    font-size: 20px;
+    font-weight: 700;
+    color: #fff;
+}
+
+.vc-einbox-chat-body {
+    flex: 1;
+    min-width: 0;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgb(134 150 160 / 12%);
+}
+
+.vc-einbox-chat-top,
+.vc-einbox-chat-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.vc-einbox-chat-name {
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.vc-einbox-chat-time {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: #8696a0;
+}
+
+.vc-einbox-chat-time.vc-einbox-unread {
+    color: #00a884;
+}
+
+.vc-einbox-chat-preview {
+    overflow: hidden;
+    font-size: 14px;
+    color: #8696a0;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.vc-einbox-chat-unread {
+    flex-shrink: 0;
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 20px;
+    text-align: center;
+    color: #111b21;
+    background: #00a884;
+}
+
+.vc-einbox-conversation {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    background: rgb(11 20 26 / 82%);
+}
+
+.vc-einbox-conversation-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background: rgb(32 44 51 / 92%);
+}
+
+.vc-einbox-conversation-header .vc-einbox-chat-avatar {
+    width: 40px;
+    height: 40px;
+    font-size: 18px;
+}
+
+.vc-einbox-conversation-title {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.vc-einbox-conversation-title small {
+    font-size: 13px;
+    font-weight: 400;
+    color: #8696a0;
+}
+
+.vc-einbox-messages {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 6px;
+    overflow-y: auto;
+    padding: 16px 7%;
 }
 
 .vc-einbox-day {
     align-self: center;
-    margin: 8px 0 4px;
+    margin: 10px 0 4px;
 }
 
 .vc-einbox-day span {
-    padding: 4px 12px;
+    padding: 5px 12px;
     border-radius: 8px;
-    font-size: 12px;
+    font-size: 12.5px;
     color: #8696a0;
     background: #182229;
 }
@@ -27,13 +168,13 @@
     display: flex;
     align-items: flex-end;
     gap: 8px;
-    max-width: 85%;
+    max-width: 75%;
 }
 
 .vc-einbox-avatar {
     flex-shrink: 0;
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
     border-radius: 50%;
     cursor: pointer;
 }
@@ -50,10 +191,25 @@
 .vc-einbox-bubble {
     padding: 6px 9px 4px;
     border-radius: 0 8px 8px;
-    font-size: 14px;
-    line-height: 19px;
-    color: #e9edef;
+    font-size: 14.5px;
+    line-height: 20px;
     background: #202c33;
+}
+
+.vc-einbox-bubble-category {
+    margin-bottom: 2px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #53bdeb;
+}
+
+.vc-einbox-jump {
+    cursor: pointer;
+}
+
+.vc-einbox-jump:hover {
+    text-decoration: underline;
+    text-decoration-color: #8696a0;
 }
 
 .vc-einbox-id {
@@ -90,17 +246,14 @@
 
 .vc-einbox-empty {
     margin: auto;
-    max-width: 320px;
-    text-align: center;
     font-size: 14px;
     color: #8696a0;
 }
 
-.vc-einbox-jump {
-    cursor: pointer;
-}
-
-.vc-einbox-jump:hover {
-    text-decoration: underline;
-    text-decoration-color: #8696a0;
+.vc-einbox-footer {
+    padding: 12px 16px;
+    font-size: 13px;
+    text-align: center;
+    color: #8696a0;
+    background: rgb(32 44 51 / 92%);
 }

@@ -1,0 +1,191 @@
+import { Button } from "@components/Button";
+import ErrorBoundary from "@components/ErrorBoundary";
+import { TrashIcon } from "@components/Icons";
+import { classNameFactory } from "@utils/css";
+import { copyWithToast, openUserProfile } from "@utils/discord";
+import { findComponentByCodeLazy } from "@webpack";
+import { Alerts, Clickable, moment, React, Tooltip, useEffect, useRef, useState } from "@webpack/common";
+import type { ComponentType, SVGProps } from "react";
+
+import { CATEGORIES, Category, CATEGORY_KEYS, categoryOf, clearReports, deleteReport, isUnread, jumpTo, markSeen, Report, ROUTE, useInbox } from "./store";
+
+const cl = classNameFactory("vc-einbox-");
+
+type View = Category | "all";
+
+interface NavLinkProps {
+    selected: boolean;
+    route: string;
+    text: string;
+    icon: ComponentType<SVGProps<SVGSVGElement>>;
+    children?: React.ReactNode;
+}
+
+const NavLink = findComponentByCodeLazy<NavLinkProps>("nitroHoverGradient:", "linkClassName:");
+const NumberBadge = findComponentByCodeLazy<{ count: number; }>("BADGE_NOTIFICATION_BACKGROUND", "let{count:");
+
+function InboxIcon(props: SVGProps<SVGSVGElement>) {
+    return (
+        <svg {...props} width={20} height={20} viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 2C6.48 2 2 6.02 2 11c0 2.7 1.32 5.12 3.4 6.78L4.5 22l4.3-2.37c1 .25 2.08.37 3.2.37 5.52 0 10-4.02 10-9S17.52 2 12 2Zm-4 10a1.25 1.25 0 1 1 0-2.5A1.25 1.25 0 0 1 8 12Zm4 0a1.25 1.25 0 1 1 0-2.5A1.25 1.25 0 0 1 12 12Zm4 0a1.25 1.25 0 1 1 0-2.5A1.25 1.25 0 0 1 16 12Z" />
+        </svg>
+    );
+}
+
+const viewInfo = (view: View) => view === "all" ? { name: "Tüm raporlar", icon: "E", color: "#9214c4" } : CATEGORIES[view];
+
+const plain = (text: string) => text.replaceAll("**", "");
+
+function renderText(text: string) {
+    return text.split("**").map((part, i) => i % 2 ? <strong key={i}>{part}</strong> : part);
+}
+
+function dayLabel(time: number) {
+    const day = moment(time);
+    if (day.isSame(moment(), "day")) return "Bugün";
+    if (day.isSame(moment().subtract(1, "day"), "day")) return "Dün";
+    return day.format("D MMMM YYYY");
+}
+
+function shortTime(time: number) {
+    const day = moment(time);
+    return day.isSame(moment(), "day") ? day.format("HH:mm") : dayLabel(time);
+}
+
+function confirmClear(view: View) {
+    Alerts.show({
+        title: view === "all" ? "Tüm raporlar silinsin mi?" : `${CATEGORIES[view].name} temizlensin mi?`,
+        body: "Bu işlem geri alınamaz.",
+        confirmText: "Sil",
+        cancelText: "Vazgeç",
+        onConfirm: () => clearReports(view === "all" ? null : view)
+    });
+}
+
+function ChatAvatar({ view }: { view: View; }) {
+    const { icon, color } = viewInfo(view);
+    return <div className={cl("chat-avatar")} style={{ backgroundColor: color }}>{icon}</div>;
+}
+
+function ChatItem({ view, reports, selected, onSelect }: { view: View; reports: Report[]; selected: boolean; onSelect(): void; }) {
+    const lastSeen = useInbox(s => s.lastSeen);
+    const last = reports.at(-1);
+    const unread = reports.filter(r => isUnread(r, lastSeen)).length;
+
+    return (
+        <Clickable className={cl("chat", { selected })} onClick={onSelect}>
+            <ChatAvatar view={view} />
+            <div className={cl("chat-body")}>
+                <div className={cl("chat-top")}>
+                    <span className={cl("chat-name")}>{viewInfo(view).name}</span>
+                    {last ? <span className={cl("chat-time", { unread: unread > 0 })}>{shortTime(last.time)}</span> : null}
+                </div>
+                <div className={cl("chat-bottom")}>
+                    <span className={cl("chat-preview")}>{last ? plain(last.text) : "Henüz rapor yok"}</span>
+                    {unread ? <span className={cl("chat-unread")}>{unread}</span> : null}
+                </div>
+            </div>
+        </Clickable>
+    );
+}
+
+function ReportRow({ report, showCategory }: { report: Report; showCategory: boolean; }) {
+    const { userId, avatarUrl, jump } = report;
+
+    return (
+        <div className={cl("row")}>
+            {avatarUrl && userId
+                ? <img className={cl("avatar")} src={avatarUrl} alt="" onClick={() => openUserProfile(userId)} />
+                : <div className={cl("avatar", "avatar-ewog")}>E</div>}
+            <div className={cl("bubble")}>
+                {showCategory ? <div className={cl("bubble-category")}>{CATEGORIES[categoryOf(report)].name}</div> : null}
+                {jump
+                    ? <Clickable className={cl("text", "jump")} onClick={() => jumpTo(jump)}>{renderText(report.text)}</Clickable>
+                    : <div className={cl("text")}>{renderText(report.text)}</div>}
+                {userId
+                    ? <Clickable className={cl("id")} onClick={() => copyWithToast(userId, "Kullanıcı kimliği kopyalandı.")}>ID: {userId}</Clickable>
+                    : null}
+                <div className={cl("meta")}>
+                    <span>{moment(report.time).format("HH:mm")}</span>
+                    <Tooltip text="Raporu sil">
+                        {tooltipProps => (
+                            <Clickable {...tooltipProps} className={cl("delete")} onClick={() => deleteReport(report.id)}>
+                                <TrashIcon width={14} height={14} />
+                            </Clickable>
+                        )}
+                    </Tooltip>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function InboxPage() {
+    const [view, setView] = useState<View>("all");
+    const reports = useInbox(s => s.reports);
+    const visible = view === "all" ? reports : reports.filter(r => categoryOf(r) === view);
+    const bottomRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        markSeen(view === "all" ? CATEGORY_KEYS : [view]);
+        bottomRef.current?.scrollIntoView();
+    }, [view, visible.length]);
+
+    return (
+        <div className={cl("page")}>
+            <div className={cl("sidebar")}>
+                <div className={cl("sidebar-header")}>Ewog Raporları</div>
+                <div className={cl("chats")}>
+                    {(["all", ...CATEGORY_KEYS] as View[]).map(v => (
+                        <ChatItem
+                            key={v}
+                            view={v}
+                            reports={v === "all" ? reports : reports.filter(r => categoryOf(r) === v)}
+                            selected={view === v}
+                            onSelect={() => setView(v)}
+                        />
+                    ))}
+                </div>
+            </div>
+            <div className={cl("conversation")}>
+                <div className={cl("conversation-header")}>
+                    <ChatAvatar view={view} />
+                    <div className={cl("conversation-title")}>
+                        <span>{viewInfo(view).name}</span>
+                        <small>{visible.length ? `${visible.length} rapor` : "Rapor yok"}</small>
+                    </div>
+                    <Button variant="dangerSecondary" size="small" disabled={!visible.length} onClick={() => confirmClear(view)}>
+                        Sohbeti temizle
+                    </Button>
+                </div>
+                <div className={cl("messages")}>
+                    {visible.length
+                        ? visible.map((report, i) => (
+                            <React.Fragment key={report.id}>
+                                {i === 0 || dayLabel(visible[i - 1].time) !== dayLabel(report.time)
+                                    ? <div className={cl("day")}><span>{dayLabel(report.time)}</span></div>
+                                    : null}
+                                <ReportRow report={report} showCategory={view === "all"} />
+                            </React.Fragment>
+                        ))
+                        : <div className={cl("empty")}>Bu sohbette henüz rapor yok.</div>}
+                    <div ref={bottomRef} />
+                </div>
+                <div className={cl("footer")}>Bu sohbete sadece Ewog yazabilir.</div>
+            </div>
+        </div>
+    );
+}
+
+function InboxLink() {
+    const unread = useInbox(s => s.reports.filter(r => isUnread(r, s.lastSeen)).length);
+
+    return (
+        <NavLink selected={location.pathname === ROUTE} route={ROUTE} icon={InboxIcon} text="Ewog Raporları">
+            {unread ? <NumberBadge count={unread} /> : null}
+        </NavLink>
+    );
+}
+
+export const renderInboxLink = ErrorBoundary.wrap(InboxLink, { noop: true });
+export const renderInboxPage = ErrorBoundary.wrap(InboxPage);

@@ -1,7 +1,7 @@
 import * as DataStore from "@api/DataStore";
 import { definePluginSettings } from "@api/Settings";
 import { ChannelType, RelationshipType } from "@ewog/discord-types/enums";
-import { addReport } from "@userplugins/eInbox";
+import { addReport, type Category } from "@userplugins/eInbox";
 import { EwogDevs } from "@utils/constants";
 import definePlugin, { OptionType } from "@utils/types";
 import { ChannelStore, GuildAvailabilityStore, GuildStore, moment, RelationshipStore, UserStore, UserUtils } from "@webpack/common";
@@ -61,13 +61,14 @@ async function reportUser(id: string, action: string, offline = false) {
     const who = user ? `**${user.globalName ?? user.username}** (@${user.username})` : "**Bilinmeyen kullanıcı**";
     await addReport({
         text: `${who} ${action}${offline ? " (Discord kapalıyken)" : ""}`,
+        category: "friends",
         userId: id,
         avatarUrl: user?.getAvatarURL(undefined, 64, false)
     });
 }
 
-function reportPlace(text: string, offline = false) {
-    return addReport({ text: offline ? `${text} (Discord kapalıyken)` : text });
+function reportPlace(text: string, category: Category, offline = false) {
+    return addReport({ text: offline ? `${text} (Discord kapalıyken)` : text, category });
 }
 
 const FRIEND_REMOVED = "seni arkadaşlıktan çıkardı ya da engelledi.";
@@ -90,10 +91,10 @@ async function checkOffline() {
         for (const id of old.incoming) if (!isNowRelated(id)) await reportUser(id, REQUEST_CANCELLED, true);
         for (const id of old.outgoing) if (!isNowRelated(id)) await reportUser(id, REQUEST_DECLINED, true);
     }
-    if (groups) for (const [id, name] of Object.entries(old.groups)) if (!(id in now.groups)) await reportPlace(groupRemoved(name), true);
+    if (groups) for (const [id, name] of Object.entries(old.groups)) if (!(id in now.groups)) await reportPlace(groupRemoved(name), "servers", true);
     if (servers) {
         for (const [id, name] of Object.entries(old.guilds)) {
-            if (!(id in now.guilds) && !GuildAvailabilityStore.isUnavailable(id)) await reportPlace(guildRemoved(name), true);
+            if (!(id in now.guilds) && !GuildAvailabilityStore.isUnavailable(id)) await reportPlace(guildRemoved(name), "servers", true);
         }
     }
 }
@@ -149,7 +150,7 @@ export default definePlugin({
             if (unavailable || GuildAvailabilityStore.isUnavailable(id)) return;
             const name = snapshot?.guilds[id];
             if (manualGuild === id) manualGuild = undefined;
-            else if (name && settings.store.servers) await reportPlace(guildRemoved(name));
+            else if (name && settings.store.servers) await reportPlace(guildRemoved(name), "servers");
             await sync();
         },
 
@@ -157,7 +158,7 @@ export default definePlugin({
             if (type !== ChannelType.GROUP_DM) return;
             const name = snapshot?.groups[id];
             if (manualGroup === id) manualGroup = undefined;
-            else if (name && settings.store.groups) await reportPlace(groupRemoved(name));
+            else if (name && settings.store.groups) await reportPlace(groupRemoved(name), "servers");
             await sync();
         },
 
@@ -170,8 +171,8 @@ export default definePlugin({
                 if (!prev || !settings.store.voice) continue;
 
                 const name = GuildStore.getGuild(guildId)?.name ?? "Bilinmeyen sunucu";
-                if (deaf && !prev.deaf) await reportPlace(`**${name}** sunucusunda bir yetkili seni sesli kanalda sağırlaştırdı.`);
-                else if (mute && !prev.mute) await reportPlace(`**${name}** sunucusunda bir yetkili seni sesli kanalda susturdu.`);
+                if (deaf && !prev.deaf) await reportPlace(`**${name}** sunucusunda bir yetkili seni sesli kanalda sağırlaştırdı.`, "moderation");
+                else if (mute && !prev.mute) await reportPlace(`**${name}** sunucusunda bir yetkili seni sesli kanalda susturdu.`, "moderation");
             }
         },
 
@@ -181,7 +182,7 @@ export default definePlugin({
 
             reportedTimeouts.set(guildId, communicationDisabledUntil);
             const name = GuildStore.getGuild(guildId)?.name ?? "Bilinmeyen sunucu";
-            await reportPlace(`**${name}** sunucusunda ${moment(communicationDisabledUntil).format("D MMMM HH:mm")} saatine kadar zaman aşımı aldın.`);
+            await reportPlace(`**${name}** sunucusunda ${moment(communicationDisabledUntil).format("D MMMM HH:mm")} saatine kadar zaman aşımı aldın.`, "moderation");
         }
     },
 

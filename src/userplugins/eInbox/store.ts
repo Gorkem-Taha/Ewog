@@ -5,12 +5,24 @@ import { proxyLazy } from "@utils/lazy";
 import { OptionType } from "@utils/types";
 import { NavigationRouter, zustandCreate } from "@webpack/common";
 
-import { openInbox } from "./InboxModal";
+export const ROUTE = "/ewog-raporlar";
+
+export const CATEGORIES = {
+    mention: { name: "Etiketler", icon: "@", color: "#5865f2" },
+    friends: { name: "Arkadaşlık", icon: "👥", color: "#00a884" },
+    servers: { name: "Sunucular ve gruplar", icon: "🏠", color: "#e67e22" },
+    moderation: { name: "Susturma ve zaman aşımı", icon: "🔇", color: "#ed4245" },
+    other: { name: "Diğer", icon: "E", color: "#9214c4" }
+} as const;
+
+export type Category = keyof typeof CATEGORIES;
+export const CATEGORY_KEYS = Object.keys(CATEGORIES) as Category[];
 
 export interface Report {
     id: string;
     time: number;
     text: string;
+    category?: Category;
     userId?: string;
     avatarUrl?: string;
     jump?: string;
@@ -18,9 +30,11 @@ export interface Report {
 
 export type NewReport = Omit<Report, "id" | "time">;
 
+type LastSeen = Partial<Record<Category, number>>;
+
 interface InboxState {
     reports: Report[];
-    lastSeen: number;
+    lastSeen: LastSeen;
 }
 
 interface InboxHook {
@@ -40,16 +54,35 @@ export const settings = definePluginSettings({
     }
 });
 
-export const useInbox: InboxHook = proxyLazy(() => zustandCreate(() => ({ reports: [], lastSeen: 0 })));
+export const useInbox: InboxHook = proxyLazy(() => zustandCreate(() => ({ reports: [], lastSeen: {} })));
+
+export const categoryOf = (report: Report): Category => report.category ?? "other";
+
+export const isUnread = (report: Report, lastSeen: LastSeen) => report.time > (lastSeen[categoryOf(report)] ?? 0);
 
 function saveReports(reports: Report[]) {
     useInbox.setState({ reports });
     return DataStore.set(REPORTS_KEY, reports);
 }
 
+function guessCategory(text: string): Category {
+    if (text.includes("etiketledi")) return "mention";
+    if (text.includes("arkadaş")) return "friends";
+    if (text.includes("grubundan") || text.includes("sunucusundan")) return "servers";
+    if (text.includes("sustur") || text.includes("sağırlaştır") || text.includes("zaman aşımı")) return "moderation";
+    return "other";
+}
+
 export async function loadInbox() {
     const [reports, lastSeen] = await DataStore.getMany([REPORTS_KEY, LAST_SEEN_KEY]);
-    useInbox.setState({ reports: reports ?? [], lastSeen: lastSeen ?? 0 });
+    useInbox.setState({
+        reports: (reports as Report[] | undefined)?.map(r => r.category ? r : { ...r, category: guessCategory(r.text) }) ?? [],
+        lastSeen: typeof lastSeen === "number" ? Object.fromEntries(CATEGORY_KEYS.map(c => [c, lastSeen])) : lastSeen ?? {}
+    });
+}
+
+export function jumpTo(path: string) {
+    NavigationRouter.transitionTo(path);
 }
 
 export async function addReport(report: NewReport) {
@@ -58,29 +91,27 @@ export async function addReport(report: NewReport) {
     await saveReports([...useInbox.getState().reports, { ...report, id, time }]);
 
     if (settings.store.notify) {
+        const { jump } = report;
         showNotification({
-            title: "Ewog",
+            title: `Ewog · ${CATEGORIES[report.category ?? "other"].name}`,
             body: report.text.replaceAll("**", ""),
             icon: report.avatarUrl,
-            onClick: report.jump ? () => jumpTo(report.jump) : openInbox
+            onClick: () => jumpTo(jump ?? ROUTE)
         });
     }
-}
-
-export function jumpTo(path: string | undefined) {
-    if (path) NavigationRouter.transitionTo(path);
 }
 
 export function deleteReport(id: string) {
     return saveReports(useInbox.getState().reports.filter(r => r.id !== id));
 }
 
-export function clearReports() {
-    return saveReports([]);
+export function clearReports(category: Category | null) {
+    return saveReports(category ? useInbox.getState().reports.filter(r => categoryOf(r) !== category) : []);
 }
 
-export function markSeen() {
-    const lastSeen = Date.now();
+export function markSeen(categories: Category[]) {
+    const now = Date.now();
+    const lastSeen = { ...useInbox.getState().lastSeen, ...Object.fromEntries(categories.map(c => [c, now])) };
     useInbox.setState({ lastSeen });
     return DataStore.set(LAST_SEEN_KEY, lastSeen);
 }
