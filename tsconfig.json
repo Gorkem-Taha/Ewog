@@ -33,7 +33,8 @@
             "@webpack/patcher": ["./src/webpack/patchWebpack"],
             "@webpack/wreq.d": ["./src/webpack/wreq.d"],
             "@webpack/types": ["./src/webpack/types"],
-            "@ewogplugins/*": ["./src/ewogplugins/*"]
+            "@ewogplugins/*": ["./src/ewogplugins/*"],
+            "@userplugins/*": ["./src/userplugins/*"]
         },
         "plugins": [
             // Transform paths in output .d.ts files (Include this line if you output declarations files)

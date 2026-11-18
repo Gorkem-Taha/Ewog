@@ -703,6 +703,10 @@ export const Devs = /* #__PURE__*/ Object.freeze({
 } satisfies Record<string, Dev>);
 
 export const EwogDevs = Object.freeze({
+    OWog: {
+        name: "OWog",
+        id: 503164543405522964n
+    },
     lethied: {
         name: "lethied",
         id: 892246841016590386n
