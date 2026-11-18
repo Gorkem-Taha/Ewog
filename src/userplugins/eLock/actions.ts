@@ -10,7 +10,6 @@ interface ChangeableStore {
 export const PrivateChannelSortStore = findStoreLazy("PrivateChannelSortStore");
 export const PrivateChannelReadStateStore = findStoreLazy("PrivateChannelReadStateStore");
 
-let secretsTimer: ReturnType<typeof setTimeout> | undefined;
 export let hiddenVersion = 0;
 
 export function refreshLists() {
@@ -31,23 +30,42 @@ export function requestPin(title: string, body: string) {
     return new Promise<boolean>(resolve => useLock.setState({ prompt: { title, body, resolve } }));
 }
 
-export function closeSecrets() {
-    clearTimeout(secretsTimer);
-    secretsTimer = undefined;
-    if (!useLock.getState().secretsOpen) return;
-    useLock.setState({ secretsOpen: false });
-    leaveHiddenChannel();
+export type SecretKind = "guilds" | "dms";
+
+const KINDS = {
+    guilds: { title: "Gizli sunucular", body: "Gizlediğin sunucuları göstermek için PIN'ini gir." },
+    dms: { title: "Gizli DM'ler", body: "Gizlediğin DM'leri ve grupları göstermek için PIN'ini gir." }
+};
+
+const timers: Partial<Record<SecretKind, ReturnType<typeof setTimeout>>> = {};
+
+export const isOpen = (kind: SecretKind) => kind === "guilds" ? useLock.getState().guildsOpen : useLock.getState().dmsOpen;
+const setOpen = (kind: SecretKind, open: boolean) => useLock.setState(kind === "guilds" ? { guildsOpen: open } : { dmsOpen: open });
+
+export function closeKind(kind: SecretKind) {
+    clearTimeout(timers[kind]);
+    delete timers[kind];
+    if (!isOpen(kind)) return;
+    setOpen(kind, false);
     refreshLists();
+    leaveHiddenChannel();
 }
 
-export async function openSecrets() {
-    if (useLock.getState().secretsOpen) return true;
-    const ok = await requestPin("Gizli sohbetler", "Gizlediğin sunucuları ve sohbetleri göstermek için PIN'ini gir.");
+export async function openKind(kind: SecretKind) {
+    if (isOpen(kind)) return true;
+    const ok = await requestPin(KINDS[kind].title, KINDS[kind].body);
     if (!ok) return false;
-    useLock.setState({ secretsOpen: true });
+    setOpen(kind, true);
     refreshLists();
-    secretsTimer = setTimeout(closeSecrets, settings.store.secretsMinutes * 60_000);
+    timers[kind] = setTimeout(() => closeKind(kind), settings.store.secretsMinutes * 60_000);
     return true;
+}
+
+export const toggleKind = (kind: SecretKind) => isOpen(kind) ? closeKind(kind) : void openKind(kind);
+
+export function closeAll() {
+    closeKind("guilds");
+    closeKind("dms");
 }
 
 let mutedByLock = false;
@@ -86,7 +104,7 @@ export function lock() {
     useLock.getState().prompt?.resolve(false);
     if (useLock.getState().locked) return;
     useLock.setState({ locked: true, prompt: undefined, settingsOpenUntil: 0 });
-    closeSecrets();
+    closeAll();
     applyVoiceLock();
 }
 
@@ -94,7 +112,7 @@ function toggle(key: "hiddenGuilds" | "hiddenChannels", id: string) {
     const list = settings.store[key];
     settings.store[key] = list.includes(id) ? list.filter(x => x !== id) : [...list, id];
     refreshLists();
-    if (!useLock.getState().secretsOpen) leaveHiddenChannel();
+    leaveHiddenChannel();
 }
 
 export const toggleGuild = (id: string) => toggle("hiddenGuilds", id);

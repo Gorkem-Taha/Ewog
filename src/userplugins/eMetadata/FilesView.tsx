@@ -1,5 +1,5 @@
 import { Button } from "@components/Button";
-import { isHiddenTarget,useSecretsHidden } from "@userplugins/eLock/state";
+import { isHiddenTarget, useConcealKey } from "@userplugins/eLock/state";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast } from "@utils/discord";
 import { Alerts, Clickable, moment, NavigationRouter, React, TextInput, Tooltip, useState } from "@webpack/common";
@@ -79,11 +79,11 @@ export default function FilesView() {
     const [filter, setFilter] = useState<Filter>("all");
     const [query, setQuery] = useState("");
     const all = useArchive(s => s.files);
-    const hide = useSecretsHidden();
+    useConcealKey();
 
     const search = query.trim().toLocaleLowerCase("tr");
     const files = all
-        .filter(f => !hide || !isHiddenTarget({ guildId: f.guildId, channelId: f.channelId, userId: f.recipientId }))
+        .filter(f => !isHiddenTarget({ guildId: f.guildId, channelId: f.channelId, userId: f.recipientId }))
         .filter(f => filter === "all" || (filter === "cleaned" ? Boolean(f.removed?.length) : f.kind === filter))
         .filter(f => !search || `${f.name} ${f.place}`.toLocaleLowerCase("tr").includes(search))
         .toReversed();

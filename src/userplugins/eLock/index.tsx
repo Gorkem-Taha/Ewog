@@ -1,7 +1,7 @@
 import "./style.css";
 
 import type { NavContextMenuPatchCallback } from "@api/ContextMenu";
-import { HeaderBarButton } from "@api/HeaderBar";
+import { addHeaderBarButton, HeaderBarButton, removeHeaderBarButton } from "@api/HeaderBar";
 import ErrorBoundary from "@components/ErrorBoundary";
 import type { Channel, Guild, User } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
@@ -9,11 +9,11 @@ import definePlugin, { type PluginNative } from "@utils/types";
 import { ChannelStore, createRoot, FluxDispatcher, Menu, NavigationRouter } from "@webpack/common";
 import type { Root } from "react-dom/client";
 
-import { closeSecrets, hiddenVersion, lock, openSecrets, PrivateChannelReadStateStore, PrivateChannelSortStore, requestPin, toggleChannel, toggleGuild } from "./actions";
-import { LockIcon, LockLayer } from "./LockLayer";
+import { closeAll, hiddenVersion, lock, openKind, PrivateChannelReadStateStore, PrivateChannelSortStore, requestPin, type SecretKind, toggleChannel, toggleGuild, toggleKind } from "./actions";
+import { LOCK_PATHS, LockIcon, LockLayer } from "./LockLayer";
 import { loadPin } from "./pin";
 import { SettingsPanel } from "./SettingsPanel";
-import { isHiddenChannel, isHiddenGuild, isHiddenUser, isLocked, secretsHidden, settings, useLock } from "./state";
+import { dmsLocked, guildsLocked, isHiddenChannel, isHiddenGuild, isHiddenUser, isListedChannel, isListedGuild, isLocked, settings, useLock } from "./state";
 
 interface GuildNode {
     type: string;
@@ -56,7 +56,7 @@ function memoFilter(original: () => string[]) {
     let output: string[] = [];
     return () => {
         const ids = original();
-        if (!secretsHidden()) return ids;
+        if (!dmsLocked() && !guildsLocked()) return ids;
         if (ids !== input || version !== hiddenVersion) {
             input = ids;
             version = hiddenVersion;
@@ -73,18 +73,19 @@ function wrapStore(store: StoreWithIds, method: "getPrivateChannelIds" | "getUnr
 }
 
 function interceptor(action: FluxAction) {
-    if (action.type === "CHANNEL_SELECT" && secretsHidden() && (isHiddenGuild(action.guildId) || isHiddenChannel(action.channelId))) {
+    if (action.type === "CHANNEL_SELECT" && (isHiddenGuild(action.guildId) || isHiddenChannel(action.channelId))) {
+        const kind: SecretKind = isHiddenGuild(action.guildId) ? "guilds" : "dms";
         const target = `/channels/${action.guildId ?? "@me"}/${action.channelId ?? ""}`;
         setTimeout(() => {
             NavigationRouter.transitionTo("/channels/@me");
-            void openSecrets().then(ok => ok && NavigationRouter.transitionTo(target));
+            void openKind(kind).then(ok => ok && NavigationRouter.transitionTo(target));
         });
         return true;
     }
 
     if (action.type === "NOTIFICATION_CREATE") {
         const { channel_id, guild_id } = action.trackingProps ?? {};
-        if (secretsHidden() && (isHiddenGuild(guild_id) || isHiddenChannel(channel_id))) return true;
+        if (isHiddenGuild(guild_id) || isHiddenChannel(channel_id)) return true;
         if (isLocked() && settings.store.sanitizeNotifications) {
             action.title = "Ewog";
             action.body = "Yeni bir bildirimin var.";
@@ -145,38 +146,79 @@ function filterGuildNodes(nodes: GuildNode[], hidden: string[]): GuildNode[] {
 
 const guildMenu: NavContextMenuPatchCallback = (children, { guild }: { guild?: Guild; }) => {
     if (!guild || !useLock.getState().hasPin) return;
-    children.push(<Menu.MenuCheckboxItem id="vc-elock-guild" label="Gizle (ELock)" checked={isHiddenGuild(guild.id)} action={() => toggleGuild(guild.id)} />);
+    children.push(<Menu.MenuCheckboxItem id="vc-elock-guild" label="Gizle (ELock)" checked={isListedGuild(guild.id)} action={() => toggleGuild(guild.id)} />);
 };
 
 const userMenu: NavContextMenuPatchCallback = (children, { user, channel }: { user?: User; channel?: Channel; }) => {
     const dmId = channel?.isDM() ? channel.id : user && ChannelStore.getDMFromUserId(user.id);
     if (!dmId || !useLock.getState().hasPin) return;
-    children.push(<Menu.MenuCheckboxItem id="vc-elock-dm" label="DM'i gizle (ELock)" checked={isHiddenChannel(dmId)} action={() => toggleChannel(dmId)} />);
+    children.push(<Menu.MenuCheckboxItem id="vc-elock-dm" label="DM'i gizle (ELock)" checked={isListedChannel(dmId)} action={() => toggleChannel(dmId)} />);
 };
 
 const groupMenu: NavContextMenuPatchCallback = (children, { channel }: { channel?: Channel; }) => {
     if (!channel || !useLock.getState().hasPin) return;
-    children.push(<Menu.MenuCheckboxItem id="vc-elock-group" label="Grubu gizle (ELock)" checked={isHiddenChannel(channel.id)} action={() => toggleChannel(channel.id)} />);
+    children.push(<Menu.MenuCheckboxItem id="vc-elock-group" label="Grubu gizle (ELock)" checked={isListedChannel(channel.id)} action={() => toggleChannel(channel.id)} />);
 };
 
-const LockButton = ErrorBoundary.wrap(() => {
-    const { hasPin, secretsOpen } = useLock(s => s);
+const KIND_PATHS = {
+    guilds: "M3 3h13a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm2 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM3 11h8v6H3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Zm2 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z",
+    dms: "M4 2h12a2 2 0 0 1 2 2v5h-2V4H4v9h2v3l3-3h2v2H9.6l-4.1 3.6A.9.9 0 0 1 4 17.9V15a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z"
+};
+
+function kindIcon(kind: SecretKind, open: boolean) {
+    return function KindIcon() {
+        return (
+            <svg width={20} height={20} viewBox="0 0 24 24" fill="currentColor">
+                <path fillRule="evenodd" d={KIND_PATHS[kind]} />
+                <g transform="translate(11.5 10.5) scale(0.55)">
+                    <path d={open ? LOCK_PATHS.open : LOCK_PATHS.closed} />
+                </g>
+            </svg>
+        );
+    };
+}
+
+const ICONS = {
+    guilds: { open: kindIcon("guilds", true), closed: kindIcon("guilds", false) },
+    dms: { open: kindIcon("dms", true), closed: kindIcon("dms", false) }
+};
+
+const KIND_TEXT = { guilds: "sunucular", dms: "DM'ler" };
+const LIST_KEYS: ["hiddenGuilds", "hiddenChannels"] = ["hiddenGuilds", "hiddenChannels"];
+
+const AppLockButton = ErrorBoundary.wrap(() => {
+    const hasPin = useLock(s => s.hasPin);
     if (!hasPin) return null;
+    return <HeaderBarButton icon={() => <LockIcon />} tooltip="Ewog'u kilitle" onClick={lock} />;
+}, { noop: true });
+
+const KindLockButton = ErrorBoundary.wrap(({ kind }: { kind: SecretKind; }) => {
+    const hasPin = useLock(s => s.hasPin);
+    const open = useLock(s => kind === "guilds" ? s.guildsOpen : s.dmsOpen);
+    const { hiddenGuilds, hiddenChannels } = settings.use(LIST_KEYS);
+    if (!hasPin) return null;
+
+    const count = kind === "guilds" ? hiddenGuilds.length : hiddenChannels.length;
+    const name = KIND_TEXT[kind];
+    const tooltip = !count
+        ? `Gizli ${name} yok. Sağ tıklayıp "Gizle (ELock)" ile ekleyebilirsin.`
+        : open ? `Gizli ${name} açık. Kilitlemek için tıkla.` : `Gizli ${name} kilitli (${count}). Açmak için tıkla.`;
 
     return (
         <HeaderBarButton
-            icon={() => <LockIcon open={secretsOpen} />}
-            tooltip={secretsOpen ? "Ewog'u kilitle (sağ tık: gizli sohbetleri kapat)" : "Ewog'u kilitle (sağ tık: gizli sohbetleri göster)"}
-            selected={secretsOpen}
-            onClick={lock}
-            onContextMenu={e => {
-                e.preventDefault();
-                if (secretsOpen) closeSecrets();
-                else void openSecrets();
-            }}
+            icon={open ? ICONS[kind].open : ICONS[kind].closed}
+            tooltip={tooltip}
+            selected={open}
+            onClick={() => count ? toggleKind(kind) : undefined}
         />
     );
 }, { noop: true });
+
+const HEADER_BUTTONS = [
+    { id: "vc-elock-dms", render: () => <KindLockButton kind="dms" />, priority: 1 },
+    { id: "vc-elock-guilds", render: () => <KindLockButton kind="guilds" />, priority: 2 },
+    { id: "vc-elock-app", render: () => <AppLockButton />, priority: 3 }
+];
 
 export default definePlugin({
     name: "ELock",
@@ -185,6 +227,7 @@ export default definePlugin({
     authors: [EwogDevs.OWog],
     settings,
     settingsAboutComponent: SettingsPanel,
+    dependencies: ["HeaderBarAPI"],
 
     patches: [
         {
@@ -216,19 +259,13 @@ export default definePlugin({
         "gdm-context": groupMenu
     },
 
-    headerBarButton: {
-        icon: () => <LockIcon />,
-        render: () => <LockButton />
-    },
-
     useVisibleGuildNodes(nodes: GuildNode[]) {
-        const hidden = useLock(s => s.hasPin && !s.secretsOpen);
+        const hidden = useLock(s => s.hasPin && !s.guildsOpen);
         const { hiddenGuilds } = settings.use(HIDDEN_KEYS);
         return hidden && hiddenGuilds.length ? filterGuildNodes(nodes, hiddenGuilds) : nodes;
     },
 
     filterSwitcherResults(results: QuickSwitcherResult[]) {
-        if (!secretsHidden()) return results;
         return results.filter(({ type, record }) => {
             if (!record) return true;
             if (type === "GUILD") return !isHiddenGuild(record.id);
@@ -269,6 +306,7 @@ export default definePlugin({
         document.addEventListener("visibilitychange", onVisibility);
         idleTimer = setInterval(checkIdle, 15_000);
         systemTimer = setInterval(checkSystemLock, 10_000);
+        for (const { id, render, priority } of HEADER_BUTTONS) addHeaderBarButton(id, render, priority);
     },
 
     stop() {
@@ -289,7 +327,8 @@ export default definePlugin({
         if (index !== -1) interceptors.splice(index, 1);
         restore.splice(0).forEach(fn => fn());
 
-        closeSecrets();
+        for (const { id } of HEADER_BUTTONS) removeHeaderBarButton(id);
+        closeAll();
         useLock.setState({ locked: false, prompt: undefined });
         root?.unmount();
         container?.remove();

@@ -1,7 +1,7 @@
 import * as DataStore from "@api/DataStore";
 import { showNotification } from "@api/Notifications";
 import { definePluginSettings } from "@api/Settings";
-import { isHiddenTarget, isLocked, secretsHidden, settings as lockSettings } from "@userplugins/eLock/state";
+import { isHiddenTarget, isLocked, settings as lockSettings } from "@userplugins/eLock/state";
 import { proxyLazy } from "@utils/lazy";
 import { OptionType } from "@utils/types";
 import { NavigationRouter, zustandCreate } from "@webpack/common";
@@ -106,7 +106,7 @@ export async function addReport(report: NewReport, { silent = false } = {}) {
     const id = `${time}-${Math.random().toString(36).slice(2, 8)}`;
     await saveReports([...useInbox.getState().reports, { ...report, id, time }]);
 
-    if (silent || !settings.store.notify || (secretsHidden() && isHiddenTarget(report))) return;
+    if (silent || !settings.store.notify || isHiddenTarget(report)) return;
     const { jump } = report;
     const hideContent = isLocked() && lockSettings.store.sanitizeNotifications;
     showNotification({

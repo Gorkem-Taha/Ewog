@@ -2,7 +2,7 @@ import { Button } from "@components/Button";
 import { classNameFactory } from "@utils/css";
 import { ChannelStore, GuildStore, showToast, TextInput, UserStore, useState } from "@webpack/common";
 
-import { lock, openSecrets, toggleChannel, toggleGuild } from "./actions";
+import { lock, type SecretKind, toggleChannel, toggleGuild, toggleKind } from "./actions";
 import { removePin, setPin, verifyPin } from "./pin";
 import { settings, useLock } from "./state";
 
@@ -71,40 +71,32 @@ function PinSection() {
     );
 }
 
-function HiddenSection() {
-    const secretsOpen = useLock(s => s.secretsOpen);
+function HiddenList({ kind }: { kind: SecretKind; }) {
+    const open = useLock(s => kind === "guilds" ? s.guildsOpen : s.dmsOpen);
     const { hiddenGuilds, hiddenChannels } = settings.use(HIDDEN_KEYS);
+    const ids = kind === "guilds" ? hiddenGuilds : hiddenChannels;
+    const title = kind === "guilds" ? "Gizli sunucular" : "Gizli DM'ler ve gruplar";
+    const name = (id: string) => kind === "guilds" ? `🏠 ${GuildStore.getGuild(id)?.name ?? "Ayrıldığın sunucu"}` : `💬 ${channelName(id)}`;
+    const unhide = (id: string) => kind === "guilds" ? toggleGuild(id) : toggleChannel(id);
 
     return (
         <div className={cl("section")}>
-            <div className={cl("section-title")}>Gizli sunucular ve sohbetler</div>
-            <div className={cl("muted")}>
-                Bir sunucuya, DM'e ya da gruba sağ tıklayıp "Gizle (ELock)" seçeneğini işaretle. Gizli olanlar listelerden, hızlı geçişten ve bildirimlerden kaybolur; açmak istediğinde PIN sorulur. Üst çubuktaki kilit düğmesine sağ tıklayarak hepsini bir süreliğine gösterebilirsin.
+            <div className={cl("row")}>
+                <span className={cl("row-name", "section-title")}>{title} ({ids.length})</span>
+                {ids.length
+                    ? <Button size="small" variant="secondary" onClick={() => toggleKind(kind)}>{open ? "Kilitle" : "Kilidi aç"}</Button>
+                    : null}
             </div>
-            {secretsOpen
-                ? (
-                    <>
-                        {hiddenGuilds.map(id => (
-                            <div key={id} className={cl("row")}>
-                                <span className={cl("row-name")}>🏠 {GuildStore.getGuild(id)?.name ?? "Ayrıldığın sunucu"}</span>
-                                <Button size="small" variant="secondary" onClick={() => toggleGuild(id)}>Göster</Button>
-                            </div>
-                        ))}
-                        {hiddenChannels.map(id => (
-                            <div key={id} className={cl("row")}>
-                                <span className={cl("row-name")}>💬 {channelName(id)}</span>
-                                <Button size="small" variant="secondary" onClick={() => toggleChannel(id)}>Göster</Button>
-                            </div>
-                        ))}
-                        {!hiddenGuilds.length && !hiddenChannels.length ? <div className={cl("muted")}>Henüz gizlenmiş bir şey yok.</div> : null}
-                    </>
-                )
-                : (
-                    <div className={cl("row")}>
-                        <span className={cl("row-name", "muted")}>{hiddenGuilds.length} sunucu ve {hiddenChannels.length} sohbet gizli.</span>
-                        <Button size="small" variant="secondary" onClick={openSecrets}>Listeyi göster</Button>
-                    </div>
-                )}
+            {!ids.length
+                ? <div className={cl("muted")}>{kind === "guilds" ? "Bir sunucuya sağ tıklayıp \"Gizle (ELock)\" seçeneğini işaretle." : "Bir kişiye ya da gruba sağ tıklayıp \"DM'i gizle (ELock)\" ya da \"Grubu gizle (ELock)\" seçeneğini işaretle."}</div>
+                : open
+                    ? ids.map(id => (
+                        <div key={id} className={cl("row")}>
+                            <span className={cl("row-name")}>{name(id)}</span>
+                            <Button size="small" variant="secondary" onClick={() => unhide(id)}>Gizlemeyi kaldır</Button>
+                        </div>
+                    ))
+                    : <div className={cl("muted")}>Kilitli. Listeyi görmek için kilidi aç.</div>}
         </div>
     );
 }
@@ -113,7 +105,11 @@ export function SettingsPanel() {
     return (
         <div className={cl("panel")}>
             <PinSection />
-            <HiddenSection />
+            <div className={cl("muted")}>
+                Üst çubukta üç ayrı kilit düğmesi var: Ewog'u tamamen kilitleyen kilit, gizli sunucuları açıp kapatan sunucu kilidi ve gizli DM'leri açıp kapatan DM kilidi. Gizli olanlar kilitliyken listelerden, hızlı geçişten, bildirimlerden ve Ewog raporlarından kaybolur.
+            </div>
+            <HiddenList kind="guilds" />
+            <HiddenList kind="dms" />
             <div className={cl("muted")}>
                 ELock, bilgisayarını kullanan birinin sohbetlerini görmesini engeller. Bilgisayarın dosyalarına erişebilen birine karşı tam koruma sağlamaz. PIN'ini unutursan Ewog'u kapatıp ~/.config/ewog/settings/settings.json dosyasında ELock'u devre dışı bırakabilirsin.
             </div>

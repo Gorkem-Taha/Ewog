@@ -3,7 +3,7 @@ import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { TrashIcon } from "@components/Icons";
 import DailyView from "@userplugins/eDaily/DailyView";
-import { isHiddenTarget, useSecretsHidden } from "@userplugins/eLock/state";
+import { isHiddenTarget, useConcealKey } from "@userplugins/eLock/state";
 import FilesView from "@userplugins/eMetadata/FilesView";
 import PrivacyView from "@userplugins/ePrivacyAudit/PrivacyView";
 import { classNameFactory } from "@utils/css";
@@ -52,8 +52,8 @@ function InboxIcon(props: SVGProps<SVGSVGElement>) {
 
 function useVisibleReports() {
     const reports = useInbox(s => s.reports);
-    const hide = useSecretsHidden();
-    return hide ? reports.filter(r => !isHiddenTarget(r)) : reports;
+    useConcealKey();
+    return reports.filter(r => !isHiddenTarget(r));
 }
 
 const plain = (text: string) => text.replaceAll("**", "");

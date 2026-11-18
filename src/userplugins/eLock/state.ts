@@ -88,7 +88,8 @@ export interface PinPrompt {
 export interface LockState {
     hasPin: boolean;
     locked: boolean;
-    secretsOpen: boolean;
+    guildsOpen: boolean;
+    dmsOpen: boolean;
     settingsOpenUntil: number;
     prompt?: PinPrompt;
 }
@@ -99,24 +100,28 @@ interface LockHook {
     setState(partial: Partial<LockState>): void;
 }
 
-export const useLock: LockHook = proxyLazy(() => zustandCreate(() => ({ hasPin: false, locked: false, secretsOpen: false, settingsOpenUntil: 0 })));
+export const useLock: LockHook = proxyLazy(() => zustandCreate(() => ({ hasPin: false, locked: false, guildsOpen: false, dmsOpen: false, settingsOpenUntil: 0 })));
 
 const active = () => isPluginEnabled("ELock") && useLock.getState().hasPin;
 
 export const isLocked = () => active() && useLock.getState().locked;
-export const secretsHidden = () => active() && !useLock.getState().secretsOpen;
-export const useSecretsHidden = () => useLock(s => s.hasPin && !s.secretsOpen) && isPluginEnabled("ELock");
+export const guildsLocked = () => active() && !useLock.getState().guildsOpen;
+export const dmsLocked = () => active() && !useLock.getState().dmsOpen;
+export const useConcealKey = () => useLock(s => `${s.hasPin}:${s.guildsOpen}:${s.dmsOpen}`);
 
-export const isHiddenGuild = (id: string | null | undefined) => Boolean(id) && settings.store.hiddenGuilds.includes(id as string);
+export const isListedGuild = (id: string | null | undefined) => Boolean(id) && settings.store.hiddenGuilds.includes(id as string);
+export const isListedChannel = (id: string | null | undefined) => Boolean(id) && settings.store.hiddenChannels.includes(id as string);
+
+export const isHiddenGuild = (id: string | null | undefined) => guildsLocked() && isListedGuild(id);
 
 export function isHiddenChannel(id: string | null | undefined) {
     if (!id) return false;
-    if (settings.store.hiddenChannels.includes(id)) return true;
+    if (dmsLocked() && isListedChannel(id)) return true;
     return isHiddenGuild(ChannelStore.getChannel(id)?.guild_id);
 }
 
 export function isHiddenUser(id: string | null | undefined) {
-    return Boolean(id) && settings.store.hiddenChannels.includes(ChannelStore.getDMFromUserId(id as string) ?? "");
+    return Boolean(id) && dmsLocked() && isListedChannel(ChannelStore.getDMFromUserId(id as string));
 }
 
 export function isHiddenPath(path: string | undefined) {

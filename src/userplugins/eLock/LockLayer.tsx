@@ -9,12 +9,15 @@ import { useLock } from "./state";
 
 const cl = classNameFactory("vc-elock-");
 
+export const LOCK_PATHS = {
+    open: "M17 8h-1V6a4 4 0 0 0-7.9-.9l1.95.45A2 2 0 0 1 14 6v2H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2Zm-5 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z",
+    closed: "M17 8h-1V6a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2Zm-7-2a2 2 0 0 1 4 0v2h-4V6Zm2 11a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z"
+};
+
 export function LockIcon({ open = false, size = 20 }: { open?: boolean; size?: number; }) {
     return (
         <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
-            <path d={open
-                ? "M17 8h-1V6a4 4 0 0 0-7.9-.9l1.95.45A2 2 0 0 1 14 6v2H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2Zm-5 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z"
-                : "M17 8h-1V6a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2Zm-7-2a2 2 0 0 1 4 0v2h-4V6Zm2 11a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z"} />
+            <path d={open ? LOCK_PATHS.open : LOCK_PATHS.closed} />
         </svg>
     );
 }

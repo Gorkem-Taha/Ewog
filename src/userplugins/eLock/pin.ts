@@ -32,7 +32,7 @@ export async function setPin(pin: string) {
 
 export async function removePin() {
     await DataStore.del(PIN_KEY);
-    useLock.setState({ hasPin: false, locked: false, secretsOpen: false });
+    useLock.setState({ hasPin: false, locked: false, guildsOpen: false, dmsOpen: false });
 }
 
 let failures = 0;
