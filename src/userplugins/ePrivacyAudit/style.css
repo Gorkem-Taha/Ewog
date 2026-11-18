@@ -186,3 +186,11 @@
     padding: 20px;
     text-align: center;
 }
+
+.vc-eprivacy-error {
+    margin: 12px 20px 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    color: var(--einbox-text);
+    background: color-mix(in srgb, var(--einbox-danger) 25%, transparent);
+}

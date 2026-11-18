@@ -208,3 +208,52 @@
 .vc-edaily-bar.vc-edaily-highlight {
     background: var(--einbox-accent);
 }
+
+.vc-edaily-bar-col.vc-edaily-pickable {
+    cursor: pointer;
+}
+
+.vc-edaily-bar-col.vc-edaily-pickable:hover .vc-edaily-bar {
+    background: var(--einbox-accent);
+}
+
+.vc-edaily-month {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.vc-edaily-month small {
+    font-size: 12.5px;
+    color: var(--einbox-muted);
+}
+
+.vc-edaily-archive-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    padding: 8px 6px;
+    border-top: 1px solid var(--einbox-line);
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.vc-edaily-archive-row:hover {
+    background: var(--einbox-hover);
+}
+
+.vc-edaily-archive-date {
+    font-weight: 600;
+}
+
+.vc-edaily-archive-stats {
+    min-width: 0;
+    font-size: 13px;
+    color: var(--einbox-muted);
+    overflow-wrap: anywhere;
+}

@@ -1,8 +1,8 @@
 import * as DataStore from "@api/DataStore";
-import { getUserSettingLazy } from "@api/UserSettings";
 import { proxyLazy } from "@utils/lazy";
 import { Logger } from "@utils/Logger";
-import { Constants, GuildStore, RestAPI, UserStore, zustandCreate } from "@webpack/common";
+import { isObject } from "@utils/misc";
+import { Constants, GuildStore, RestAPI, UserSettingsProtoStore, UserStore, zustandCreate } from "@webpack/common";
 
 const logger = new Logger("EPrivacyAudit");
 
@@ -50,6 +50,7 @@ export interface Audit {
 interface AuditState {
     history: Audit[];
     running: boolean;
+    error?: string;
 }
 
 interface AuditHook {
@@ -120,9 +121,24 @@ async function fetchJson<T>(url: string, label: string, failed: string[]): Promi
     }
 }
 
-function setting<T>(group: string, key: string) {
-    return getUserSettingLazy<T>(group, key)?.getSetting();
+const isRecord = (value: unknown): value is Record<string, unknown> => isObject(value);
+
+function protoSetting(group: string, key: string): unknown {
+    const root: unknown = UserSettingsProtoStore.settings;
+    const section = isRecord(root) ? root[group] : undefined;
+    const raw = isRecord(section) ? section[key] : undefined;
+    return isRecord(raw) && "value" in raw ? raw.value : raw;
 }
+
+const boolSetting = (group: string, key: string) => {
+    const value = protoSetting(group, key);
+    return typeof value === "boolean" ? value : undefined;
+};
+
+const numberSetting = (group: string, key: string) => {
+    const value = protoSetting(group, key);
+    return typeof value === "number" ? value : undefined;
+};
 
 const FILTER_NAMES = ["Kapalı", "Arkadaş olmayanlar için açık", "Herkes için açık"];
 
@@ -176,22 +192,23 @@ async function collect(previous: Audit | undefined): Promise<Audit> {
     if (visible.length) findings.push({ level: "info", title: "Bağlı hesapların profilinde görünüyor", detail: visible.map(c => `${c.type}: ${c.name}`).join(", ") });
 
     const guildCount = Object.keys(GuildStore.getGuilds()).length;
-    const dmRestrictedDefault = setting<boolean>("privacy", "defaultGuildsRestricted");
-    const restrictedGuilds = setting<string[]>("privacy", "restrictedGuildIds") ?? [];
+    const dmRestrictedDefault = boolSetting("privacy", "defaultGuildsRestrictedV2") ?? boolSetting("privacy", "defaultGuildsRestricted") ?? false;
+    const restrictedRaw = protoSetting("privacy", "restrictedGuildIds");
+    const restrictedGuilds = Array.isArray(restrictedRaw) ? restrictedRaw : [];
     const openDmGuilds = dmRestrictedDefault ? 0 : Math.max(guildCount - restrictedGuilds.length, 0);
     if (openDmGuilds) findings.push({ level: "warn", title: `${openDmGuilds} sunucudaki herkes sana DM atabilir`, detail: "Yabancılardan gelen dolandırıcılık ve spam DM'leri genelde buradan gelir. Gizlilik ayarlarından sunucu üyelerinden gelen DM'leri kapatabilirsin." });
 
-    const friendSource = setting<number>("privacy", "friendSourceFlags") ?? 14;
+    const friendSource = numberSetting("privacy", "friendSourceFlags") ?? 14;
     if (friendSource & 8) findings.push({ level: "info", title: "Herkes sana arkadaşlık isteği gönderebilir", detail: "Sadece ortak arkadaşlar ve ortak sunucular olarak sınırlayabilirsin." });
 
-    const explicit = setting<number>("textAndImages", "explicitContentFilter");
+    const explicit = numberSetting("textAndImages", "explicitContentFilter") ?? 1;
     if (explicit === 0) findings.push({ level: "warn", title: "Hassas içerik filtresi kapalı", detail: "DM'lerde gelen uygunsuz görseller filtrelenmiyor." });
-    const spam = setting<number>("textAndImages", "dmSpamFilter");
+    const spam = numberSetting("textAndImages", "dmSpamFilter") ?? 1;
     if (spam === 0) findings.push({ level: "warn", title: "DM spam filtresi kapalı", detail: "Şüpheli DM'ler ayrı bir kutuya ayrılmıyor." });
 
-    const showGame = setting<boolean>("status", "showCurrentGame");
+    const showGame = boolSetting("status", "showCurrentGame") ?? true;
     if (showGame) findings.push({ level: "info", title: "Oynadığın oyunlar görünüyor", detail: "Ne zaman ne oynadığını arkadaşların ve ortak sunuculardakiler görebilir." });
-    if (setting<boolean>("privacy", "contactSyncEnabled")) findings.push({ level: "info", title: "Rehber eşitleme açık", detail: "Telefon rehberindeki kişiler seni bulabilir." });
+    if (boolSetting("privacy", "contactSyncEnabled")) findings.push({ level: "info", title: "Rehber eşitleme açık", detail: "Telefon rehberindeki kişiler seni bulabilir." });
     if (consent?.usage_statistics?.consented) findings.push({ level: "info", title: "Kullanım verilerin toplanıyor", detail: "Discord uygulamayı nasıl kullandığını kaydediyor. Gizlilik ayarlarından kapatabilirsin." });
     if (consent?.personalization?.consented) findings.push({ level: "info", title: "Kişiselleştirme açık", detail: "Discord verilerini sana özel öneriler için kullanıyor." });
 
@@ -200,8 +217,8 @@ async function collect(previous: Audit | undefined): Promise<Audit> {
         ["İki adımlı doğrulama", user.mfaEnabled ? "Açık" : "Kapalı"],
         ["Sunucu üyelerinden DM", dmRestrictedDefault ? "Varsayılan olarak kapalı" : `${openDmGuilds} sunucuda açık`],
         ["Arkadaşlık isteği", friendSource & 8 ? "Herkesten" : [friendSource & 2 && "ortak arkadaşlardan", friendSource & 4 && "ortak sunuculardan"].filter(Boolean).join(" ve ") || "Kimseden"],
-        ["Hassas içerik filtresi", explicit === undefined ? "Bilinmiyor" : FILTER_NAMES[explicit] ?? String(explicit)],
-        ["DM spam filtresi", spam === undefined ? "Bilinmiyor" : FILTER_NAMES[spam] ?? String(spam)],
+        ["Hassas içerik filtresi", FILTER_NAMES[explicit] ?? String(explicit)],
+        ["DM spam filtresi", FILTER_NAMES[spam] ?? String(spam)],
         ["Oyun etkinliğini göster", yesNo(showGame)],
         ["Kullanım verileri", yesNo(consent?.usage_statistics?.consented)],
         ["Kişiselleştirme", yesNo(consent?.personalization?.consented)],
@@ -220,7 +237,7 @@ let running: Promise<Audit> | undefined;
 
 export function runAudit() {
     return running ??= (async () => {
-        useAudit.setState({ running: true });
+        useAudit.setState({ running: true, error: undefined });
         try {
             const { history } = useAudit.getState();
             const audit = await collect(history.at(-1));
@@ -228,6 +245,10 @@ export function runAudit() {
             useAudit.setState({ history: next });
             await DataStore.set(HISTORY_KEY, next);
             return audit;
+        } catch (e) {
+            logger.error("Denetim başarısız oldu.", e);
+            useAudit.setState({ error: e instanceof Error ? e.message : String(e) });
+            throw e;
         } finally {
             useAudit.setState({ running: false });
             running = undefined;

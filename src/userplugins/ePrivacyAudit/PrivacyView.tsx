@@ -31,6 +31,7 @@ function scoreClass(score: number) {
 export default function PrivacyView() {
     const history = useAudit(s => s.history);
     const running = useAudit(s => s.running);
+    const error = useAudit(s => s.error);
     const audit = history.at(-1);
 
     return (
@@ -40,8 +41,9 @@ export default function PrivacyView() {
                     <span className={cl("title")}>Gizlilik denetimi</span>
                     <small>{audit ? `Son denetim: ${moment(audit.time).format("D MMMM HH:mm")} · Her gün kendiliğinden yapılır` : "Henüz denetim yapılmadı"}</small>
                 </div>
-                <Button size="small" disabled={running} onClick={() => runAudit()}>{running ? "Denetleniyor…" : "Şimdi denetle"}</Button>
+                <Button size="small" disabled={running} onClick={() => void runAudit().catch(() => showToast({ text: "Denetim yapılamadı. Ayrıntı sayfada.", variant: "critical" }))}>{running ? "Denetleniyor…" : "Şimdi denetle"}</Button>
             </div>
+            {error ? <div className={cl("error")}>Son denetim yapılamadı: {error}</div> : null}
             {audit
                 ? (
                     <div className={cl("content")}>

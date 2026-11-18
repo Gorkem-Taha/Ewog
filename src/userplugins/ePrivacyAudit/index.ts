@@ -57,7 +57,7 @@ let sessionTimer: ReturnType<typeof setInterval> | undefined;
 let checking: Promise<void> | undefined;
 
 function auditIfDue() {
-    return checking ??= checkAndReport().finally(() => checking = undefined);
+    return checking ??= checkAndReport().catch(e => logger.warn("Günlük denetim yapılamadı.", e)).finally(() => checking = undefined);
 }
 
 async function checkAndReport() {

@@ -27,7 +27,7 @@ interface DailyHook {
 }
 
 const DAYS_KEY = "EDaily_days";
-const KEEP_DAYS = 90;
+const KEEP_DAYS = 366;
 
 export const useDaily: DailyHook = proxyLazy(() => zustandCreate(() => ({ days: {} })));
 
