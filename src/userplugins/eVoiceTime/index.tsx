@@ -64,6 +64,7 @@ function describe(session: Session, now: number, channelStart: number | undefine
     const upper = now - channelStart;
     if (alone) return `~${formatDuration(upper)}`;
     if (upper - seen < 60_000) return formatDuration(upper);
+    if (seen < 60_000) return `≤ ${formatDuration(upper)}`;
     return `${formatDuration(seen)} – ${formatDuration(upper)}`;
 }
 
