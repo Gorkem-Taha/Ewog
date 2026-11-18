@@ -7,7 +7,7 @@ import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import { useFixedTimer } from "@utils/react";
 import definePlugin, { OptionType } from "@utils/types";
-import { UserStore, VoiceStateStore } from "@webpack/common";
+import { UserStore, useStateFromStores, VoiceStateStore } from "@webpack/common";
 
 const cl = classNameFactory("vc-evoicetime-");
 
@@ -36,6 +36,14 @@ function track(userId: string, channelId: string | null | undefined, exact: bool
     sessions.set(userId, { channelId, since: Date.now(), exact });
 }
 
+function trackEveryone() {
+    for (const users of Object.values(VoiceStateStore.getAllVoiceStates())) {
+        for (const state of Object.values(users)) {
+            track(state.userId, state.channelId, false);
+        }
+    }
+}
+
 function formatDuration(ms: number) {
     const minutes = Math.floor(ms / 60_000);
     if (minutes < 1) return "1 dk'dan az";
@@ -45,19 +53,21 @@ function formatDuration(ms: number) {
     return rest ? `${hours} sa ${rest} dk` : `${hours} sa`;
 }
 
-function VoiceTime({ userId }: { userId: string; }) {
+const VoiceTime = ErrorBoundary.wrap(({ userId }: { userId: string; }) => {
+    const channelId = useStateFromStores([VoiceStateStore], () => VoiceStateStore.getVoiceStateForUser(userId)?.channelId);
+    track(userId, channelId, false);
     const session = sessions.get(userId);
     const elapsed = useFixedTimer({ interval: 30_000, initialTime: session?.since ?? Date.now() });
 
     if (!session) return null;
-    if (!settings.store.showSelf && userId === UserStore.getCurrentUser()?.id) return null;
+    if (!settings.store.showSelf && userId === UserStore.getCurrentUser().id) return null;
 
     return (
         <span className={cl("time")}>
             {session.exact ? "" : "≥ "}{formatDuration(elapsed)}
         </span>
     );
-}
+}, { noop: true });
 
 export default definePlugin({
     name: "EVoiceTime",
@@ -77,6 +87,7 @@ export default definePlugin({
     ],
 
     flux: {
+        CONNECTION_OPEN: trackEveryone,
         VOICE_STATE_UPDATES({ voiceStates }: { voiceStates: VoiceState[]; }) {
             for (const state of voiceStates) {
                 track(state.userId, state.channelId, "oldChannelId" in state);
@@ -84,17 +95,13 @@ export default definePlugin({
         }
     },
 
-    start() {
-        for (const users of Object.values(VoiceStateStore.getAllVoiceStates())) {
-            for (const state of Object.values(users)) {
-                track(state.userId, state.channelId, false);
-            }
-        }
-    },
+    start: trackEveryone,
 
     stop() {
         sessions.clear();
     },
 
-    renderTime: ErrorBoundary.wrap(VoiceTime, { noop: true })
+    renderTime(userId: string) {
+        return <VoiceTime userId={userId} />;
+    }
 });
