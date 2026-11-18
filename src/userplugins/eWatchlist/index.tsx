@@ -13,7 +13,8 @@ import { ChannelStore, GuildStore, Menu, PresenceStore, UserStore, VoiceStateSto
 const cl = classNameFactory("vc-ewatchlist-");
 
 const settings = definePluginSettings({
-    voice: { type: OptionType.BOOLEAN, description: "Sesli kanala girince raporla.", default: true },
+    voice: { type: OptionType.BOOLEAN, description: "Sesli kanala girince seste kimlerin olduğu ve odanın ne zamandır açık olduğuyla birlikte raporla.", default: true },
+    voiceLeave: { type: OptionType.BOOLEAN, description: "Sesli kanaldan çıkınca orada ne kadar kaldığını raporla.", default: true },
     stream: { type: OptionType.BOOLEAN, description: "Yayın açınca raporla.", default: true },
     games: { type: OptionType.BOOLEAN, description: "Bir oyuna başlayınca raporla.", default: true },
     online: { type: OptionType.BOOLEAN, description: "Çevrimiçi olunca raporla.", default: false },
@@ -27,6 +28,7 @@ const PLAYING = 0;
 interface VoiceInfo {
     channelId?: string | null;
     stream: boolean;
+    since?: number;
 }
 
 interface Activity {
@@ -42,16 +44,47 @@ const lastReport = new Map<string, number>();
 const isWatched = (id: string) => settings.store.users.includes(id);
 const gameNames = (activities: Activity[] | undefined) => activities?.filter(a => a.type === PLAYING).map(a => a.name) ?? [];
 
+function joinTime(userId: string) {
+    const at = VoiceStateStore.getVoiceStateForUser(userId)?.connectedAt;
+    return at ? at * 1000 : Date.now();
+}
+
+function formatSpan(ms: number) {
+    const minutes = Math.floor(ms / 60_000);
+    if (minutes < 1) return "1 dakikadan az";
+    const hours = Math.floor(minutes / 60);
+    if (!hours) return `${minutes} dk`;
+    return minutes % 60 ? `${hours} sa ${minutes % 60} dk` : `${hours} sa`;
+}
+
+function roomInfo(channelId: string, userId: string) {
+    const states = Object.values(VoiceStateStore.getVoiceStatesForChannel(channelId));
+    const others = states
+        .filter(s => s.userId !== userId)
+        .map(s => {
+            const user = UserStore.getUser(s.userId);
+            return user ? user.globalName ?? user.username : "bilinmeyen biri";
+        });
+    const starts = states.map(s => s.connectedAt).filter((at): at is number => Boolean(at));
+    const openFor = starts.length ? Date.now() - Math.min(...starts) * 1000 : 0;
+
+    const who = others.length
+        ? `Seste: ${others.slice(0, 8).join(", ")}${others.length > 8 ? ` ve ${others.length - 8} kişi daha` : ""}.`
+        : "Seste başka kimse yok.";
+    const age = openFor > 60_000 ? `Oda en az ${formatSpan(openFor)} süredir açık.` : "Oda yeni açıldı.";
+    return `${who} ${age}`;
+}
+
 function baseline(id: string) {
     const state = VoiceStateStore.getVoiceStateForUser(id);
-    voiceOf.set(id, { channelId: state?.channelId, stream: Boolean(state?.selfStream) });
+    voiceOf.set(id, { channelId: state?.channelId, stream: Boolean(state?.selfStream), since: state?.channelId ? joinTime(id) : undefined });
     gamesOf.set(id, gameNames(PresenceStore.getActivities(id)));
     statusOf.set(id, PresenceStore.getStatus(id));
 }
 
-async function report(id: string, key: string, action: string, jump?: string) {
+async function report(id: string, key: string, action: string, jump?: string, repeatAfter = REPEAT_AFTER) {
     const now = Date.now();
-    if (now - (lastReport.get(`${id}:${key}`) ?? 0) < REPEAT_AFTER) return;
+    if (now - (lastReport.get(`${id}:${key}`) ?? 0) < repeatAfter) return;
     lastReport.set(`${id}:${key}`, now);
 
     const user = UserStore.getUser(id);
@@ -124,7 +157,7 @@ interface PresenceUpdate {
 
 export default definePlugin({
     name: "EWatchlist",
-    description: "Seçtiğin kişiler sese girince, yayın açınca, oyuna başlayınca ya da çevrimiçi olunca EInbox'a raporlar.",
+    description: "Seçtiğin kişiler sese girince (seste kimler var, oda ne zamandır açık), sesten çıkınca (ne kadar kaldı), yayın açınca, oyuna başlayınca ya da çevrimiçi olunca EInbox'a raporlar.",
     tags: ["Friends", "Notifications"],
     authors: [EwogDevs.OWog],
     dependencies: ["EInbox"],
@@ -141,11 +174,19 @@ export default definePlugin({
                 if (!isWatched(userId)) continue;
                 const prev = voiceOf.get(userId) ?? { stream: false };
                 const stream = Boolean(selfStream);
-                voiceOf.set(userId, { channelId, stream });
+                const moved = channelId !== prev.channelId;
+                voiceOf.set(userId, { channelId, stream, since: moved ? channelId ? joinTime(userId) : undefined : prev.since });
+
+                const prevGuild = prev.channelId ? ChannelStore.getChannel(prev.channelId)?.guild_id : undefined;
+                if (moved && prev.channelId && prevGuild && settings.store.voiceLeave) {
+                    const stayed = prev.since ? ` ${formatSpan(Date.now() - prev.since)} seste kaldı.` : "";
+                    const action = channelId ? "kanalından ayrılıp başka bir kanala geçti." : "kanalından çıktı.";
+                    await report(userId, `leave:${prev.channelId}`, `${place(prev.channelId)} ${action}${stayed}`, `/channels/${prevGuild}/${prev.channelId}`, 60_000);
+                }
                 if (!guildId || !channelId) continue;
 
                 const jump = `/channels/${guildId}/${channelId}`;
-                if (settings.store.voice && channelId !== prev.channelId) await report(userId, `voice:${channelId}`, `${place(channelId)} kanalına girdi.`, jump);
+                if (settings.store.voice && moved) await report(userId, `voice:${channelId}`, `${place(channelId)} kanalına girdi. ${roomInfo(channelId, userId)}`, jump);
                 if (settings.store.stream && stream && !prev.stream) await report(userId, "stream", `${place(channelId)} kanalında yayın açtı.`, jump);
             }
         },
