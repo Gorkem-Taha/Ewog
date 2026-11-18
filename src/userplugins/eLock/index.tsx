@@ -1,0 +1,280 @@
+import "./style.css";
+
+import type { NavContextMenuPatchCallback } from "@api/ContextMenu";
+import { HeaderBarButton } from "@api/HeaderBar";
+import ErrorBoundary from "@components/ErrorBoundary";
+import type { Channel, Guild, User } from "@ewog/discord-types";
+import { EwogDevs } from "@utils/constants";
+import definePlugin from "@utils/types";
+import { ChannelStore, createRoot, FluxDispatcher, Menu, NavigationRouter } from "@webpack/common";
+import type { Root } from "react-dom/client";
+
+import { closeSecrets, hiddenVersion, lock, openSecrets, PrivateChannelReadStateStore, PrivateChannelSortStore, requestPin, toggleChannel, toggleGuild } from "./actions";
+import { LockIcon, LockLayer } from "./LockLayer";
+import { loadPin } from "./pin";
+import { SettingsPanel } from "./SettingsPanel";
+import { isHiddenChannel, isHiddenGuild, isHiddenUser, isLocked, secretsHidden, settings, useLock } from "./state";
+
+interface GuildNode {
+    type: string;
+    id: string | number;
+    children: GuildNode[];
+}
+
+interface QuickSwitcherResult {
+    type: string;
+    record?: { id?: string; guild_id?: string; };
+}
+
+interface FluxAction {
+    type: string;
+    guildId?: string | null;
+    channelId?: string | null;
+    title?: string;
+    body?: string;
+    icon?: string;
+    trackingProps?: { channel_id?: string; guild_id?: string; };
+}
+
+interface StoreWithIds {
+    getPrivateChannelIds(): string[];
+    getUnreadPrivateChannelIds(): string[];
+}
+
+let root: Root | undefined;
+let container: HTMLDivElement | undefined;
+let lastActivity = Date.now();
+let idleTimer: ReturnType<typeof setInterval> | undefined;
+const restore: (() => void)[] = [];
+
+function memoFilter(original: () => string[]) {
+    let input: string[] | undefined;
+    let version = -1;
+    let output: string[] = [];
+    return () => {
+        const ids = original();
+        if (!secretsHidden()) return ids;
+        if (ids !== input || version !== hiddenVersion) {
+            input = ids;
+            version = hiddenVersion;
+            output = ids.filter(id => !isHiddenChannel(id));
+        }
+        return output;
+    };
+}
+
+function wrapStore(store: StoreWithIds, method: "getPrivateChannelIds" | "getUnreadPrivateChannelIds") {
+    const original = store[method];
+    store[method] = memoFilter(original.bind(store));
+    restore.push(() => store[method] = original);
+}
+
+function interceptor(action: FluxAction) {
+    if (action.type === "CHANNEL_SELECT" && secretsHidden() && (isHiddenGuild(action.guildId) || isHiddenChannel(action.channelId))) {
+        const target = `/channels/${action.guildId ?? "@me"}/${action.channelId ?? ""}`;
+        setTimeout(() => {
+            NavigationRouter.transitionTo("/channels/@me");
+            void openSecrets().then(ok => ok && NavigationRouter.transitionTo(target));
+        });
+        return true;
+    }
+
+    if (action.type === "NOTIFICATION_CREATE") {
+        const { channel_id, guild_id } = action.trackingProps ?? {};
+        if (secretsHidden() && (isHiddenGuild(guild_id) || isHiddenChannel(channel_id))) return true;
+        if (isLocked() && settings.store.sanitizeNotifications) {
+            action.title = "Ewog";
+            action.body = "Yeni bir bildirimin var.";
+            action.icon = undefined;
+        }
+    }
+    return false;
+}
+
+function onActivity() {
+    lastActivity = Date.now();
+}
+
+function onKeyDown(e: KeyboardEvent) {
+    const { locked, prompt, hasPin } = useLock.getState();
+    if ((locked && hasPin) || prompt) {
+        if (!container?.contains(e.target as Node)) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        return;
+    }
+    if (settings.store.hotkey && e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
+        e.preventDefault();
+        e.stopPropagation();
+        lock();
+    }
+}
+
+function onVisibility() {
+    if (document.hidden && settings.store.lockOnHide && useLock.getState().hasPin) lock();
+}
+
+function checkIdle() {
+    const minutes = settings.store.idleMinutes;
+    if (minutes && useLock.getState().hasPin && !useLock.getState().locked && Date.now() - lastActivity > minutes * 60_000) lock();
+}
+
+const HIDDEN_KEYS: ["hiddenGuilds"] = ["hiddenGuilds"];
+
+function filterGuildNodes(nodes: GuildNode[], hidden: string[]): GuildNode[] {
+    return nodes.flatMap(node => {
+        if (node.type === "guild" && hidden.includes(String(node.id))) return [];
+        if (node.type !== "folder") return [node];
+        const children = node.children.filter(child => !hidden.includes(String(child.id)));
+        return children.length ? [{ ...node, children }] : [];
+    });
+}
+
+const guildMenu: NavContextMenuPatchCallback = (children, { guild }: { guild?: Guild; }) => {
+    if (!guild || !useLock.getState().hasPin) return;
+    children.push(<Menu.MenuCheckboxItem id="vc-elock-guild" label="Gizle (ELock)" checked={isHiddenGuild(guild.id)} action={() => toggleGuild(guild.id)} />);
+};
+
+const userMenu: NavContextMenuPatchCallback = (children, { user, channel }: { user?: User; channel?: Channel; }) => {
+    const dmId = channel?.isDM() ? channel.id : user && ChannelStore.getDMFromUserId(user.id);
+    if (!dmId || !useLock.getState().hasPin) return;
+    children.push(<Menu.MenuCheckboxItem id="vc-elock-dm" label="DM'i gizle (ELock)" checked={isHiddenChannel(dmId)} action={() => toggleChannel(dmId)} />);
+};
+
+const groupMenu: NavContextMenuPatchCallback = (children, { channel }: { channel?: Channel; }) => {
+    if (!channel || !useLock.getState().hasPin) return;
+    children.push(<Menu.MenuCheckboxItem id="vc-elock-group" label="Grubu gizle (ELock)" checked={isHiddenChannel(channel.id)} action={() => toggleChannel(channel.id)} />);
+};
+
+const LockButton = ErrorBoundary.wrap(() => {
+    const { hasPin, secretsOpen } = useLock(s => s);
+    if (!hasPin) return null;
+
+    return (
+        <HeaderBarButton
+            icon={() => <LockIcon open={secretsOpen} />}
+            tooltip={secretsOpen ? "Ewog'u kilitle (sağ tık: gizli sohbetleri kapat)" : "Ewog'u kilitle (sağ tık: gizli sohbetleri göster)"}
+            selected={secretsOpen}
+            onClick={lock}
+            onContextMenu={e => {
+                e.preventDefault();
+                if (secretsOpen) closeSecrets();
+                else void openSecrets();
+            }}
+        />
+    );
+}, { noop: true });
+
+export default definePlugin({
+    name: "ELock",
+    description: "Ewog'a PIN kilidi ekler. Açılışta ve boşta kalınca kilitler, seçtiğin sunucuları ve sohbetleri gizler, ayarları PIN ile korur ve kilitliyken bildirim içeriklerini saklar.",
+    tags: ["Privacy", "Utility"],
+    authors: [EwogDevs.OWog],
+    settings,
+    settingsAboutComponent: SettingsPanel,
+
+    patches: [
+        {
+            find: '("guildsnav")',
+            replacement: {
+                match: /(\i)(\.map\(.{0,30}\}\),\i)/,
+                replace: "$self.useVisibleGuildNodes($1)$2"
+            }
+        },
+        {
+            find: "#{intl::MfbDzS::raw}",
+            replacement: {
+                match: /(?<=renderResults\(\){.{0,100})let{query/,
+                replace: "this.props.results=$self.filterSwitcherResults(this.props.results);$&"
+            }
+        },
+        {
+            find: "openUserSettings:async function(",
+            replacement: {
+                match: /openUserSettings:async function\(\i\){/,
+                replace: "$&if(!await $self.allowSettings())return;"
+            }
+        }
+    ],
+
+    contextMenus: {
+        "guild-context": guildMenu,
+        "user-context": userMenu,
+        "gdm-context": groupMenu
+    },
+
+    headerBarButton: {
+        icon: () => <LockIcon />,
+        render: () => <LockButton />
+    },
+
+    useVisibleGuildNodes(nodes: GuildNode[]) {
+        const hidden = useLock(s => s.hasPin && !s.secretsOpen);
+        const { hiddenGuilds } = settings.use(HIDDEN_KEYS);
+        return hidden && hiddenGuilds.length ? filterGuildNodes(nodes, hiddenGuilds) : nodes;
+    },
+
+    filterSwitcherResults(results: QuickSwitcherResult[]) {
+        if (!secretsHidden()) return results;
+        return results.filter(({ type, record }) => {
+            if (!record) return true;
+            if (type === "GUILD") return !isHiddenGuild(record.id);
+            if (type === "USER") return !isHiddenUser(record.id);
+            return !isHiddenGuild(record.guild_id) && !isHiddenChannel(record.id);
+        });
+    },
+
+    async allowSettings() {
+        const { hasPin, settingsOpenUntil } = useLock.getState();
+        if (!hasPin || !settings.store.lockSettings || settingsOpenUntil > Date.now()) return true;
+        const ok = await requestPin("Ayarlar kilitli", "Ayarları açmak için PIN'ini gir.");
+        if (ok) useLock.setState({ settingsOpenUntil: Date.now() + 10 * 60_000 });
+        return ok;
+    },
+
+    async start() {
+        await loadPin();
+        if (settings.store.lockOnStart && useLock.getState().hasPin) useLock.setState({ locked: true });
+
+        container = document.createElement("div");
+        container.className = "vc-elock-root";
+        document.body.append(container);
+        root = createRoot(container);
+        root.render(<LockLayer />);
+
+        wrapStore(PrivateChannelSortStore as StoreWithIds, "getPrivateChannelIds");
+        wrapStore(PrivateChannelReadStateStore as StoreWithIds, "getUnreadPrivateChannelIds");
+        FluxDispatcher.addInterceptor(interceptor);
+
+        window.addEventListener("keydown", onKeyDown, true);
+        window.addEventListener("mousemove", onActivity, { passive: true });
+        window.addEventListener("mousedown", onActivity, { passive: true });
+        window.addEventListener("keydown", onActivity, { passive: true });
+        window.addEventListener("wheel", onActivity, { passive: true });
+        document.addEventListener("visibilitychange", onVisibility);
+        idleTimer = setInterval(checkIdle, 15_000);
+    },
+
+    stop() {
+        clearInterval(idleTimer);
+        idleTimer = undefined;
+        window.removeEventListener("keydown", onKeyDown, true);
+        window.removeEventListener("mousemove", onActivity);
+        window.removeEventListener("mousedown", onActivity);
+        window.removeEventListener("keydown", onActivity);
+        window.removeEventListener("wheel", onActivity);
+        document.removeEventListener("visibilitychange", onVisibility);
+
+        const interceptors = FluxDispatcher._interceptors ?? [];
+        const index = interceptors.indexOf(interceptor);
+        if (index !== -1) interceptors.splice(index, 1);
+        restore.splice(0).forEach(fn => fn());
+
+        closeSecrets();
+        useLock.setState({ locked: false, prompt: undefined });
+        root?.unmount();
+        container?.remove();
+        root = container = undefined;
+    }
+});

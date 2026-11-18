@@ -1,6 +1,7 @@
 import * as DataStore from "@api/DataStore";
 import { showNotification } from "@api/Notifications";
 import { definePluginSettings } from "@api/Settings";
+import { isHiddenTarget, isLocked, secretsHidden, settings as lockSettings } from "@userplugins/eLock/state";
 import { proxyLazy } from "@utils/lazy";
 import { OptionType } from "@utils/types";
 import { NavigationRouter, zustandCreate } from "@webpack/common";
@@ -16,6 +17,7 @@ export const CATEGORIES = {
     moderation: { name: "Susturma ve zaman aşımı", icon: "🔇", color: "#ed4245" },
     reminder: { name: "Hatırlatıcılar", icon: "⏰", color: "#f1c40f" },
     focus: { name: "Odak oturumları", icon: "🎯", color: "#3498db" },
+    privacy: { name: "Gizlilik", icon: "🛡️", color: "#16a085" },
     other: { name: "Diğer", icon: "E", color: "#9214c4" }
 } as const;
 
@@ -99,20 +101,20 @@ export function jumpTo(path: string) {
     NavigationRouter.transitionTo(path);
 }
 
-export async function addReport(report: NewReport) {
+export async function addReport(report: NewReport, { silent = false } = {}) {
     const time = Date.now();
     const id = `${time}-${Math.random().toString(36).slice(2, 8)}`;
     await saveReports([...useInbox.getState().reports, { ...report, id, time }]);
 
-    if (settings.store.notify) {
-        const { jump } = report;
-        showNotification({
-            title: `Ewog · ${CATEGORIES[report.category ?? "other"].name}`,
-            body: report.text.replaceAll("**", ""),
-            icon: report.avatarUrl,
-            onClick: () => jumpTo(jump ?? ROUTE)
-        });
-    }
+    if (silent || !settings.store.notify || (secretsHidden() && isHiddenTarget(report))) return;
+    const { jump } = report;
+    const hideContent = isLocked() && lockSettings.store.sanitizeNotifications;
+    showNotification({
+        title: hideContent ? "Ewog" : `Ewog · ${CATEGORIES[report.category ?? "other"].name}`,
+        body: hideContent ? "Yeni bir rapor var." : report.text.replaceAll("**", ""),
+        icon: hideContent ? undefined : report.avatarUrl,
+        onClick: () => jumpTo(jump ?? ROUTE)
+    });
 }
 
 export function deleteReport(id: string) {

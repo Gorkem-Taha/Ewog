@@ -1,0 +1,127 @@
+.vc-elock-root {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    pointer-events: none;
+}
+
+.vc-elock-screen {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: auto;
+    background:
+        radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--ewog-accent, #9214c4) 30%, transparent), transparent 60%),
+        var(--background-base-lowest, #0b0b0f);
+}
+
+.vc-elock-screen.vc-elock-dim {
+    background: rgb(0 0 0 / 70%);
+    backdrop-filter: blur(18px);
+}
+
+.vc-elock-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: min(360px, calc(100vw - 32px));
+    padding: 28px 26px 22px;
+    border-radius: 16px;
+    color: var(--text-default);
+    background: var(--background-base-low, #1a1a20);
+    box-shadow: 0 12px 40px rgb(0 0 0 / 45%);
+}
+
+.vc-elock-badge {
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    color: #fff;
+    background: var(--ewog-accent, #9214c4);
+}
+
+.vc-elock-title {
+    font-size: 20px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.vc-elock-subtitle,
+.vc-elock-hint {
+    font-size: 13px;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.vc-elock-hint {
+    margin-top: 6px;
+    font-size: 11.5px;
+}
+
+.vc-elock-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    margin-top: 6px;
+}
+
+.vc-elock-error {
+    font-size: 13px;
+    color: var(--text-feedback-critical, #f23f43);
+}
+
+.vc-elock-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.vc-elock-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    color: var(--text-default);
+}
+
+.vc-elock-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--background-mod-subtle);
+}
+
+.vc-elock-section-title {
+    font-weight: 600;
+}
+
+.vc-elock-muted {
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.vc-elock-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.vc-elock-row-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.vc-elock-inputs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 8px;
+}

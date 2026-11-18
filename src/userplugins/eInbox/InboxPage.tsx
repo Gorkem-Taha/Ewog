@@ -3,6 +3,9 @@ import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { TrashIcon } from "@components/Icons";
 import DailyView from "@userplugins/eDaily/DailyView";
+import { isHiddenTarget, useSecretsHidden } from "@userplugins/eLock/state";
+import FilesView from "@userplugins/eMetadata/FilesView";
+import PrivacyView from "@userplugins/ePrivacyAudit/PrivacyView";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
 import { findComponentByCodeLazy } from "@webpack";
@@ -13,7 +16,20 @@ import { CATEGORIES, Category, CATEGORY_KEYS, categoryOf, clearReports, deleteRe
 
 const cl = classNameFactory("vc-einbox-");
 
-type View = Category | "all" | "daily";
+const SPECIAL_VIEWS = {
+    daily: { plugin: "EDaily", name: "Günlük", icon: "📊", color: "#2ecc71", preview: "Bugünün özeti ve istatistiklerin", Component: DailyView },
+    audit: { plugin: "EPrivacyAudit", name: "Gizlilik denetimi", icon: "🛡️", color: "#16a085", preview: "Hesabının günlük gizlilik durumu", Component: PrivacyView },
+    files: { plugin: "EMetadata", name: "Gönderilen dosyalar", icon: "📁", color: "#e67e22", preview: "Kime ne gönderdiğinin arşivi", Component: FilesView }
+};
+
+type SpecialView = keyof typeof SPECIAL_VIEWS;
+type View = Category | "all" | SpecialView;
+
+const SPECIAL_KEYS = Object.keys(SPECIAL_VIEWS) as SpecialView[];
+const ALL_VIEW = { name: "Tüm raporlar", icon: "E", color: "#9214c4" };
+
+const isSpecial = (view: View): view is SpecialView => view in SPECIAL_VIEWS;
+const viewInfo = (view: View) => view === "all" ? ALL_VIEW : isSpecial(view) ? SPECIAL_VIEWS[view] : CATEGORIES[view];
 
 interface NavLinkProps {
     selected: boolean;
@@ -34,12 +50,11 @@ function InboxIcon(props: SVGProps<SVGSVGElement>) {
     );
 }
 
-const SPECIAL_VIEWS = {
-    all: { name: "Tüm raporlar", icon: "E", color: "#9214c4" },
-    daily: { name: "Günlük", icon: "📊", color: "#2ecc71" }
-};
-
-const viewInfo = (view: View) => view === "all" || view === "daily" ? SPECIAL_VIEWS[view] : CATEGORIES[view];
+function useVisibleReports() {
+    const reports = useInbox(s => s.reports);
+    const hide = useSecretsHidden();
+    return hide ? reports.filter(r => !isHiddenTarget(r)) : reports;
+}
 
 const plain = (text: string) => text.replaceAll("**", "");
 
@@ -74,7 +89,23 @@ function ChatAvatar({ view }: { view: View; }) {
     return <div className={cl("chat-avatar")} style={{ backgroundColor: color }}>{icon}</div>;
 }
 
-function ChatItem({ view, reports, selected, onSelect }: { view: View; reports: Report[]; selected: boolean; onSelect(): void; }) {
+function SpecialItem({ view, selected, onSelect }: { view: SpecialView; selected: boolean; onSelect(): void; }) {
+    return (
+        <Clickable className={cl("chat", { selected })} onClick={onSelect}>
+            <ChatAvatar view={view} />
+            <div className={cl("chat-body")}>
+                <div className={cl("chat-top")}>
+                    <span className={cl("chat-name")}>{SPECIAL_VIEWS[view].name}</span>
+                </div>
+                <div className={cl("chat-bottom")}>
+                    <span className={cl("chat-preview")}>{SPECIAL_VIEWS[view].preview}</span>
+                </div>
+            </div>
+        </Clickable>
+    );
+}
+
+function ChatItem({ view, reports, selected, onSelect }: { view: Category | "all"; reports: Report[]; selected: boolean; onSelect(): void; }) {
     const lastSeen = useInbox(s => s.lastSeen);
     const last = reports.at(-1);
     const unread = reports.filter(r => isUnread(r, lastSeen)).length;
@@ -127,40 +158,57 @@ function ReportRow({ report, showCategory }: { report: Report; showCategory: boo
     );
 }
 
-function InboxPage() {
-    const [view, setView] = useState<View>("all");
-    const reports = useInbox(s => s.reports);
-    const showDaily = isPluginEnabled("EDaily");
+function Conversation({ view, reports }: { view: Category | "all"; reports: Report[]; }) {
     const visible = view === "all" ? reports : reports.filter(r => categoryOf(r) === view);
     const messagesRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
-        if (view === "daily") return;
         markSeen(view === "all" ? CATEGORY_KEYS : [view]);
         if (messagesRef.current) messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
     }, [view, visible.length]);
+
+    return (
+        <div className={cl("conversation")}>
+            <div className={cl("conversation-header")}>
+                <ChatAvatar view={view} />
+                <div className={cl("conversation-title")}>
+                    <span>{viewInfo(view).name}</span>
+                    <small>{visible.length ? `${visible.length} rapor` : "Rapor yok"}</small>
+                </div>
+                <Button variant="dangerSecondary" size="small" disabled={!visible.length} onClick={() => confirmClear(view)}>
+                    Sohbeti temizle
+                </Button>
+            </div>
+            <div ref={messagesRef} className={cl("messages")}>
+                {visible.length
+                    ? visible.map((report, i) => (
+                        <React.Fragment key={report.id}>
+                            {i === 0 || dayLabel(visible[i - 1].time) !== dayLabel(report.time)
+                                ? <div className={cl("day")}><span>{dayLabel(report.time)}</span></div>
+                                : null}
+                            <ReportRow report={report} showCategory={view === "all"} />
+                        </React.Fragment>
+                    ))
+                    : <div className={cl("empty")}>Bu sohbette henüz rapor yok.</div>}
+            </div>
+            <div className={cl("footer")}>Bu sohbete sadece Ewog yazabilir.</div>
+        </div>
+    );
+}
+
+function InboxPage() {
+    const [view, setView] = useState<View>("all");
+    const reports = useVisibleReports();
+    const specials = SPECIAL_KEYS.filter(v => isPluginEnabled(SPECIAL_VIEWS[v].plugin));
+    const Special = isSpecial(view) && specials.includes(view) ? SPECIAL_VIEWS[view].Component : null;
 
     return (
         <div className={cl("page")}>
             <div className={cl("sidebar")}>
                 <div className={cl("sidebar-header")}>Ewog Raporları</div>
                 <div className={cl("chats")}>
-                    {showDaily
-                        ? (
-                            <Clickable className={cl("chat", { selected: view === "daily" })} onClick={() => setView("daily")}>
-                                <ChatAvatar view="daily" />
-                                <div className={cl("chat-body")}>
-                                    <div className={cl("chat-top")}>
-                                        <span className={cl("chat-name")}>Günlük</span>
-                                    </div>
-                                    <div className={cl("chat-bottom")}>
-                                        <span className={cl("chat-preview")}>Bugünün özeti ve son 7 gün</span>
-                                    </div>
-                                </div>
-                            </Clickable>
-                        )
-                        : null}
-                    {(["all", ...CATEGORY_KEYS] as View[]).map(v => (
+                    {specials.map(v => <SpecialItem key={v} view={v} selected={view === v} onSelect={() => setView(v)} />)}
+                    {(["all", ...CATEGORY_KEYS] as const).map(v => (
                         <ChatItem
                             key={v}
                             view={v}
@@ -171,37 +219,15 @@ function InboxPage() {
                     ))}
                 </div>
             </div>
-            {view === "daily" && showDaily ? <DailyView /> : <div className={cl("conversation")}>
-                <div className={cl("conversation-header")}>
-                    <ChatAvatar view={view} />
-                    <div className={cl("conversation-title")}>
-                        <span>{viewInfo(view).name}</span>
-                        <small>{visible.length ? `${visible.length} rapor` : "Rapor yok"}</small>
-                    </div>
-                    <Button variant="dangerSecondary" size="small" disabled={!visible.length} onClick={() => view !== "daily" && confirmClear(view)}>
-                        Sohbeti temizle
-                    </Button>
-                </div>
-                <div ref={messagesRef} className={cl("messages")}>
-                    {visible.length
-                        ? visible.map((report, i) => (
-                            <React.Fragment key={report.id}>
-                                {i === 0 || dayLabel(visible[i - 1].time) !== dayLabel(report.time)
-                                    ? <div className={cl("day")}><span>{dayLabel(report.time)}</span></div>
-                                    : null}
-                                <ReportRow report={report} showCategory={view === "all"} />
-                            </React.Fragment>
-                        ))
-                        : <div className={cl("empty")}>Bu sohbette henüz rapor yok.</div>}
-                </div>
-                <div className={cl("footer")}>Bu sohbete sadece Ewog yazabilir.</div>
-            </div>}
+            {Special ? <Special /> : <Conversation view={isSpecial(view) ? "all" : view} reports={reports} />}
         </div>
     );
 }
 
 function InboxLink() {
-    const unread = useInbox(s => s.reports.filter(r => isUnread(r, s.lastSeen)).length);
+    const reports = useVisibleReports();
+    const lastSeen = useInbox(s => s.lastSeen);
+    const unread = reports.filter(r => isUnread(r, lastSeen)).length;
 
     return (
         <NavLink selected={location.pathname === ROUTE} route={ROUTE} icon={InboxIcon} text="Ewog Raporları">
