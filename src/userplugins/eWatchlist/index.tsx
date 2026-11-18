@@ -4,7 +4,7 @@ import type { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { definePluginSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import type { User } from "@ewog/discord-types";
-import { addReport } from "@userplugins/eInbox";
+import { addReport, type ReportMember } from "@userplugins/eInbox";
 import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import definePlugin, { OptionType } from "@utils/types";
@@ -22,6 +22,7 @@ const settings = definePluginSettings({
 });
 
 const USERS_KEY: ["users"] = ["users"];
+const STATUS_NAMES: Record<string, string> = { online: "çevrimiçi", idle: "boşta", dnd: "rahatsız etmeyin modunda" };
 const REPEAT_AFTER = 10 * 60_000;
 const PLAYING = 0;
 
@@ -57,22 +58,26 @@ function formatSpan(ms: number) {
     return minutes % 60 ? `${hours} sa ${minutes % 60} dk` : `${hours} sa`;
 }
 
-function roomInfo(channelId: string, userId: string) {
-    const states = Object.values(VoiceStateStore.getVoiceStatesForChannel(channelId));
-    const others = states
-        .filter(s => s.userId !== userId)
-        .map(s => {
-            const user = UserStore.getUser(s.userId);
-            return user ? user.globalName ?? user.username : "bilinmeyen biri";
+function roomMembers(channelId: string, userId: string): ReportMember[] {
+    const now = Date.now();
+    return Object.values(VoiceStateStore.getVoiceStatesForChannel(channelId))
+        .filter(state => state.userId !== userId)
+        .sort((a, b) => (a.connectedAt ?? 0) - (b.connectedAt ?? 0))
+        .map(state => {
+            const user = UserStore.getUser(state.userId);
+            return {
+                id: state.userId,
+                name: user ? user.globalName ?? user.username : "Bilinmeyen kullanıcı",
+                avatarUrl: user?.getAvatarURL(undefined, 32, false),
+                detail: state.connectedAt ? `seste ${formatSpan(now - state.connectedAt * 1000)}` : undefined
+            };
         });
-    const starts = states.map(s => s.connectedAt).filter((at): at is number => Boolean(at));
-    const openFor = starts.length ? Date.now() - Math.min(...starts) * 1000 : 0;
+}
 
-    const who = others.length
-        ? `Seste: ${others.slice(0, 8).join(", ")}${others.length > 8 ? ` ve ${others.length - 8} kişi daha` : ""}.`
-        : "Seste başka kimse yok.";
-    const age = openFor > 60_000 ? `Oda en az ${formatSpan(openFor)} süredir açık.` : "Oda yeni açıldı.";
-    return `${who} ${age}`;
+function roomAge(channelId: string) {
+    const starts = Object.values(VoiceStateStore.getVoiceStatesForChannel(channelId)).map(s => s.connectedAt).filter((at): at is number => Boolean(at));
+    const openFor = starts.length ? Date.now() - Math.min(...starts) * 1000 : 0;
+    return openFor > 60_000 ? `Oda en az ${formatSpan(openFor)} süredir açık.` : "Oda yeni açıldı.";
 }
 
 function baseline(id: string) {
@@ -82,18 +87,26 @@ function baseline(id: string) {
     statusOf.set(id, PresenceStore.getStatus(id));
 }
 
-async function report(id: string, key: string, action: string, jump?: string, repeatAfter = REPEAT_AFTER) {
+interface ReportDetails {
+    title: string;
+    text: string;
+    lines?: string[];
+    members?: ReportMember[];
+    jump?: string;
+}
+
+async function report(id: string, key: string, build: (name: string) => ReportDetails, repeatAfter = REPEAT_AFTER) {
     const now = Date.now();
     if (now - (lastReport.get(`${id}:${key}`) ?? 0) < repeatAfter) return;
     lastReport.set(`${id}:${key}`, now);
 
     const user = UserStore.getUser(id);
+    const details = build(user.globalName ?? user.username);
     await addReport({
-        text: `**${user.globalName ?? user.username}** (@${user.username}) ${action}`,
+        ...details,
         category: "watch",
         userId: id,
-        avatarUrl: user.getAvatarURL(undefined, 64, false),
-        jump
+        avatarUrl: user.getAvatarURL(undefined, 64, false)
     });
 }
 
@@ -179,15 +192,35 @@ export default definePlugin({
 
                 const prevGuild = prev.channelId ? ChannelStore.getChannel(prev.channelId)?.guild_id : undefined;
                 if (moved && prev.channelId && prevGuild && settings.store.voiceLeave) {
-                    const stayed = prev.since ? ` ${formatSpan(Date.now() - prev.since)} seste kaldı.` : "";
-                    const action = channelId ? "kanalından ayrılıp başka bir kanala geçti." : "kanalından çıktı.";
-                    await report(userId, `leave:${prev.channelId}`, `${place(prev.channelId)} ${action}${stayed}`, `/channels/${prevGuild}/${prev.channelId}`, 60_000);
+                    const from = prev.channelId;
+                    const stayed = prev.since ? `${formatSpan(Date.now() - prev.since)} seste kaldı.` : undefined;
+                    await report(userId, `leave:${from}`, name => ({
+                        title: channelId ? `${name} kanal değiştirdi` : `${name} sesten çıktı`,
+                        text: place(from),
+                        lines: stayed ? [stayed] : undefined,
+                        jump: `/channels/${prevGuild}/${from}`
+                    }), 60_000);
                 }
                 if (!guildId || !channelId) continue;
 
                 const jump = `/channels/${guildId}/${channelId}`;
-                if (settings.store.voice && moved) await report(userId, `voice:${channelId}`, `${place(channelId)} kanalına girdi. ${roomInfo(channelId, userId)}`, jump);
-                if (settings.store.stream && stream && !prev.stream) await report(userId, "stream", `${place(channelId)} kanalında yayın açtı.`, jump);
+                if (settings.store.voice && moved) {
+                    await report(userId, `voice:${channelId}`, name => ({
+                        title: `${name} sese girdi`,
+                        text: place(channelId),
+                        lines: [roomAge(channelId)],
+                        members: roomMembers(channelId, userId),
+                        jump
+                    }));
+                }
+                if (settings.store.stream && stream && !prev.stream) {
+                    await report(userId, "stream", name => ({
+                        title: `${name} yayın açtı`,
+                        text: place(channelId),
+                        members: roomMembers(channelId, userId),
+                        jump
+                    }));
+                }
             }
         },
 
@@ -201,9 +234,13 @@ export default definePlugin({
                 statusOf.set(id, status);
 
                 if (settings.store.games) {
-                    for (const game of games.filter(g => !prevGames.includes(g))) await report(id, `game:${game}`, `**${game}** oynamaya başladı.`);
+                    for (const game of games.filter(g => !prevGames.includes(g))) {
+                        await report(id, `game:${game}`, name => ({ title: `${name} oyuna başladı`, text: `**${game}** oynuyor.` }));
+                    }
                 }
-                if (settings.store.online && prevStatus === "offline" && status !== "offline") await report(id, "online", "çevrimiçi oldu.");
+                if (settings.store.online && prevStatus === "offline" && status !== "offline") {
+                    await report(id, "online", name => ({ title: `${name} çevrimiçi oldu`, text: `@${UserStore.getUser(id).username} şu an ${STATUS_NAMES[status] ?? "çevrimiçi"}.` }));
+                }
             }
         },
 

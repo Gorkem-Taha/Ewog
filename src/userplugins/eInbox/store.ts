@@ -24,10 +24,20 @@ export const CATEGORIES = {
 export type Category = keyof typeof CATEGORIES;
 export const CATEGORY_KEYS = Object.keys(CATEGORIES) as Category[];
 
+export interface ReportMember {
+    id: string;
+    name: string;
+    avatarUrl?: string;
+    detail?: string;
+}
+
 export interface Report {
     id: string;
     time: number;
+    title?: string;
     text: string;
+    lines?: string[];
+    members?: ReportMember[];
     category?: Category;
     userId?: string;
     avatarUrl?: string;
@@ -109,9 +119,15 @@ export async function addReport(report: NewReport, { silent = false } = {}) {
     if (silent || !settings.store.notify || isHiddenTarget(report)) return;
     const { jump } = report;
     const hideContent = isLocked() && lockSettings.store.sanitizeNotifications;
+    const { title, text, lines = [], members = [] } = report;
+    const body = [
+        text.replaceAll("**", ""),
+        ...lines,
+        members.length ? `Seste ${members.length} kişi: ${members.slice(0, 6).map(m => m.name).join(", ")}${members.length > 6 ? "…" : ""}` : ""
+    ].filter(Boolean).join("\n");
     showNotification({
-        title: hideContent ? "Ewog" : `Ewog · ${CATEGORIES[report.category ?? "other"].name}`,
-        body: hideContent ? "Yeni bir rapor var." : report.text.replaceAll("**", ""),
+        title: hideContent ? "Ewog" : title ? `${CATEGORIES[report.category ?? "other"].icon} ${title}` : `Ewog · ${CATEGORIES[report.category ?? "other"].name}`,
+        body: hideContent ? "Yeni bir rapor var." : body,
         icon: hideContent ? undefined : report.avatarUrl,
         onClick: () => jumpTo(jump ?? ROUTE)
     });

@@ -59,6 +59,7 @@ function useVisibleReports() {
 }
 
 const plain = (text: string) => text.replaceAll("**", "");
+const previewOf = (report: Report) => report.title ? `${report.title}: ${plain(report.text)}` : plain(report.text);
 
 function renderText(text: string) {
     return text.split("**").map((part, i) => i % 2 ? <strong key={i}>{part}</strong> : part);
@@ -121,7 +122,7 @@ function ChatItem({ view, reports, selected, onSelect }: { view: Category | "all
                     {last ? <span className={cl("chat-time", { unread: unread > 0 })}>{shortTime(last.time)}</span> : null}
                 </div>
                 <div className={cl("chat-bottom")}>
-                    <span className={cl("chat-preview")}>{last ? plain(last.text) : "Henüz rapor yok"}</span>
+                    <span className={cl("chat-preview")}>{last ? previewOf(last) : "Henüz rapor yok"}</span>
                     {unread ? <span className={cl("chat-unread")}>{unread}</span> : null}
                 </div>
             </div>
@@ -139,9 +140,25 @@ function ReportRow({ report, showCategory }: { report: Report; showCategory: boo
                 : <div className={cl("avatar", "avatar-ewog")}>E</div>}
             <div className={cl("bubble")}>
                 {showCategory ? <div className={cl("bubble-category")}>{CATEGORIES[categoryOf(report)].name}</div> : null}
+                {report.title ? <div className={cl("bubble-title")}>{report.title}</div> : null}
                 {jump
                     ? <Clickable className={cl("text", "jump")} onClick={() => jumpTo(jump)}>{renderText(report.text)}</Clickable>
                     : <div className={cl("text")}>{renderText(report.text)}</div>}
+                {report.lines?.map((line, i) => <div key={i} className={cl("line")}>{line}</div>)}
+                {report.members?.length
+                    ? (
+                        <div className={cl("members")}>
+                            <div className={cl("members-label")}>Seste {report.members.length} kişi</div>
+                            {report.members.map(m => (
+                                <Clickable key={m.id} className={cl("member")} onClick={() => openUserProfile(m.id)}>
+                                    {m.avatarUrl ? <img src={m.avatarUrl} alt="" /> : <span className={cl("member-fallback")}>{m.name[0]}</span>}
+                                    <span className={cl("member-name")}>{m.name}</span>
+                                    {m.detail ? <span className={cl("member-detail")}>{m.detail}</span> : null}
+                                </Clickable>
+                            ))}
+                        </div>
+                    )
+                    : null}
                 {userId
                     ? <Clickable className={cl("id")} onClick={() => copyWithToast(userId, "Kullanıcı kimliği kopyalandı.")}>ID: {userId}</Clickable>
                     : null}
