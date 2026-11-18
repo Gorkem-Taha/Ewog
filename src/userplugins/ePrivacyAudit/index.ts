@@ -1,14 +1,59 @@
 import "./style.css";
 
+import * as DataStore from "@api/DataStore";
+import { definePluginSettings } from "@api/Settings";
 import { addReport } from "@userplugins/eInbox";
 import { ROUTE } from "@userplugins/eInbox/store";
 import { EwogDevs } from "@utils/constants";
-import definePlugin from "@utils/types";
-import { moment, UserStore } from "@webpack/common";
+import { Logger } from "@utils/Logger";
+import definePlugin, { OptionType } from "@utils/types";
+import { Constants, moment, RestAPI, UserStore } from "@webpack/common";
 
 import { loadHistory, runAudit, useAudit } from "./audit";
 
+const logger = new Logger("EPrivacyAudit");
+
+const settings = definePluginSettings({
+    sessionAlarm: {
+        type: OptionType.BOOLEAN,
+        description: "Hesabına yeni bir cihazdan giriş yapılınca en geç 30 dakika içinde haber ver.",
+        default: true
+    }
+});
+
+const KNOWN_SESSIONS_KEY = "EPrivacyAudit_knownSessions";
+
+interface RawSession {
+    id_hash: string;
+    client_info?: { os?: string; platform?: string; location?: string; };
+}
+
+async function checkSessions() {
+    if (!settings.store.sessionAlarm || !UserStore.getCurrentUser()) return;
+    let sessions: RawSession[];
+    try {
+        sessions = (await RestAPI.get({ url: Constants.Endpoints.AUTH_SESSIONS })).body.user_sessions ?? [];
+    } catch (e) {
+        logger.warn("Oturumlar alınamadı.", e);
+        return;
+    }
+
+    const known = await DataStore.get<string[]>(KNOWN_SESSIONS_KEY);
+    await DataStore.set(KNOWN_SESSIONS_KEY, sessions.map(s => s.id_hash));
+    if (!known) return;
+
+    for (const s of sessions.filter(s => !known.includes(s.id_hash))) {
+        const where = [s.client_info?.os, s.client_info?.platform, s.client_info?.location].filter(Boolean).join(" · ") || "bilinmeyen cihaz";
+        await addReport({
+            text: `**Hesabına yeni bir cihazdan giriş yapıldı:** ${where}. Sen değilsen hemen şifreni değiştir ve Ayarlar > Cihazlar bölümünden bu oturumu kapat.`,
+            category: "privacy",
+            jump: ROUTE
+        });
+    }
+}
+
 let timer: ReturnType<typeof setInterval> | undefined;
+let sessionTimer: ReturnType<typeof setInterval> | undefined;
 let checking: Promise<void> | undefined;
 
 function auditIfDue() {
@@ -36,10 +81,11 @@ async function checkAndReport() {
 
 export default definePlugin({
     name: "EPrivacyAudit",
-    description: "Hesabının gizlilik durumunu günde bir kez denetler: açık oturumlar, yetkili uygulamalar, bağlı hesaplar, DM ve arkadaşlık ayarları. Sonuçları EInbox'taki Gizlilik denetimi bölümüne kaydeder.",
+    description: "Hesabına yeni bir cihazdan girilince hemen haber verir ve gizlilik durumunu günde bir kez denetler: açık oturumlar, yetkili uygulamalar, bağlı hesaplar, DM ve arkadaşlık ayarları. Sonuçları EInbox'taki Gizlilik denetimi bölümüne kaydeder.",
     tags: ["Privacy", "Utility"],
     authors: [EwogDevs.OWog],
     dependencies: ["EInbox"],
+    settings,
 
     flux: {
         CONNECTION_OPEN: auditIfDue
@@ -48,11 +94,14 @@ export default definePlugin({
     async start() {
         await loadHistory();
         timer = setInterval(auditIfDue, 60 * 60_000);
+        sessionTimer = setInterval(checkSessions, 30 * 60_000);
+        void checkSessions();
         await auditIfDue();
     },
 
     stop() {
         clearInterval(timer);
-        timer = undefined;
+        clearInterval(sessionTimer);
+        timer = sessionTimer = undefined;
     }
 });

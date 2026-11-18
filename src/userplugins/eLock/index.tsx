@@ -5,7 +5,7 @@ import { HeaderBarButton } from "@api/HeaderBar";
 import ErrorBoundary from "@components/ErrorBoundary";
 import type { Channel, Guild, User } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
-import definePlugin from "@utils/types";
+import definePlugin, { type PluginNative } from "@utils/types";
 import { ChannelStore, createRoot, FluxDispatcher, Menu, NavigationRouter } from "@webpack/common";
 import type { Root } from "react-dom/client";
 
@@ -41,7 +41,10 @@ interface StoreWithIds {
     getUnreadPrivateChannelIds(): string[];
 }
 
+const Native = EwogNative.pluginHelpers.ELock as PluginNative<typeof import("./native")>;
+
 let root: Root | undefined;
+let systemTimer: ReturnType<typeof setInterval> | undefined;
 let container: HTMLDivElement | undefined;
 let lastActivity = Date.now();
 let idleTimer: ReturnType<typeof setInterval> | undefined;
@@ -117,6 +120,11 @@ function onKeyDown(e: KeyboardEvent) {
 
 function onVisibility() {
     if (document.hidden && settings.store.lockOnHide && useLock.getState().hasPin) lock();
+}
+
+async function checkSystemLock() {
+    if (!settings.store.systemLock || !useLock.getState().hasPin || useLock.getState().locked) return;
+    if (await Native.isSystemLocked()) lock();
 }
 
 function checkIdle() {
@@ -260,11 +268,13 @@ export default definePlugin({
         window.addEventListener("wheel", onActivity, { passive: true });
         document.addEventListener("visibilitychange", onVisibility);
         idleTimer = setInterval(checkIdle, 15_000);
+        systemTimer = setInterval(checkSystemLock, 10_000);
     },
 
     stop() {
         clearInterval(idleTimer);
-        idleTimer = undefined;
+        clearInterval(systemTimer);
+        idleTimer = systemTimer = undefined;
         window.removeEventListener("keydown", onKeyDown, true);
         window.removeEventListener("keypress", shieldKeys, true);
         window.removeEventListener("keyup", shieldKeys, true);

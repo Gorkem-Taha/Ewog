@@ -1,5 +1,5 @@
 import { findStoreLazy } from "@webpack";
-import { NavigationRouter, SelectedChannelStore, SelectedGuildStore, showToast } from "@webpack/common";
+import { ChannelActions, MediaEngineStore, NavigationRouter, SelectedChannelStore, SelectedGuildStore, showToast, VoiceActions } from "@webpack/common";
 
 import { isHiddenChannel, isHiddenGuild, settings, useLock } from "./state";
 
@@ -50,14 +50,44 @@ export async function openSecrets() {
     return true;
 }
 
+let mutedByLock = false;
+let deafenedByLock = false;
+
+function applyVoiceLock() {
+    if (!SelectedChannelStore.getVoiceChannelId()) return;
+    const mode = settings.store.voiceOnLock;
+    if (mode === "mute" && !MediaEngineStore.isSelfMute()) {
+        VoiceActions.toggleSelfMute();
+        mutedByLock = true;
+    } else if (mode === "deafen" && !MediaEngineStore.isSelfDeaf()) {
+        VoiceActions.toggleSelfDeaf();
+        deafenedByLock = true;
+    } else if (mode === "disconnect") {
+        ChannelActions.selectVoiceChannel(null);
+    }
+}
+
+function restoreVoice() {
+    if (mutedByLock && MediaEngineStore.isSelfMute()) VoiceActions.toggleSelfMute();
+    if (deafenedByLock && MediaEngineStore.isSelfDeaf()) VoiceActions.toggleSelfDeaf();
+    mutedByLock = deafenedByLock = false;
+}
+
+export function unlock() {
+    useLock.setState({ locked: false });
+    restoreVoice();
+}
+
 export function lock() {
     if (!useLock.getState().hasPin) {
         showToast({ text: "Önce ELock ayarlarından bir PIN belirle.", variant: "critical" });
         return;
     }
     useLock.getState().prompt?.resolve(false);
+    if (useLock.getState().locked) return;
     useLock.setState({ locked: true, prompt: undefined, settingsOpenUntil: 0 });
     closeSecrets();
+    applyVoiceLock();
 }
 
 function toggle(key: "hiddenGuilds" | "hiddenChannels", id: string) {

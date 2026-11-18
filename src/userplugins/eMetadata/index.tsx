@@ -79,6 +79,14 @@ function ask(name: string, findings: Finding[]) {
     }));
 }
 
+const processed = new WeakSet<CloudUpload>();
+
+export async function cleanUpload(upload: CloudUpload) {
+    if (processed.has(upload)) return;
+    processed.add(upload);
+    await processUpload(upload).catch(e => logger.error("Dosya kontrol edilemedi.", e));
+}
+
 async function processUpload(upload: CloudUpload) {
     const { file } = upload.item;
     const result = await cleanFile(file);
@@ -165,9 +173,7 @@ export default definePlugin({
     ],
 
     async cleanUploads(uploads: CloudUpload[]) {
-        for (const upload of uploads) {
-            await processUpload(upload).catch(e => logger.error("Dosya kontrol edilemedi.", e));
-        }
+        for (const upload of uploads) await cleanUpload(upload);
     },
 
     flux: {

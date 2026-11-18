@@ -123,25 +123,57 @@ function aesKeyFor(userId: string) {
     return key;
 }
 
-export async function encryptFor(userId: string, text: string) {
+export async function encryptBytesFor(userId: string, data: Uint8Array<ArrayBuffer>) {
     const key = await aesKeyFor(userId);
     if (!key) return undefined;
     const iv = crypto.getRandomValues(new Uint8Array(12));
-    const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoder.encode(text)));
+    const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, data));
     const payload = new Uint8Array(iv.length + cipher.length);
     payload.set(iv);
     payload.set(cipher, iv.length);
-    return MSG_PREFIX + toBase64(payload);
+    return payload;
 }
 
-export async function decryptFrom(userId: string, content: string) {
+export async function decryptBytesFrom(userId: string, payload: Uint8Array<ArrayBuffer>) {
     const key = await aesKeyFor(userId);
-    if (!key || !content.startsWith(MSG_PREFIX)) return undefined;
+    if (!key) return undefined;
     try {
-        const payload = fromBase64(content.slice(MSG_PREFIX.length).trim());
-        const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: payload.subarray(0, 12) }, key, payload.subarray(12));
-        return decoder.decode(plain);
+        return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: payload.subarray(0, 12) }, key, payload.subarray(12)));
     } catch {
         return undefined;
     }
 }
+
+export async function encryptFor(userId: string, text: string) {
+    const payload = await encryptBytesFor(userId, encoder.encode(text));
+    return payload && MSG_PREFIX + toBase64(payload);
+}
+
+export async function decryptFrom(userId: string, content: string) {
+    if (!content.startsWith(MSG_PREFIX)) return undefined;
+    const plain = await decryptBytesFrom(userId, fromBase64(content.slice(MSG_PREFIX.length).trim()));
+    return plain && decoder.decode(plain);
+}
+
+export const ENCRYPTED_FILE_EXT = ".ewogenc";
+
+export async function encryptFileFor(userId: string, file: File) {
+    const header = encoder.encode(JSON.stringify({ name: file.name, type: file.type }));
+    const packed = new Uint8Array(4 + header.length + file.size);
+    new DataView(packed.buffer).setUint32(0, header.length);
+    packed.set(header, 4);
+    packed.set(new Uint8Array(await file.arrayBuffer()), 4 + header.length);
+    const payload = await encryptBytesFor(userId, packed);
+    const name = `${toHex(crypto.getRandomValues(new Uint8Array(8)))}${ENCRYPTED_FILE_EXT}`;
+    return payload && new File([payload], name, { type: "application/octet-stream" });
+}
+
+export async function decryptFileFrom(userId: string, payload: Uint8Array<ArrayBuffer>) {
+    const packed = await decryptBytesFrom(userId, payload);
+    if (!packed) return undefined;
+    const length = new DataView(packed.buffer, packed.byteOffset).getUint32(0);
+    const { name, type } = JSON.parse(decoder.decode(packed.subarray(4, 4 + length))) as { name: string; type: string; };
+    return new File([packed.subarray(4 + length)], name, { type });
+}
+
+const toHex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");

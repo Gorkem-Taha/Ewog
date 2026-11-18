@@ -47,6 +47,21 @@ export const settings = definePluginSettings({
             { label: "1 saat", value: 60 }
         ]
     },
+    voiceOnLock: {
+        type: OptionType.SELECT,
+        description: "Sesli kanaldayken kilitlenince ne olsun? Kilidi açınca eski haline döner.",
+        options: [
+            { label: "Mikrofonu kapat", value: "mute", default: true },
+            { label: "Sağırlaştır", value: "deafen" },
+            { label: "Sesten çık", value: "disconnect" },
+            { label: "Hiçbir şey yapma", value: "none" }
+        ]
+    },
+    systemLock: {
+        type: OptionType.BOOLEAN,
+        description: "Bilgisayar kilitlenince (Caelestia, hyprlock, swaylock) Ewog'u da kilitle.",
+        default: true
+    },
     sanitizeNotifications: {
         type: OptionType.BOOLEAN,
         description: "Kilitliyken bildirimlerde kimin ne yazdığını gösterme.",

@@ -3,6 +3,7 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import { classNameFactory } from "@utils/css";
 import { useEffect, useRef, useState } from "@webpack/common";
 
+import { unlock } from "./actions";
 import { blockedSeconds, verifyPin } from "./pin";
 import { useLock } from "./state";
 
@@ -78,7 +79,7 @@ function LockScreen() {
                 <div className={cl("badge")}><LockIcon size={34} /></div>
                 <div className={cl("title")}>Ewog kilitli</div>
                 <div className={cl("subtitle")}>Devam etmek için PIN'ini gir.</div>
-                <PinForm submitText="Kilidi aç" onSuccess={() => useLock.setState({ locked: false })} />
+                <PinForm submitText="Kilidi aç" onSuccess={unlock} />
                 <div className={cl("hint")}>PIN'ini unuttuysan Ewog'u kapatıp ayar dosyasından ELock'u devre dışı bırakman gerekir.</div>
             </div>
         </div>

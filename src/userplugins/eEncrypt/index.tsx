@@ -3,22 +3,27 @@ import "./style.css";
 import { ChatBarButton, type ChatBarButtonFactory } from "@api/ChatButtons";
 import type { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { updateMessage } from "@api/MessageUpdater";
+import { isPluginEnabled } from "@api/PluginManager";
 import { definePluginSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
-import type { Channel, Message, User } from "@ewog/discord-types";
+import type { Channel, CloudUpload, Message, User } from "@ewog/discord-types";
 import { ChannelType } from "@ewog/discord-types/enums";
+import { cleanUpload } from "@userplugins/eMetadata";
 import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import { sendMessage } from "@utils/discord";
 import { Logger } from "@utils/Logger";
 import { useAwaiter } from "@utils/react";
-import definePlugin, { OptionType } from "@utils/types";
-import { Alerts, ChannelStore, FluxDispatcher, Menu, showToast, UserStore } from "@webpack/common";
+import definePlugin, { OptionType, type PluginNative } from "@utils/types";
+import { saveFile } from "@utils/web";
+import { Alerts, ChannelStore, FluxDispatcher, Menu, showToast, useEffect, UserStore, useState } from "@webpack/common";
 
-import { acceptPeer, decryptFrom, encryptFor, forgetPeer, isProtocolText, KEY_PREFIX, keyMessage, loadKeys, MSG_PREFIX, myPublicKey, parseKeyMessage, resetIdentity, safetyCode, useE2E } from "./crypto";
+import { acceptPeer, decryptFileFrom, decryptFrom, ENCRYPTED_FILE_EXT, encryptFileFor, encryptFor, forgetPeer, isProtocolText, KEY_PREFIX, keyMessage, loadKeys, MSG_PREFIX, myPublicKey, parseKeyMessage, resetIdentity, safetyCode, useE2E } from "./crypto";
 
 const cl = classNameFactory("vc-eencrypt-");
+const Native = EwogNative.pluginHelpers.EEncrypt as PluginNative<typeof import("./native")>;
+const AUTO_LOAD_BYTES = 8 * 1024 * 1024;
 const logger = new Logger("EEncrypt");
 
 const settings = definePluginSettings({
@@ -111,11 +116,76 @@ function KeyCard({ message }: { message: Message; }) {
     );
 }
 
+interface AttachmentLike {
+    id: string;
+    filename: string;
+    size: number;
+    url: string;
+}
+
+function EncryptedAttachment({ attachment, peerId }: { attachment: AttachmentLike; peerId: string; }) {
+    const [file, setFile] = useState<{ file: File; url: string; }>();
+    const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+
+    const load = async () => {
+        setState("loading");
+        const res = await Native.fetchAttachment(attachment.url);
+        const decryptedFile = res.success && res.data ? await decryptFileFrom(peerId, new Uint8Array(res.data)) : undefined;
+        if (!decryptedFile) return setState("error");
+        setFile({ file: decryptedFile, url: URL.createObjectURL(decryptedFile) });
+        setState("idle");
+    };
+
+    useEffect(() => {
+        if (attachment.size <= AUTO_LOAD_BYTES) void load();
+    }, [attachment.id]);
+    useEffect(() => () => {
+        if (file) URL.revokeObjectURL(file.url);
+    }, [file]);
+
+    if (!file) {
+        return (
+            <div className={cl("file")}>
+                🔒 Şifreli ek
+                {state === "loading" ? " çözülüyor…" : state === "error" ? " çözülemedi." : <Button size="small" variant="secondary" onClick={() => void load()}>Çöz ve göster</Button>}
+            </div>
+        );
+    }
+
+    const { type, name } = file.file;
+    return (
+        <div className={cl("file")}>
+            {type.startsWith("image/") ? <img className={cl("media")} src={file.url} alt={name} /> : null}
+            {type.startsWith("video/") ? <video className={cl("media")} src={file.url} controls /> : null}
+            {type.startsWith("audio/") ? <audio src={file.url} controls /> : null}
+            <div className={cl("file-row")}>
+                <span>🔒 {name}</span>
+                <Button size="small" variant="secondary" onClick={() => saveFile(file.file)}>Kaydet</Button>
+            </div>
+        </div>
+    );
+}
+
 const Accessory = ErrorBoundary.wrap(({ message }: { message: Message; }) => {
-    if (message.content.startsWith(KEY_PREFIX)) return <KeyCard message={message} />;
-    if (decrypted.has(message.id)) return <div className={cl("badge")}>🔒 Uçtan uca şifreli</div>;
-    if (message.content.startsWith(MSG_PREFIX)) return <div className={cl("badge", "locked")}>🔒 Bu mesaj şifreli. Okumak için bu kişiyle EEncrypt anahtarı değiştirmen gerekiyor.</div>;
-    return null;
+    const peerId = peerOf(message.channel_id);
+    const peers = useE2E(s => s.peers);
+    const encryptedFiles = peerId && peers[peerId] ? message.attachments.filter(a => a.filename.endsWith(ENCRYPTED_FILE_EXT)) : [];
+
+    const text = message.content.startsWith(KEY_PREFIX)
+        ? <KeyCard message={message} />
+        : decrypted.has(message.id)
+            ? <div className={cl("badge")}>🔒 Uçtan uca şifreli</div>
+            : message.content.startsWith(MSG_PREFIX)
+                ? <div className={cl("badge", "locked")}>🔒 Bu mesaj şifreli. Okumak için bu kişiyle EEncrypt anahtarı değiştirmen gerekiyor.</div>
+                : null;
+
+    if (!text && !encryptedFiles.length) return null;
+    return (
+        <>
+            {text}
+            {peerId ? encryptedFiles.map(a => <EncryptedAttachment key={a.id} attachment={a} peerId={peerId} />) : null}
+        </>
+    );
 }, { noop: true });
 
 const LockButton: ChatBarButtonFactory = ({ channel, isMainChat }) => {
@@ -209,6 +279,32 @@ export default definePlugin({
 
     renderMessageAccessory: props => <Accessory message={props.message} />,
 
+    patches: [
+        {
+            find: "async uploadFiles(",
+            replacement: {
+                match: /async uploadFiles\((\i)\){/,
+                replace: "$&await $self.encryptUploads($1);"
+            }
+        }
+    ],
+
+    async encryptUploads(uploads: CloudUpload[]) {
+        for (const upload of uploads) {
+            const peer = isActive(upload.channelId) ? peerOf(upload.channelId) : undefined;
+            if (!peer) continue;
+            if (isPluginEnabled("EMetadata")) await cleanUpload(upload);
+            const encrypted = await encryptFileFor(peer, upload.item.file).catch(e => logger.error("Ek şifrelenemedi.", e));
+            if (!encrypted) continue;
+            upload.item.file = encrypted;
+            upload.filename = encrypted.name;
+            upload.mimeType = encrypted.type;
+            upload.currentSize = encrypted.size;
+            upload.isImage = false;
+            upload.isVideo = false;
+        }
+    },
+
     async onBeforeMessageSend(channelId, message, options) {
         if (!isActive(channelId) || isProtocolText(message.content) || !message.content.trim()) return;
         const peer = peerOf(channelId);
@@ -218,7 +314,6 @@ export default definePlugin({
             showToast({ text: "Şifrelenmiş mesaj Discord'un sınırını aşıyor. Mesajı kısaltıp tekrar dene.", variant: "critical" });
             return { cancel: true };
         }
-        if (options.uploads?.length) showToast({ text: "Metin şifrelendi, ekler şifrelenmeden gönderiliyor.", variant: "critical" });
         message.content = encrypted;
     },
 
