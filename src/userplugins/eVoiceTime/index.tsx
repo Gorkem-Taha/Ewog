@@ -1,5 +1,6 @@
 import "./style.css";
 
+import * as DataStore from "@api/DataStore";
 import { definePluginSettings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { VoiceState } from "@ewog/discord-types";
@@ -26,6 +27,10 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>();
+let restored = new Map<string, Session>();
+const STORE_KEY = "EVoiceTime_sessions";
+const MAX_OFFLINE_GAP = 15 * 60_000;
+let saveInterval: ReturnType<typeof setInterval> | undefined;
 
 function track(userId: string, channelId: string | null | undefined, exact: boolean) {
     if (!channelId) {
@@ -33,7 +38,8 @@ function track(userId: string, channelId: string | null | undefined, exact: bool
         return;
     }
     if (sessions.get(userId)?.channelId === channelId) return;
-    sessions.set(userId, { channelId, since: Date.now(), exact });
+    const previous = restored.get(userId);
+    sessions.set(userId, !exact && previous?.channelId === channelId ? previous : { channelId, since: Date.now(), exact });
 }
 
 function trackEveryone() {
@@ -42,6 +48,16 @@ function trackEveryone() {
             track(state.userId, state.channelId, false);
         }
     }
+}
+
+async function restore() {
+    const saved = await DataStore.get<{ savedAt: number; sessions: [string, Session][]; }>(STORE_KEY);
+    if (saved && Date.now() - saved.savedAt <= MAX_OFFLINE_GAP) restored = new Map(saved.sessions);
+    trackEveryone();
+}
+
+function save() {
+    return DataStore.set(STORE_KEY, { savedAt: Date.now(), sessions: [...sessions] });
 }
 
 function formatDuration(ms: number) {
@@ -87,7 +103,7 @@ export default definePlugin({
     ],
 
     flux: {
-        CONNECTION_OPEN: trackEveryone,
+        CONNECTION_OPEN: restore,
         VOICE_STATE_UPDATES({ voiceStates }: { voiceStates: VoiceState[]; }) {
             for (const state of voiceStates) {
                 track(state.userId, state.channelId, "oldChannelId" in state);
@@ -95,10 +111,17 @@ export default definePlugin({
         }
     },
 
-    start: trackEveryone,
+    start() {
+        restore();
+        saveInterval = setInterval(save, 60_000);
+    },
 
-    stop() {
+    async stop() {
+        clearInterval(saveInterval);
+        saveInterval = undefined;
+        await save();
         sessions.clear();
+        restored.clear();
     },
 
     renderTime(userId: string) {

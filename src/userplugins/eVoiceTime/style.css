@@ -1,7 +1,10 @@
 .vc-evoicetime-time {
     display: block;
+    font-family: var(--font-primary);
     font-size: 11px;
-    line-height: 13px;
     font-weight: 500;
+    line-height: 13px;
     color: var(--text-muted);
+    -webkit-text-fill-color: currentcolor;
+    background: none;
 }
