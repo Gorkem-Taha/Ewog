@@ -132,12 +132,12 @@ function InboxPage() {
     const reports = useInbox(s => s.reports);
     const showDaily = isPluginEnabled("EDaily");
     const visible = view === "all" ? reports : reports.filter(r => categoryOf(r) === view);
-    const bottomRef = useRef<HTMLDivElement>(null);
+    const messagesRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         if (view === "daily") return;
         markSeen(view === "all" ? CATEGORY_KEYS : [view]);
-        bottomRef.current?.scrollIntoView();
+        if (messagesRef.current) messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
     }, [view, visible.length]);
 
     return (
@@ -182,7 +182,7 @@ function InboxPage() {
                         Sohbeti temizle
                     </Button>
                 </div>
-                <div className={cl("messages")}>
+                <div ref={messagesRef} className={cl("messages")}>
                     {visible.length
                         ? visible.map((report, i) => (
                             <React.Fragment key={report.id}>
@@ -193,7 +193,6 @@ function InboxPage() {
                             </React.Fragment>
                         ))
                         : <div className={cl("empty")}>Bu sohbette henüz rapor yok.</div>}
-                    <div ref={bottomRef} />
                 </div>
                 <div className={cl("footer")}>Bu sohbete sadece Ewog yazabilir.</div>
             </div>}

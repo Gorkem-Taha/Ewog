@@ -75,7 +75,7 @@ export default function DailyView() {
                         ))
                         : <div className={cl("empty")}>Bugün henüz mesaj göndermedin.</div>}
                 </div>
-                <Bars title="Son 7 gün · ses" week={week} value={d => d.voice} label={d => formatVoice(d.voice)} />
+                <Bars title="Son 7 gün · ses" week={week} value={d => d.voice} label={d => d.voice < 3_600_000 ? `${Math.floor(d.voice / 60_000)}dk` : `${(d.voice / 3_600_000).toFixed(1)}sa`} />
                 <Bars title="Son 7 gün · gönderilen mesaj" week={week} value={d => d.messages} label={d => String(d.messages)} />
             </div>
         </div>

@@ -25,6 +25,8 @@
 
 .vc-edaily-content {
     display: flex;
+    flex: 1;
+    min-height: 0;
     flex-direction: column;
     gap: 14px;
     overflow-y: auto;
@@ -45,6 +47,7 @@
 }
 
 .vc-edaily-stat {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -110,9 +113,12 @@
 }
 
 .vc-edaily-bar-value {
+    max-width: 100%;
     min-height: 16px;
+    overflow: hidden;
     font-size: 11px;
     white-space: nowrap;
+    text-overflow: ellipsis;
 }
 
 .vc-edaily-bar-track {

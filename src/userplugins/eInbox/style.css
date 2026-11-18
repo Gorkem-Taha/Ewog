@@ -27,6 +27,8 @@
     display: flex;
     flex-direction: column;
     flex: 0 0 340px;
+    min-width: 0;
+    overflow: hidden;
     border-right: 1px solid var(--einbox-line);
     background: var(--einbox-panel);
 }
@@ -101,6 +103,8 @@
 }
 
 .vc-einbox-chat-preview {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     font-size: 14px;
     color: var(--einbox-muted);
@@ -204,6 +208,8 @@
 }
 
 .vc-einbox-bubble {
+    min-width: 0;
+    overflow-wrap: anywhere;
     padding: 6px 9px 4px;
     border-radius: 0 8px 8px;
     font-size: 14.5px;
