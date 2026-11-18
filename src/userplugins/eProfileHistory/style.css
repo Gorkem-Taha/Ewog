@@ -1,0 +1,38 @@
+.vc-eprofilehistory-section {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: var(--text-default);
+}
+
+.vc-eprofilehistory-title {
+    margin-bottom: 2px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.vc-eprofilehistory-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.vc-eprofilehistory-date {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.vc-eprofilehistory-avatars {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.vc-eprofilehistory-avatars img {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+}

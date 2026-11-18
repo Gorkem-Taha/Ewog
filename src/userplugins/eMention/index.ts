@@ -16,6 +16,12 @@ const settings = definePluginSettings({
         type: OptionType.BOOLEAN,
         description: "@everyone ve @here etiketlerini de raporla.",
         default: false
+    },
+    keywords: {
+        type: OptionType.STRING,
+        description: "Sunucularda ve gruplarda geçtiğinde raporlanacak kelimeler. Her satıra bir kelime yaz.",
+        multiline: true,
+        default: ""
     }
 });
 
@@ -24,7 +30,7 @@ interface RawMessage {
     channel_id: string;
     guild_id?: string;
     content: string;
-    author: { id: string; };
+    author: { id: string; bot?: boolean; };
     mentions?: { id: string; }[];
     mention_roles?: string[];
     mention_everyone?: boolean;
@@ -41,7 +47,7 @@ function mentionsMe(message: RawMessage, guildId: string | undefined) {
     return message.mention_roles.some(role => myRoles.includes(role));
 }
 
-function snippet(content: string) {
+export function snippet(content: string) {
     const text = content
         .replace(/<@!?(\d+)>/g, (_, id: string) => `@${UserStore.getUser(id)?.username ?? "kullanıcı"}`)
         .replace(/<@&\d+>/g, "@rol")
@@ -58,7 +64,25 @@ async function saveLastId(id: string) {
     if (!last || BigInt(id) > BigInt(last)) await DataStore.set(LAST_ID_KEY, id);
 }
 
-async function report(message: RawMessage, offline: boolean) {
+const lower = (text: string) => text.toLocaleLowerCase("tr");
+
+function findKeyword(content: string) {
+    const text = lower(content);
+    return settings.store.keywords.split("\n").map(k => k.trim()).find(keyword => {
+        if (!keyword) return false;
+        const word = lower(keyword);
+        let index = text.indexOf(word);
+        while (index !== -1) {
+            const before = text[index - 1] ?? " ";
+            const after = text[index + word.length] ?? " ";
+            if (!/[\p{L}\p{N}]/u.test(before) && !/[\p{L}\p{N}]/u.test(after)) return true;
+            index = text.indexOf(word, index + 1);
+        }
+        return false;
+    });
+}
+
+async function report(message: RawMessage, offline: boolean, keyword?: string) {
     const channel = ChannelStore.getChannel(message.channel_id);
     const guildId = message.guild_id ?? channel?.guild_id ?? undefined;
     const user = await UserUtils.getUser(message.author.id).catch(() => null);
@@ -71,13 +95,15 @@ async function report(message: RawMessage, offline: boolean) {
             : "özel mesajda";
 
     await addReport({
-        text: `${who} seni ${where} etiketledi: “${snippet(message.content)}”${offline ? " (Discord kapalıyken)" : ""}`,
+        text: keyword
+            ? `${who} ${where} **${keyword}** kelimesini yazdı: “${snippet(message.content)}”`
+            : `${who} seni ${where} etiketledi: “${snippet(message.content)}”${offline ? " (Discord kapalıyken)" : ""}`,
         category: "mention",
         userId: message.author.id,
         avatarUrl: user?.getAvatarURL(undefined, 64, false),
         jump: `/channels/${guildId ?? "@me"}/${message.channel_id}/${message.id}`
     });
-    await saveLastId(message.id);
+    if (!keyword) await saveLastId(message.id);
 }
 
 let pendingCatchUp: Promise<void> | undefined;
@@ -109,7 +135,7 @@ async function catchUp() {
 
 export default definePlugin({
     name: "EMention",
-    description: "Seni etiketleyen mesajları EInbox'a raporlar; rapora tıklayınca doğrudan o mesaja gider.",
+    description: "Seni etiketleyen ve belirlediğin kelimeleri içeren mesajları EInbox'a raporlar. Rapora tıklayınca doğrudan o mesaja gider.",
     tags: ["Notifications"],
     authors: [EwogDevs.OWog],
     dependencies: ["EInbox"],
@@ -120,8 +146,12 @@ export default definePlugin({
         async MESSAGE_CREATE({ message, guildId, optimistic }: { message: RawMessage; guildId?: string; optimistic: boolean; }) {
             if (optimistic || message.author.id === UserStore.getCurrentUser().id) return;
             if (RelationshipStore.isBlocked(message.author.id)) return;
-            if (!mentionsMe(message, message.guild_id ?? guildId)) return;
-            await report(message, false);
+            if (mentionsMe(message, message.guild_id ?? guildId)) return report(message, false);
+
+            const channel = ChannelStore.getChannel(message.channel_id);
+            if (message.author.bot || !settings.store.keywords || channel?.type === ChannelType.DM) return;
+            const keyword = findKeyword(message.content);
+            if (keyword) await report(message, false, keyword);
         }
     },
 

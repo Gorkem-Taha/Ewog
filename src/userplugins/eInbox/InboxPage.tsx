@@ -1,6 +1,8 @@
+import { isPluginEnabled } from "@api/PluginManager";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { TrashIcon } from "@components/Icons";
+import DailyView from "@userplugins/eDaily/DailyView";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
 import { findComponentByCodeLazy } from "@webpack";
@@ -11,7 +13,7 @@ import { CATEGORIES, Category, CATEGORY_KEYS, categoryOf, clearReports, deleteRe
 
 const cl = classNameFactory("vc-einbox-");
 
-type View = Category | "all";
+type View = Category | "all" | "daily";
 
 interface NavLinkProps {
     selected: boolean;
@@ -32,7 +34,12 @@ function InboxIcon(props: SVGProps<SVGSVGElement>) {
     );
 }
 
-const viewInfo = (view: View) => view === "all" ? { name: "Tüm raporlar", icon: "E", color: "#9214c4" } : CATEGORIES[view];
+const SPECIAL_VIEWS = {
+    all: { name: "Tüm raporlar", icon: "E", color: "#9214c4" },
+    daily: { name: "Günlük", icon: "📊", color: "#2ecc71" }
+};
+
+const viewInfo = (view: View) => view === "all" || view === "daily" ? SPECIAL_VIEWS[view] : CATEGORIES[view];
 
 const plain = (text: string) => text.replaceAll("**", "");
 
@@ -52,7 +59,7 @@ function shortTime(time: number) {
     return day.isSame(moment(), "day") ? day.format("HH:mm") : dayLabel(time);
 }
 
-function confirmClear(view: View) {
+function confirmClear(view: Category | "all") {
     Alerts.show({
         title: view === "all" ? "Tüm raporlar silinsin mi?" : `${CATEGORIES[view].name} temizlensin mi?`,
         body: "Bu işlem geri alınamaz.",
@@ -123,10 +130,12 @@ function ReportRow({ report, showCategory }: { report: Report; showCategory: boo
 function InboxPage() {
     const [view, setView] = useState<View>("all");
     const reports = useInbox(s => s.reports);
+    const showDaily = isPluginEnabled("EDaily");
     const visible = view === "all" ? reports : reports.filter(r => categoryOf(r) === view);
     const bottomRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
+        if (view === "daily") return;
         markSeen(view === "all" ? CATEGORY_KEYS : [view]);
         bottomRef.current?.scrollIntoView();
     }, [view, visible.length]);
@@ -136,6 +145,21 @@ function InboxPage() {
             <div className={cl("sidebar")}>
                 <div className={cl("sidebar-header")}>Ewog Raporları</div>
                 <div className={cl("chats")}>
+                    {showDaily
+                        ? (
+                            <Clickable className={cl("chat", { selected: view === "daily" })} onClick={() => setView("daily")}>
+                                <ChatAvatar view="daily" />
+                                <div className={cl("chat-body")}>
+                                    <div className={cl("chat-top")}>
+                                        <span className={cl("chat-name")}>Günlük</span>
+                                    </div>
+                                    <div className={cl("chat-bottom")}>
+                                        <span className={cl("chat-preview")}>Bugünün özeti ve son 7 gün</span>
+                                    </div>
+                                </div>
+                            </Clickable>
+                        )
+                        : null}
                     {(["all", ...CATEGORY_KEYS] as View[]).map(v => (
                         <ChatItem
                             key={v}
@@ -147,14 +171,14 @@ function InboxPage() {
                     ))}
                 </div>
             </div>
-            <div className={cl("conversation")}>
+            {view === "daily" && showDaily ? <DailyView /> : <div className={cl("conversation")}>
                 <div className={cl("conversation-header")}>
                     <ChatAvatar view={view} />
                     <div className={cl("conversation-title")}>
                         <span>{viewInfo(view).name}</span>
                         <small>{visible.length ? `${visible.length} rapor` : "Rapor yok"}</small>
                     </div>
-                    <Button variant="dangerSecondary" size="small" disabled={!visible.length} onClick={() => confirmClear(view)}>
+                    <Button variant="dangerSecondary" size="small" disabled={!visible.length} onClick={() => view !== "daily" && confirmClear(view)}>
                         Sohbeti temizle
                     </Button>
                 </div>
@@ -172,7 +196,7 @@ function InboxPage() {
                     <div ref={bottomRef} />
                 </div>
                 <div className={cl("footer")}>Bu sohbete sadece Ewog yazabilir.</div>
-            </div>
+            </div>}
         </div>
     );
 }

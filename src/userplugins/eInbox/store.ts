@@ -8,10 +8,13 @@ import { NavigationRouter, zustandCreate } from "@webpack/common";
 export const ROUTE = "/ewog-raporlar";
 
 export const CATEGORIES = {
-    mention: { name: "Etiketler", icon: "@", color: "#5865f2" },
+    mention: { name: "Etiketler ve kelimeler", icon: "@", color: "#5865f2" },
     friends: { name: "Arkadaşlık", icon: "👥", color: "#00a884" },
+    profiles: { name: "Profil değişiklikleri", icon: "🪪", color: "#1abc9c" },
     servers: { name: "Sunucular ve gruplar", icon: "🏠", color: "#e67e22" },
     moderation: { name: "Susturma ve zaman aşımı", icon: "🔇", color: "#ed4245" },
+    reminder: { name: "Hatırlatıcılar", icon: "⏰", color: "#f1c40f" },
+    focus: { name: "Odak oturumları", icon: "🎯", color: "#3498db" },
     other: { name: "Diğer", icon: "E", color: "#9214c4" }
 } as const;
 
