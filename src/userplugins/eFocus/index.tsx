@@ -11,7 +11,7 @@ import { EwogDevs } from "@utils/constants";
 import { proxyLazy } from "@utils/lazy";
 import { formatDurationMs } from "@utils/text";
 import definePlugin, { OptionType } from "@utils/types";
-import { lodash, NavigationRouter, RelationshipStore, showToast, UserStore, zustandCreate } from "@webpack/common";
+import { lodash, moment, NavigationRouter, RelationshipStore, showToast, UserStore, zustandCreate } from "@webpack/common";
 import type { SVGProps } from "react";
 
 const StatusSetting = getUserSettingLazy<string>("status", "status")!;
@@ -31,12 +31,35 @@ const settings = definePluginSettings({
         type: OptionType.BOOLEAN,
         description: "Odak modundayken gelen DM'ler için bildirim göster.",
         default: true
+    },
+    quietHours: {
+        type: OptionType.BOOLEAN,
+        description: "Sessiz saatlerde odak modunu kendiliğinden aç ve kapat.",
+        default: false
+    },
+    quietStart: {
+        type: OptionType.STRING,
+        description: "Sessiz saatlerin başlangıcı (SS:DD).",
+        default: "00:00",
+        isValid: (value: string) => parseClock(value) !== null || "Saati 23:30 biçiminde yaz."
+    },
+    quietEnd: {
+        type: OptionType.STRING,
+        description: "Sessiz saatlerin bitişi (SS:DD).",
+        default: "08:00",
+        isValid: (value: string) => parseClock(value) !== null || "Saati 08:00 biçiminde yaz."
+    },
+    quietWeekdays: {
+        type: OptionType.BOOLEAN,
+        description: "Sessiz saatleri sadece hafta içi başlayan gecelerde uygula.",
+        default: false
     }
 });
 
 interface Session {
     start: number;
     end?: number;
+    auto?: boolean;
     savedStatus: string;
     mentions: number;
     dms: number;
@@ -64,23 +87,55 @@ interface RawMessage {
 }
 
 const SESSION_KEY = "EFocus_session";
+const SKIP_KEY = "EFocus_skipUntil";
 
 const useFocus: FocusHook = proxyLazy(() => zustandCreate(() => ({})));
 const persist = proxyLazy(() => lodash.debounce(() => DataStore.set(SESSION_KEY, useFocus.getState().session), 5000));
 
 let endTimer: ReturnType<typeof setTimeout> | undefined;
+let quietTimer: ReturnType<typeof setInterval> | undefined;
+
+function parseClock(value: string) {
+    const match = /^(\d{1,2})[:.](\d{2})$/.exec(value.trim());
+    if (!match) return null;
+    const [hour, minute] = [Number(match[1]), Number(match[2])];
+    return hour < 24 && minute < 60 ? hour * 60 + minute : null;
+}
+
+function quietWindowEnd() {
+    const { quietHours, quietStart, quietEnd, quietWeekdays } = settings.store;
+    const start = parseClock(quietStart);
+    const end = parseClock(quietEnd);
+    if (!quietHours || start === null || end === null || start === end) return;
+
+    const now = moment();
+    for (const daysBack of [0, 1]) {
+        const from = now.clone().subtract(daysBack, "days").startOf("day").add(start, "minutes");
+        const to = from.clone().startOf("day").add(end, "minutes");
+        if (end < start) to.add(1, "day");
+        if (quietWeekdays && (from.day() === 0 || from.day() === 6)) continue;
+        if (now.isSameOrAfter(from) && now.isBefore(to)) return to.valueOf();
+    }
+}
+
+async function checkQuiet() {
+    const end = quietWindowEnd();
+    if (!end || useFocus.getState().session || Date.now() < (await DataStore.get<number>(SKIP_KEY) ?? 0)) return;
+    await startFocus(end);
+}
 
 function scheduleEnd(session: Session) {
     clearTimeout(endTimer);
     if (session.end) endTimer = setTimeout(endFocus, Math.max(session.end - Date.now(), 0));
 }
 
-async function startFocus() {
+async function startFocus(quietEnd?: number) {
     const now = Date.now();
     const minutes = settings.store.duration;
     const session: Session = {
         start: now,
-        end: minutes ? now + minutes * 60_000 : undefined,
+        end: quietEnd ?? (minutes ? now + minutes * 60_000 : undefined),
+        auto: quietEnd !== undefined,
         savedStatus: StatusSetting.getSetting(),
         mentions: 0,
         dms: 0,
@@ -92,7 +147,10 @@ async function startFocus() {
     await DataStore.set(SESSION_KEY, session);
     if (session.savedStatus !== "dnd") await StatusSetting.updateSetting("dnd");
     scheduleEnd(session);
-    showToast({ text: minutes ? `Odak modu ${minutes} dakika boyunca açık.` : "Odak modu açıldı.", variant: "success" });
+    const text = quietEnd
+        ? `Sessiz saatler başladı. Odak modu ${moment(quietEnd).format("HH:mm")} saatine kadar açık.`
+        : minutes ? `Odak modu ${minutes} dakika boyunca açık.` : "Odak modu açıldı.";
+    showToast({ text, variant: "success" });
 }
 
 async function endFocus() {
@@ -103,6 +161,7 @@ async function endFocus() {
     persist.cancel();
     useFocus.setState({ session: undefined });
     await DataStore.del(SESSION_KEY);
+    if (session.auto && session.end && Date.now() < session.end) await DataStore.set(SKIP_KEY, session.end);
     if (StatusSetting.getSetting() === "dnd" && session.savedStatus !== "dnd") await StatusSetting.updateSetting(session.savedStatus);
 
     const { mentions, dms, dmUsers, requests } = session;
@@ -135,7 +194,7 @@ const FocusButton = ErrorBoundary.wrap(() => {
 
 export default definePlugin({
     name: "EFocus",
-    description: "Üst çubuğa odak modu düğmesi ekler. Odaktayken durumun Rahatsız Etmeyin olur, DM'ler yine bildirilir ve oturum bitince kaçırdıklarının özeti EInbox'a düşer.",
+    description: "Üst çubuğa odak modu düğmesi ekler ve istersen sessiz saatlerde kendiliğinden açılır. Odaktayken durumun Rahatsız Etmeyin olur, DM'ler yine bildirilir ve oturum bitince kaçırdıklarının özeti EInbox'a düşer.",
     tags: ["Notifications", "Utility"],
     authors: [EwogDevs.OWog],
     dependencies: ["EInbox"],
@@ -180,14 +239,19 @@ export default definePlugin({
     },
 
     async start() {
+        quietTimer = setInterval(checkQuiet, 60_000);
         const session = await DataStore.get<Session>(SESSION_KEY);
-        if (!session) return;
-        useFocus.setState({ session });
-        if (session.end && session.end <= Date.now()) await endFocus();
-        else scheduleEnd(session);
+        if (session) {
+            useFocus.setState({ session });
+            if (session.end && session.end <= Date.now()) await endFocus();
+            else scheduleEnd(session);
+        }
+        await checkQuiet();
     },
 
     stop() {
+        clearInterval(quietTimer);
+        quietTimer = undefined;
         clearTimeout(endTimer);
         persist.flush();
     }

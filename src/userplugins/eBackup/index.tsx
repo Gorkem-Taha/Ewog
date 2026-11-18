@@ -1,0 +1,96 @@
+import "./style.css";
+
+import * as DataStore from "@api/DataStore";
+import { PlainSettings, Settings } from "@api/Settings";
+import { Button } from "@components/Button";
+import { EwogDevs } from "@utils/constants";
+import { Logger } from "@utils/Logger";
+import { isObject } from "@utils/misc";
+import definePlugin from "@utils/types";
+import { chooseFile, saveFile } from "@utils/web";
+import { Alerts, moment, showToast } from "@webpack/common";
+
+const logger = new Logger("EBackup");
+
+const PLUGINS = ["EInbox", "EMention", "ERadar", "EVoiceTime", "EReminder", "EFocus", "EProfileHistory", "EDaily", "EWatchlist", "ETurkish", "EBackup"];
+const ownsKey = (key: IDBValidKey) => typeof key === "string" && PLUGINS.some(name => key.startsWith(`${name}_`));
+
+interface Backup {
+    app: "ewog-backup";
+    version: 1;
+    createdAt: number;
+    settings: Record<string, unknown>;
+    data: Record<string, unknown>;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => isObject(value);
+
+function isBackup(value: unknown): value is Backup {
+    return isRecord(value) && value.app === "ewog-backup" && value.version === 1 && isRecord(value.settings) && isRecord(value.data);
+}
+
+async function exportBackup() {
+    const keys = (await DataStore.keys()).filter(ownsKey);
+    const values = await DataStore.getMany(keys);
+    const backup: Backup = {
+        app: "ewog-backup",
+        version: 1,
+        createdAt: Date.now(),
+        settings: Object.fromEntries(PLUGINS.filter(name => PlainSettings.plugins[name]).map(name => [name, PlainSettings.plugins[name]])),
+        data: Object.fromEntries(keys.map((key, i) => [String(key), values[i]]))
+    };
+
+    saveFile(new File([JSON.stringify(backup)], `ewog-yedek-${moment().format("YYYY-MM-DD-HHmm")}.json`, { type: "application/json" }));
+    showToast({ text: `${keys.length} kayıt ve ${Object.keys(backup.settings).length} eklentinin ayarları yedeklendi.`, variant: "success" });
+}
+
+async function restore(backup: Backup) {
+    const entries = Object.entries(backup.data).filter(([key]) => ownsKey(key));
+    await DataStore.setMany(entries);
+    for (const [name, value] of Object.entries(backup.settings)) {
+        if (PLUGINS.includes(name) && isRecord(value)) Settings.plugins[name] = { ...Settings.plugins[name], ...value };
+    }
+    location.reload();
+}
+
+async function importBackup() {
+    const file = await chooseFile("application/json");
+    if (!file) return;
+
+    let backup: unknown;
+    try {
+        backup = JSON.parse(await file.text());
+    } catch (e) {
+        logger.warn("Yedek dosyası okunamadı.", e);
+    }
+    if (!isBackup(backup)) {
+        showToast({ text: "Bu dosya bir Ewog yedeği değil.", variant: "critical" });
+        return;
+    }
+
+    const valid = backup;
+    Alerts.show({
+        title: "Yedek geri yüklensin mi?",
+        body: `${moment(valid.createdAt).format("D MMMM YYYY HH:mm")} tarihli yedek yüklenecek. Yedekte bulunan raporlar, hatırlatıcılar, istatistikler ve ayarlar şu anki hallerinin yerine geçer, sonra Ewog yenilenir.`,
+        confirmText: "Geri yükle",
+        cancelText: "Vazgeç",
+        onConfirm: () => restore(valid)
+    });
+}
+
+function BackupPanel() {
+    return (
+        <div className="vc-ebackup-buttons">
+            <Button onClick={exportBackup}>Yedek al</Button>
+            <Button variant="secondary" onClick={importBackup}>Yedekten geri yükle</Button>
+        </div>
+    );
+}
+
+export default definePlugin({
+    name: "EBackup",
+    description: "Ewog eklentilerinin raporlarını, hatırlatıcılarını, istatistiklerini ve ayarlarını tek bir dosyaya yedekler ve geri yükler.",
+    tags: ["Utility"],
+    authors: [EwogDevs.OWog],
+    settingsAboutComponent: BackupPanel
+});

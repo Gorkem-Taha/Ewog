@@ -1,0 +1,14 @@
+.vc-eturkish-icon {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.vc-eturkish-off {
+    opacity: 0.45;
+    text-decoration: line-through;
+}

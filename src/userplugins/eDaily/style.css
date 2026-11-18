@@ -8,9 +8,18 @@
 
 .vc-edaily-header {
     display: flex;
-    flex-direction: column;
-    padding: 14px 20px;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 20px;
     background: var(--einbox-bar);
+}
+
+.vc-edaily-header-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
 }
 
 .vc-edaily-title {
@@ -23,44 +32,78 @@
     color: var(--einbox-muted);
 }
 
+.vc-edaily-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 8px;
+    background: var(--einbox-bubble);
+}
+
+.vc-edaily-tab {
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    color: var(--einbox-muted);
+    cursor: pointer;
+}
+
+.vc-edaily-tab:hover {
+    color: var(--einbox-text);
+}
+
+.vc-edaily-tab.vc-edaily-selected {
+    color: var(--einbox-on-accent);
+    background: var(--einbox-accent);
+}
+
 .vc-edaily-content {
     display: flex;
     flex: 1;
-    min-height: 0;
     flex-direction: column;
     gap: 14px;
+    min-height: 0;
     overflow-y: auto;
-    padding: 18px 7%;
+    padding: 18px 5%;
 }
 
 .vc-edaily-stats {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     gap: 12px;
+}
+
+.vc-edaily-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 14px;
 }
 
 .vc-edaily-stat,
 .vc-edaily-card {
+    min-width: 0;
     padding: 14px 16px;
     border-radius: 10px;
     background: var(--einbox-bubble);
 }
 
 .vc-edaily-stat {
-    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 2px;
 }
 
 .vc-edaily-stat b {
-    font-size: 22px;
-    color: var(--einbox-accent);
+    overflow: hidden;
+    font-size: 20px;
+    color: var(--einbox-text);
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 
 .vc-edaily-stat span,
 .vc-edaily-empty,
-.vc-edaily-person-count,
+.vc-edaily-row-value,
 .vc-edaily-bar-name,
 .vc-edaily-bar-value {
     font-size: 12.5px;
@@ -73,15 +116,26 @@
     font-weight: 600;
 }
 
-.vc-edaily-person {
+.vc-edaily-row {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 6px 0;
+    padding: 6px 0 8px;
     border-top: 1px solid var(--einbox-line);
 }
 
-.vc-edaily-person-kind {
+.vc-edaily-row-bar {
+    position: absolute;
+    bottom: 2px;
+    left: 0;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--einbox-accent);
+    opacity: 0.7;
+}
+
+.vc-edaily-tag {
     flex-shrink: 0;
     padding: 1px 6px;
     border-radius: 4px;
@@ -90,17 +144,26 @@
     background: var(--einbox-accent);
 }
 
-.vc-edaily-person-name {
+.vc-edaily-row-name {
     flex: 1;
+    min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
 }
 
+.vc-edaily-row-value {
+    flex-shrink: 0;
+}
+
 .vc-edaily-bars {
     display: flex;
-    gap: 8px;
+    gap: 6px;
     height: 140px;
+}
+
+.vc-edaily-bars.vc-edaily-dense {
+    gap: 2px;
 }
 
 .vc-edaily-bar-col {
@@ -121,6 +184,12 @@
     text-overflow: ellipsis;
 }
 
+.vc-edaily-bar-name {
+    min-height: 16px;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
 .vc-edaily-bar-track {
     display: flex;
     flex: 1;
@@ -132,6 +201,10 @@
 .vc-edaily-bar {
     width: 100%;
     min-height: 2px;
-    border-radius: 4px 4px 0 0;
+    border-radius: 3px 3px 0 0;
+    background: color-mix(in srgb, var(--einbox-accent) 65%, transparent);
+}
+
+.vc-edaily-bar.vc-edaily-highlight {
     background: var(--einbox-accent);
 }

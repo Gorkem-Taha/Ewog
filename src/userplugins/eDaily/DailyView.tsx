@@ -1,10 +1,41 @@
 import { useInbox } from "@userplugins/eInbox/store";
 import { classNameFactory } from "@utils/css";
-import { ChannelStore, GuildStore, moment, UserStore } from "@webpack/common";
+import { ChannelStore, Clickable, GuildStore, moment, UserStore, useState } from "@webpack/common";
 
-import { type Day, dayKey, emptyDay, formatVoice, useDaily } from "./store";
+import { addTo, type Day, dayKey, emptyDay, formatVoice, fullDay, shortDuration, useDaily } from "./store";
 
 const cl = classNameFactory("vc-edaily-");
+
+const PERIODS = {
+    today: { label: "Bugün", days: 1, offset: 0 },
+    yesterday: { label: "Dün", days: 1, offset: 1 },
+    week: { label: "Son 7 gün", days: 7, offset: 0 },
+    month: { label: "Son 30 gün", days: 30, offset: 0 }
+} as const;
+
+type Period = keyof typeof PERIODS;
+
+function periodKeys(period: Period) {
+    const { days, offset } = PERIODS[period];
+    return Array.from({ length: days }, (_, i) => dayKey(moment().subtract(offset + days - 1 - i, "days").valueOf()));
+}
+
+function sumDays(days: Day[]) {
+    const total = emptyDay();
+    for (const day of days) {
+        total.voice += day.voice;
+        total.messages += day.messages;
+        day.hours.forEach((v, h) => total.hours[h] += v);
+        day.voiceHours.forEach((v, h) => total.voiceHours[h] += v);
+        for (const [k, v] of Object.entries(day.people)) addTo(total.people, k, v);
+        for (const [k, v] of Object.entries(day.channels)) addTo(total.channels, k, v);
+        for (const [k, v] of Object.entries(day.games)) addTo(total.games, k, v);
+    }
+    return total;
+}
+
+const top = (record: Record<string, number>, count: number) => Object.entries(record).sort((a, b) => b[1] - a[1]).slice(0, count);
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 function personName(key: string) {
     const [kind, id] = key.split(":");
@@ -16,24 +47,48 @@ function personName(key: string) {
     return ChannelStore.getChannel(id)?.name || "Grup sohbeti";
 }
 
-function personKind(key: string) {
-    return key.startsWith("u:") ? "DM" : key.startsWith("g:") ? "Sunucu" : "Grup";
+const personKind = (key: string) => key.startsWith("u:") ? "DM" : key.startsWith("g:") ? "Sunucu" : "Grup";
+
+function channelName(id: string) {
+    const channel = ChannelStore.getChannel(id);
+    if (!channel) return "Silinmiş kanal";
+    const guild = channel.guild_id ? GuildStore.getGuild(channel.guild_id)?.name : undefined;
+    return guild ? `${channel.name} · ${guild}` : channel.name || "Özel arama";
 }
 
-function Bars({ title, week, value, label }: { title: string; week: { name: string; day: Day; }[]; value(day: Day): number; label(day: Day): string; }) {
-    const max = Math.max(1, ...week.map(w => value(w.day)));
+function streak(days: Record<string, Partial<Day>>) {
+    let count = 0;
+    const active = (i: number) => {
+        const day = days[dayKey(moment().subtract(i, "days").valueOf())];
+        return Boolean(day?.messages || day?.voice);
+    };
+    for (let i = active(0) ? 0 : 1; active(i); i++) count++;
+    return count;
+}
+
+interface ColumnsProps {
+    title: string;
+    values: number[];
+    names: string[];
+    label(value: number): string;
+    highlight?: number;
+}
+
+function Columns({ title, values, names, label, highlight }: ColumnsProps) {
+    const max = Math.max(1, ...values);
+    const dense = values.length > 12;
 
     return (
         <div className={cl("card")}>
             <div className={cl("card-title")}>{title}</div>
-            <div className={cl("bars")}>
-                {week.map(({ name, day }) => (
-                    <div key={name} className={cl("bar-col")}>
-                        <span className={cl("bar-value")}>{value(day) ? label(day) : ""}</span>
+            <div className={cl("bars", { dense })}>
+                {values.map((value, i) => (
+                    <div key={names[i]} className={cl("bar-col")} title={`${names[i]}: ${label(value)}`}>
+                        {dense ? null : <span className={cl("bar-value")}>{value ? label(value) : ""}</span>}
                         <div className={cl("bar-track")}>
-                            <div className={cl("bar")} style={{ height: `${value(day) / max * 100}%` }} />
+                            <div className={cl("bar", { highlight: i === highlight })} style={{ height: `${value / max * 100}%` }} />
                         </div>
-                        <span className={cl("bar-name")}>{name}</span>
+                        <span className={cl("bar-name")}>{!dense || i % 3 === 0 ? names[i] : ""}</span>
                     </div>
                 ))}
             </div>
@@ -41,42 +96,105 @@ function Bars({ title, week, value, label }: { title: string; week: { name: stri
     );
 }
 
+interface RankingProps {
+    title: string;
+    rows: [string, number][];
+    name(key: string): string;
+    value(amount: number): string;
+    tag?(key: string): string;
+    empty: string;
+}
+
+function Ranking({ title, rows, name, value, tag, empty }: RankingProps) {
+    const max = Math.max(1, ...rows.map(r => r[1]));
+
+    return (
+        <div className={cl("card")}>
+            <div className={cl("card-title")}>{title}</div>
+            {rows.length
+                ? rows.map(([key, amount]) => (
+                    <div key={key} className={cl("row")}>
+                        {tag ? <span className={cl("tag")}>{tag(key)}</span> : null}
+                        <span className={cl("row-name")}>{name(key)}</span>
+                        <span className={cl("row-value")}>{value(amount)}</span>
+                        <div className={cl("row-bar")} style={{ width: `${amount / max * 100}%` }} />
+                    </div>
+                ))
+                : <div className={cl("empty")}>{empty}</div>}
+        </div>
+    );
+}
+
 export default function DailyView() {
+    const [period, setPeriod] = useState<Period>("today");
     const days = useDaily(s => s.days);
-    const mentions = useInbox(s => s.reports.filter(r => r.category === "mention" && moment(r.time).isSame(moment(), "day")).length);
-    const today = days[dayKey()] ?? emptyDay();
-    const top = Object.entries(today.people).sort((a, b) => b[1] - a[1]).slice(0, 5);
-    const week = Array.from({ length: 7 }, (_, i) => {
-        const time = moment().subtract(6 - i, "days");
-        return { name: i === 6 ? "Bugün" : time.format("ddd"), day: days[time.format("YYYY-MM-DD")] ?? emptyDay() };
-    });
+    const keys = periodKeys(period);
+    const from = moment(keys[0]).valueOf();
+    const to = moment(keys.at(-1)).endOf("day").valueOf();
+    const mentions = useInbox(s => s.reports.filter(r => r.category === "mention" && r.time >= from && r.time <= to).length);
+
+    const total = sumDays(keys.map(k => fullDay(days[k])));
+    const played = sum(Object.values(total.games));
+    const busiestHour = total.hours.indexOf(Math.max(...total.hours));
+    const single = keys.length === 1 ? fullDay(days[keys[0]]) : undefined;
+    const trendKeys = keys.length === 1 ? periodKeys("week") : keys;
+    const trend = trendKeys.map(k => fullDay(days[k]));
+    const trendNames = trendKeys.map((k, i) => keys.length > 7 ? moment(k).format("D") : i === trendKeys.length - 1 && k === dayKey() ? "Bugün" : moment(k).format("ddd"));
+    const hourNames = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
+    const activeDays = trend.filter(d => d.messages || d.voice).length;
 
     return (
         <div className={cl("page")}>
             <div className={cl("header")}>
-                <span className={cl("title")}>Günlük</span>
-                <small>{moment().format("D MMMM dddd")}</small>
+                <div className={cl("header-text")}>
+                    <span className={cl("title")}>Günlük</span>
+                    <small>{keys.length === 1 ? moment(keys[0]).format("D MMMM dddd") : `${moment(keys[0]).format("D MMM")} – ${moment(keys.at(-1)).format("D MMM")}`} · {streak(days)} gündür üst üste aktifsin</small>
+                </div>
+                <div className={cl("tabs")}>
+                    {(Object.keys(PERIODS) as Period[]).map(p => (
+                        <Clickable key={p} className={cl("tab", { selected: p === period })} onClick={() => setPeriod(p)}>
+                            {PERIODS[p].label}
+                        </Clickable>
+                    ))}
+                </div>
             </div>
             <div className={cl("content")}>
                 <div className={cl("stats")}>
-                    <div className={cl("stat")}><b>{formatVoice(today.voice)}</b><span>seste</span></div>
-                    <div className={cl("stat")}><b>{today.messages}</b><span>mesaj gönderdin</span></div>
+                    <div className={cl("stat")}><b>{formatVoice(total.voice)}</b><span>seste</span></div>
+                    <div className={cl("stat")}><b>{total.messages}</b><span>mesaj gönderdin</span></div>
+                    <div className={cl("stat")}><b>{formatVoice(played)}</b><span>oyunda</span></div>
                     <div className={cl("stat")}><b>{mentions}</b><span>etiket ve kelime</span></div>
-                </div>
-                <div className={cl("card")}>
-                    <div className={cl("card-title")}>Bugün en çok yazdıkların</div>
-                    {top.length
-                        ? top.map(([key, count]) => (
-                            <div key={key} className={cl("person")}>
-                                <span className={cl("person-kind")}>{personKind(key)}</span>
-                                <span className={cl("person-name")}>{personName(key)}</span>
-                                <span className={cl("person-count")}>{count} mesaj</span>
+                    <div className={cl("stat")}>
+                        <b>{total.messages ? `${String(busiestHour).padStart(2, "0")}:00` : "–"}</b>
+                        <span>en çok yazdığın saat</span>
+                    </div>
+                    {single
+                        ? (
+                            <div className={cl("stat")}>
+                                <b>{single.first ? `${moment(single.first).format("HH:mm")} – ${moment(single.last).format("HH:mm")}` : "–"}</b>
+                                <span>ilk ve son etkinlik</span>
                             </div>
-                        ))
-                        : <div className={cl("empty")}>Bugün henüz mesaj göndermedin.</div>}
+                        )
+                        : (
+                            <div className={cl("stat")}>
+                                <b>{Math.round(total.messages / keys.length)}</b>
+                                <span>günlük ortalama mesaj · {activeDays}/{keys.length} gün aktif</span>
+                            </div>
+                        )}
                 </div>
-                <Bars title="Son 7 gün · ses" week={week} value={d => d.voice} label={d => d.voice < 3_600_000 ? `${Math.floor(d.voice / 60_000)}dk` : `${(d.voice / 3_600_000).toFixed(1)}sa`} />
-                <Bars title="Son 7 gün · gönderilen mesaj" week={week} value={d => d.messages} label={d => String(d.messages)} />
+                <div className={cl("grid")}>
+                    <Columns title="Saatlere göre mesaj" values={total.hours} names={hourNames} label={String} highlight={total.messages ? busiestHour : undefined} />
+                    <Columns title="Saatlere göre ses" values={total.voiceHours} names={hourNames} label={shortDuration} />
+                </div>
+                <div className={cl("grid")}>
+                    <Ranking title="En çok yazdıkların" rows={top(total.people, 8)} name={personName} tag={personKind} value={n => `${n} mesaj`} empty="Bu dönemde mesaj göndermedin." />
+                    <Ranking title="En çok kaldığın ses kanalları" rows={top(total.channels, 8)} name={channelName} value={formatVoice} empty="Bu dönemde seste kalmadın." />
+                </div>
+                <Ranking title="Oyunlar" rows={top(total.games, 8)} name={n => n} value={formatVoice} empty="Bu dönemde oyun algılanmadı. Oyun algılama arRPC ile çalışır." />
+                <div className={cl("grid")}>
+                    <Columns title={`${keys.length > 7 ? "Son 30 gün" : "Son 7 gün"} · ses`} values={trend.map(d => d.voice)} names={trendNames} label={shortDuration} />
+                    <Columns title={`${keys.length > 7 ? "Son 30 gün" : "Son 7 gün"} · mesaj`} values={trend.map(d => d.messages)} names={trendNames} label={String} />
+                </div>
             </div>
         </div>
     );

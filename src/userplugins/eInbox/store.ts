@@ -10,6 +10,7 @@ export const ROUTE = "/ewog-raporlar";
 export const CATEGORIES = {
     mention: { name: "Etiketler ve kelimeler", icon: "@", color: "#5865f2" },
     friends: { name: "Arkadaşlık", icon: "👥", color: "#00a884" },
+    watch: { name: "İzleme listesi", icon: "👀", color: "#9b59b6" },
     profiles: { name: "Profil değişiklikleri", icon: "🪪", color: "#1abc9c" },
     servers: { name: "Sunucular ve gruplar", icon: "🏠", color: "#e67e22" },
     moderation: { name: "Susturma ve zaman aşımı", icon: "🔇", color: "#ed4245" },

@@ -1,0 +1,1 @@
+`patterns.json` ve `deasciify.ts` içindeki algoritma, Deniz Yuret'in Emacs Turkish Extension çalışmasından Mustafa Emre Acer'in JavaScript'e aktardığı ve Ustun Ozgur'un `turkish-deasciifier` paketiyle (ISC lisansı) yayımladığı deasciifier'a dayanır.
