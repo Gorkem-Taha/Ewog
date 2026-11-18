@@ -165,10 +165,10 @@ async function endFocus() {
     if (StatusSetting.getSetting() === "dnd" && session.savedStatus !== "dnd") await StatusSetting.updateSetting(session.savedStatus);
 
     const { mentions, dms, dmUsers, requests } = session;
-    const missed = mentions || dms || requests
-        ? `Sen odaktayken **${mentions}** etiket, **${dmUsers.length}** kişiden **${dms}** DM ve **${requests}** arkadaşlık isteği geldi.`
-        : "Sen odaktayken bir şey kaçırmadın.";
-    await addReport({ text: `**${formatDurationMs(Date.now() - session.start)}** süren odak oturumu bitti. ${missed}`, category: "focus" });
+    const lines = mentions || dms || requests
+        ? [`@ ${mentions} etiket`, `💬 ${dms} DM (${dmUsers.length} kişiden)`, `👥 ${requests} arkadaşlık isteği`]
+        : ["Sen odaktayken bir şey kaçırmadın."];
+    await addReport({ title: "Odak oturumu bitti", tone: "success", text: `**${formatDurationMs(Date.now() - session.start)}** sürdü.`, lines, category: "focus" });
 }
 
 function FocusIcon(props: SVGProps<SVGSVGElement>) {

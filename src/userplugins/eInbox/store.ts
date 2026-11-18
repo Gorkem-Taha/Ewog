@@ -24,6 +24,21 @@ export const CATEGORIES = {
 export type Category = keyof typeof CATEGORIES;
 export const CATEGORY_KEYS = Object.keys(CATEGORIES) as Category[];
 
+export const TONES = {
+    mention: "#3ba55d",
+    role: "#ed4245",
+    everyone: "#f0b232",
+    reply: "#00a8fc",
+    keyword: "#a970ff",
+    danger: "#ed4245",
+    warning: "#f0b232",
+    success: "#3ba55d",
+    info: "#00a8fc",
+    neutral: "#949ba4"
+} as const;
+
+export type Tone = keyof typeof TONES;
+
 export interface ReportMember {
     id: string;
     name: string;
@@ -35,6 +50,7 @@ export interface Report {
     id: string;
     time: number;
     title?: string;
+    tone?: Tone;
     text: string;
     lines?: string[];
     members?: ReportMember[];
@@ -129,6 +145,7 @@ export async function addReport(report: NewReport, { silent = false } = {}) {
         title: hideContent ? "Ewog" : title ? `${CATEGORIES[report.category ?? "other"].icon} ${title}` : `Ewog · ${CATEGORIES[report.category ?? "other"].name}`,
         body: hideContent ? "Yeni bir rapor var." : body,
         icon: hideContent ? undefined : report.avatarUrl,
+        color: report.tone && !hideContent ? TONES[report.tone] : undefined,
         onClick: () => jumpTo(jump ?? ROUTE)
     });
 }

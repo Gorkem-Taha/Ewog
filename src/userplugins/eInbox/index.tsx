@@ -6,7 +6,7 @@ import definePlugin from "@utils/types";
 import { renderInboxLink, renderInboxPage } from "./InboxPage";
 import { loadInbox, ROUTE, settings } from "./store";
 
-export { addReport, type Category, type NewReport, type ReportMember } from "./store";
+export { addReport, type Category, type NewReport, type ReportMember, type Tone } from "./store";
 
 export default definePlugin({
     name: "EInbox",

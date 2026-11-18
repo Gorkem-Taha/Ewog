@@ -66,7 +66,10 @@ async function fireDue() {
 
     for (const r of list.filter(r => r.due <= now)) {
         await addReport({
-            text: `Hatırlatıcı: **${r.author}** kişisinin ${r.place} mesajı: “${r.snippet}”${now - r.due > LATE_AFTER ? " (Discord kapalıyken zamanı geldi)" : ""}`,
+            title: `Hatırlatma: ${r.author} kişisinin mesajı`,
+            tone: "info",
+            text: r.place.replace(/ kanalındaki$/, "").replace(/ grubundaki$/, " grubu").replace(/^özel mesajdaki$/, "Özel mesaj"),
+            lines: [`“${r.snippet}”`, ...now - r.due > LATE_AFTER ? ["Zamanı Discord kapalıyken geldi."] : []],
             category: "reminder",
             userId: r.authorId,
             avatarUrl: r.avatarUrl,
@@ -76,9 +79,9 @@ async function fireDue() {
 }
 
 function placeOf(channel: Channel) {
-    if (channel.guild_id) return `**${GuildStore.getGuild(channel.guild_id)?.name ?? "bir sunucu"}** › **#${channel.name}** kanalındaki`;
-    if (channel.type === ChannelType.GROUP_DM) return `**${channel.name || "grup"}** grubundaki`;
-    return "özel mesajdaki";
+    if (channel.guild_id) return `**${GuildStore.getGuild(channel.guild_id)?.name ?? "bir sunucu"}** › **#${channel.name}**`;
+    if (channel.type === ChannelType.GROUP_DM) return `**${channel.name || "grup"}** grubu`;
+    return "Özel mesaj";
 }
 
 async function addReminder(message: Message, channel: Channel, due: number) {

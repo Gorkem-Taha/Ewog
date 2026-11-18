@@ -70,10 +70,10 @@ function currentFriends() {
     return snap;
 }
 
-function describe(change: Change, fallbackName: string) {
-    if (change.field === "username") return `kullanıcı adını **@${change.from}** yerine **@${change.to}** yaptı.`;
-    if (change.field === "globalName") return `görünen adını **${change.from ?? fallbackName}** yerine **${change.to ?? fallbackName}** yaptı.`;
-    return "profil resmini değiştirdi.";
+function describe(change: Change, name: string, username: string) {
+    if (change.field === "username") return { title: `${name} kullanıcı adını değiştirdi`, text: `**@${change.from}** → **@${change.to}**` };
+    if (change.field === "globalName") return { title: `${username} görünen adını değiştirdi`, text: `**${change.from ?? username}** → **${change.to ?? username}**` };
+    return { title: `${name} profil resmini değiştirdi`, text: `@${username}` };
 }
 
 async function compare() {
@@ -116,7 +116,9 @@ async function compare() {
         const user = UserStore.getUser(id);
         const name = user.globalName ?? user.username;
         await addReport({
-            text: `**${name}** (@${user.username}) ${describe(change, user.username)}${offline ? " (Discord kapalıyken)" : ""}`,
+            ...describe(change, name, user.username),
+            tone: "info",
+            lines: offline ? ["Discord kapalıyken değişti."] : undefined,
             category: "profiles",
             userId: id,
             avatarUrl: user.getAvatarURL(undefined, 64, false)

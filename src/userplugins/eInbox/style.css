@@ -296,10 +296,19 @@
     color: var(--einbox-link);
 }
 
+.vc-einbox-bubble.vc-einbox-toned {
+    border-left: 3px solid var(--einbox-tone);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--einbox-tone) 10%, var(--einbox-bubble)), var(--einbox-bubble) 60%);
+}
+
 .vc-einbox-bubble-title {
     margin-bottom: 2px;
     font-size: 15px;
     font-weight: 700;
+}
+
+.vc-einbox-toned .vc-einbox-bubble-title {
+    color: var(--einbox-tone);
 }
 
 .vc-einbox-line {

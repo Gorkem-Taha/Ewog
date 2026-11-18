@@ -45,7 +45,10 @@ async function checkSessions() {
     for (const s of sessions.filter(s => !known.includes(s.id_hash))) {
         const where = [s.client_info?.os, s.client_info?.platform, s.client_info?.location].filter(Boolean).join(" · ") || "bilinmeyen cihaz";
         await addReport({
-            text: `**Hesabına yeni bir cihazdan giriş yapıldı:** ${where}. Sen değilsen hemen şifreni değiştir ve Ayarlar > Cihazlar bölümünden bu oturumu kapat.`,
+            title: "Yeni bir cihazdan giriş yapıldı",
+            tone: "danger",
+            text: `**${where}**`,
+            lines: ["Sen değilsen hemen şifreni değiştir ve Ayarlar > Cihazlar bölümünden bu oturumu kapat."],
             category: "privacy",
             jump: ROUTE
         });
@@ -69,12 +72,15 @@ async function checkAndReport() {
     const audit = await runAudit();
     const count = (level: string) => audit.findings.filter(f => f.level === level).length;
     const fresh = audit.findings.filter(f => f.title.startsWith("Yeni "));
-    const parts = [`Puan **${audit.score}/100**`, `${count("risk")} risk`, `${count("warn")} uyarı`, `${count("info")} bilgi`];
-    const news = fresh.length ? ` Yeni: ${fresh.map(f => f.detail.split(".")[0]).join("; ")}.` : "";
-    const failed = audit.failed.length ? ` Alınamayanlar: ${audit.failed.join(", ")}.` : "";
+    const lines = [
+        `⛔ ${count("risk")} risk · ⚠️ ${count("warn")} uyarı · ℹ️ ${count("info")} bilgi`,
+        ...fresh.map(f => `Yeni: ${f.detail.split(".")[0]}`),
+        ...audit.failed.length ? [`Alınamayanlar: ${audit.failed.join(", ")}`] : []
+    ];
+    const tone = audit.score >= 80 ? "success" : audit.score >= 50 ? "warning" : "danger";
 
     await addReport(
-        { text: `${isFirst ? "İlk" : "Günlük"} gizlilik denetimi tamamlandı. ${parts.join(", ")}.${news}${failed}`, category: "privacy", jump: ROUTE },
+        { title: `${isFirst ? "İlk" : "Günlük"} gizlilik denetimi`, tone, text: `Puan **${audit.score}/100**`, lines, category: "privacy", jump: ROUTE },
         { silent: !count("risk") && !fresh.length }
     );
 }

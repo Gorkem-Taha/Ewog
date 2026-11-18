@@ -68,9 +68,9 @@ async function sendSummary() {
     const played = Object.values(day.games).reduce((a, b) => a + b, 0);
     if (!day.voice && !day.messages && !played) return;
 
-    const parts = [`**${formatVoice(day.voice)}** seste kaldın`, `**${day.messages}** mesaj gönderdin`];
-    if (played) parts.push(`**${formatVoice(played)}** oyun oynadın`);
-    await addReport({ text: `Dünün özeti: ${parts.join(", ")}.`, category: "other" });
+    const lines = [`🔊 ${formatVoice(day.voice)} seste`, `💬 ${day.messages} mesaj`];
+    if (played) lines.push(`🎮 ${formatVoice(played)} oyunda`);
+    await addReport({ title: "Dünün özeti", tone: "info", text: `**${moment(yesterday).format("D MMMM dddd")}**`, lines, category: "other" });
 }
 
 interface RawMessage {

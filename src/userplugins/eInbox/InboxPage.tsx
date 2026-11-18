@@ -10,10 +10,10 @@ import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
 import { findComponentByCodeLazy } from "@webpack";
 import { Alerts, Clickable, moment, React, Tooltip, useEffect, useRef, useState } from "@webpack/common";
-import type { ComponentType, SVGProps } from "react";
+import type { ComponentType, CSSProperties, SVGProps } from "react";
 
 import { PaneHeader } from "./PaneHeader";
-import { CATEGORIES, Category, CATEGORY_KEYS, categoryOf, clearReports, deleteReport, isUnread, jumpTo, markSeen, Report, ROUTE, useInbox } from "./store";
+import { CATEGORIES, Category, CATEGORY_KEYS, categoryOf, clearReports, deleteReport, isUnread, jumpTo, markSeen, Report, ROUTE, TONES, useInbox } from "./store";
 import { VIEW_META } from "./viewMeta";
 
 const cl = classNameFactory("vc-einbox-");
@@ -138,7 +138,7 @@ function ReportRow({ report, showCategory }: { report: Report; showCategory: boo
             {avatarUrl && userId
                 ? <img className={cl("avatar")} src={avatarUrl} alt="" onClick={() => openUserProfile(userId)} />
                 : <div className={cl("avatar", "avatar-ewog")}>E</div>}
-            <div className={cl("bubble")}>
+            <div className={cl("bubble", { toned: Boolean(report.tone) })} style={report.tone ? { "--einbox-tone": TONES[report.tone] } as CSSProperties : undefined}>
                 {showCategory ? <div className={cl("bubble-category")}>{CATEGORIES[categoryOf(report)].name}</div> : null}
                 {report.title ? <div className={cl("bubble-title")}>{report.title}</div> : null}
                 {jump

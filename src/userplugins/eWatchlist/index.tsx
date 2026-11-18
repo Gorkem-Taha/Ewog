@@ -4,7 +4,7 @@ import type { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { definePluginSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import type { User } from "@ewog/discord-types";
-import { addReport, type ReportMember } from "@userplugins/eInbox";
+import { addReport, type ReportMember, type Tone } from "@userplugins/eInbox";
 import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import definePlugin, { OptionType } from "@utils/types";
@@ -89,6 +89,7 @@ function baseline(id: string) {
 
 interface ReportDetails {
     title: string;
+    tone: Tone;
     text: string;
     lines?: string[];
     members?: ReportMember[];
@@ -196,6 +197,7 @@ export default definePlugin({
                     const stayed = prev.since ? `${formatSpan(Date.now() - prev.since)} seste kaldı.` : undefined;
                     await report(userId, `leave:${from}`, name => ({
                         title: channelId ? `${name} kanal değiştirdi` : `${name} sesten çıktı`,
+                        tone: "neutral",
                         text: place(from),
                         lines: stayed ? [stayed] : undefined,
                         jump: `/channels/${prevGuild}/${from}`
@@ -207,6 +209,7 @@ export default definePlugin({
                 if (settings.store.voice && moved) {
                     await report(userId, `voice:${channelId}`, name => ({
                         title: `${name} sese girdi`,
+                        tone: "success",
                         text: place(channelId),
                         lines: [roomAge(channelId)],
                         members: roomMembers(channelId, userId),
@@ -216,6 +219,7 @@ export default definePlugin({
                 if (settings.store.stream && stream && !prev.stream) {
                     await report(userId, "stream", name => ({
                         title: `${name} yayın açtı`,
+                        tone: "danger",
                         text: place(channelId),
                         members: roomMembers(channelId, userId),
                         jump
@@ -235,11 +239,11 @@ export default definePlugin({
 
                 if (settings.store.games) {
                     for (const game of games.filter(g => !prevGames.includes(g))) {
-                        await report(id, `game:${game}`, name => ({ title: `${name} oyuna başladı`, text: `**${game}** oynuyor.` }));
+                        await report(id, `game:${game}`, name => ({ title: `${name} oyuna başladı`, tone: "info", text: `**${game}** oynuyor.` }));
                     }
                 }
                 if (settings.store.online && prevStatus === "offline" && status !== "offline") {
-                    await report(id, "online", name => ({ title: `${name} çevrimiçi oldu`, text: `@${UserStore.getUser(id).username} şu an ${STATUS_NAMES[status] ?? "çevrimiçi"}.` }));
+                    await report(id, "online", name => ({ title: `${name} çevrimiçi oldu`, tone: "success", text: `@${UserStore.getUser(id).username} şu an ${STATUS_NAMES[status] ?? "çevrimiçi"}.` }));
                 }
             }
         },
