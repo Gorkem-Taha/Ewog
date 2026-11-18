@@ -440,3 +440,90 @@
     color: var(--einbox-muted);
     background: var(--einbox-bar);
 }
+
+.vc-einbox-toolbar {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--einbox-line);
+}
+
+.vc-einbox-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.vc-einbox-filter {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 12.5px;
+    color: var(--einbox-muted);
+    background: var(--einbox-bubble);
+    cursor: pointer;
+}
+
+.vc-einbox-filter:hover {
+    color: var(--einbox-text);
+}
+
+.vc-einbox-filter.vc-einbox-selected {
+    color: var(--einbox-on-accent);
+    background: var(--einbox-accent);
+}
+
+.vc-einbox-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--einbox-tone);
+}
+
+.vc-einbox-search {
+    width: 220px;
+    max-width: 100%;
+}
+
+.vc-einbox-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.vc-einbox-action {
+    padding: 2px 10px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    color: var(--einbox-text);
+    background: color-mix(in srgb, var(--einbox-text) 8%, transparent);
+    cursor: pointer;
+}
+
+.vc-einbox-action:hover {
+    background: color-mix(in srgb, var(--einbox-text) 16%, transparent);
+}
+
+.vc-einbox-star {
+    font-size: 14px;
+    line-height: 1;
+    color: var(--einbox-muted);
+    opacity: 0;
+    cursor: pointer;
+}
+
+.vc-einbox-row:hover .vc-einbox-star,
+.vc-einbox-star.vc-einbox-starred {
+    opacity: 1;
+}
+
+.vc-einbox-star.vc-einbox-starred {
+    color: #f0b232;
+}

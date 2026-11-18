@@ -15,7 +15,7 @@ import { GuildStore, Menu, Modal, moment, openModal, showToast, TextInput, useSt
 
 const cl = classNameFactory("vc-ereminder-");
 
-interface Reminder {
+export interface Reminder {
     id: string;
     due: number;
     messageId: string;
@@ -41,7 +41,7 @@ const LIST_KEY = "EReminder_list";
 const MAX_TIMEOUT = 3_600_000;
 const LATE_AFTER = 120_000;
 
-const useReminders: ReminderHook = proxyLazy(() => zustandCreate(() => ({ list: [] })));
+export const useReminders: ReminderHook = proxyLazy(() => zustandCreate(() => ({ list: [] })));
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -84,11 +84,14 @@ function placeOf(channel: Channel) {
     return "Özel mesaj";
 }
 
-async function addReminder(message: Message, channel: Channel, due: number) {
+export async function remind(data: Omit<Reminder, "id" | "due">, due: number) {
+    await save([...useReminders.getState().list, { ...data, id: `${Date.now()}-${data.messageId}`, due }]);
+    showToast({ text: `Hatırlatıcı kuruldu: ${moment(due).format("D MMMM HH:mm")}`, variant: "success" });
+}
+
+function addReminder(message: Message, channel: Channel, due: number) {
     const { author } = message;
-    await save([...useReminders.getState().list, {
-        id: `${Date.now()}-${message.id}`,
-        due,
+    return remind({
         messageId: message.id,
         authorId: author.id,
         author: author.globalName ?? author.username,
@@ -96,8 +99,7 @@ async function addReminder(message: Message, channel: Channel, due: number) {
         place: placeOf(channel),
         snippet: snippet(message.content),
         jump: `/channels/${channel.guild_id || "@me"}/${channel.id}/${message.id}`
-    }]);
-    showToast({ text: `Hatırlatıcı kuruldu: ${moment(due).format("D MMMM HH:mm")}`, variant: "success" });
+    }, due);
 }
 
 function cancelReminder(id: string) {
@@ -150,7 +152,7 @@ function CustomModal({ message, channel, ...props }: RenderModalProps & { messag
     );
 }
 
-const PRESETS = [
+export const PRESETS = [
     { id: "15m", label: "15 dakika sonra", due: () => Date.now() + 15 * 60_000 },
     { id: "1h", label: "1 saat sonra", due: () => Date.now() + 3_600_000 },
     { id: "3h", label: "3 saat sonra", due: () => Date.now() + 3 * 3_600_000 },

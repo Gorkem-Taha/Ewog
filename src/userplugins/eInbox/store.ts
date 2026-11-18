@@ -18,6 +18,8 @@ export const CATEGORIES = {
     reminder: { name: "Hatırlatıcılar", icon: "⏰", color: "#f1c40f" },
     focus: { name: "Odak oturumları", icon: "🎯", color: "#3498db" },
     privacy: { name: "Gizlilik", icon: "🛡️", color: "#16a085" },
+    dms: { name: "DM değişiklikleri", icon: "✏️", color: "#e91e63" },
+    digest: { name: "Sabah özetleri", icon: "☀️", color: "#f39c12" },
     other: { name: "Diğer", icon: "E", color: "#9214c4" }
 } as const;
 
@@ -54,6 +56,7 @@ export interface Report {
     text: string;
     lines?: string[];
     members?: ReportMember[];
+    starred?: boolean;
     category?: Category;
     userId?: string;
     avatarUrl?: string;
@@ -94,7 +97,8 @@ export const categoryOf = (report: Report): Category => report.category ?? "othe
 export const isUnread = (report: Report, lastSeen: LastSeen) => report.time > (lastSeen[categoryOf(report)] ?? 0);
 
 function saveReports(all: Report[]) {
-    const reports = all.slice(-MAX_REPORTS);
+    const keep = new Set(all.filter(r => !r.starred).slice(-MAX_REPORTS));
+    const reports = all.filter(r => r.starred || keep.has(r));
     useInbox.setState({ reports });
     return DataStore.set(REPORTS_KEY, reports);
 }
@@ -150,12 +154,16 @@ export async function addReport(report: NewReport, { silent = false } = {}) {
     });
 }
 
+export function toggleStar(id: string) {
+    return saveReports(useInbox.getState().reports.map(r => r.id === id ? { ...r, starred: !r.starred } : r));
+}
+
 export function deleteReport(id: string) {
     return saveReports(useInbox.getState().reports.filter(r => r.id !== id));
 }
 
 export function clearReports(category: Category | null) {
-    return saveReports(category ? useInbox.getState().reports.filter(r => categoryOf(r) !== category) : []);
+    return saveReports(useInbox.getState().reports.filter(r => r.starred || (category !== null && categoryOf(r) !== category)));
 }
 
 export function markSeen(categories: Category[]) {

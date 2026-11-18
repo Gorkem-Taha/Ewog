@@ -2,23 +2,27 @@ import { isPluginEnabled } from "@api/PluginManager";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { TrashIcon } from "@components/Icons";
+import AwaitingView from "@userplugins/eAwaiting/AwaitingView";
 import DailyView from "@userplugins/eDaily/DailyView";
 import { isHiddenTarget, useConcealKey } from "@userplugins/eLock/state";
 import FilesView from "@userplugins/eMetadata/FilesView";
 import PrivacyView from "@userplugins/ePrivacyAudit/PrivacyView";
+import { PRESETS } from "@userplugins/eReminder";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
 import { findComponentByCodeLazy } from "@webpack";
-import { Alerts, Clickable, moment, React, Tooltip, useEffect, useRef, useState } from "@webpack/common";
+import { Alerts, Clickable, ContextMenuApi, Menu, moment, React, TextInput, Tooltip, useEffect, useRef, useState } from "@webpack/common";
 import type { ComponentType, CSSProperties, SVGProps } from "react";
 
+import { parseJump, remindAbout, replyTo } from "./actions";
 import { PaneHeader } from "./PaneHeader";
-import { CATEGORIES, Category, CATEGORY_KEYS, categoryOf, clearReports, deleteReport, isUnread, jumpTo, markSeen, Report, ROUTE, TONES, useInbox } from "./store";
+import { CATEGORIES, Category, CATEGORY_KEYS, categoryOf, clearReports, deleteReport, isUnread, jumpTo, markSeen, Report, ROUTE, toggleStar, type Tone, TONES, useInbox } from "./store";
 import { VIEW_META } from "./viewMeta";
 
 const cl = classNameFactory("vc-einbox-");
 
 const SPECIAL_VIEWS = {
+    awaiting: { ...VIEW_META.awaiting, Component: AwaitingView },
     daily: { ...VIEW_META.daily, Component: DailyView },
     audit: { ...VIEW_META.audit, Component: PrivacyView },
     files: { ...VIEW_META.files, Component: FilesView }
@@ -130,8 +134,32 @@ function ChatItem({ view, reports, selected, onSelect }: { view: Category | "all
     );
 }
 
+const TONE_NAMES: Record<Tone, string> = {
+    mention: "Doğrudan etiket",
+    role: "Rol etiketi",
+    everyone: "@everyone",
+    reply: "Yanıt",
+    keyword: "Kelime",
+    danger: "Önemli",
+    warning: "Uyarı",
+    success: "Olumlu",
+    info: "Bilgi",
+    neutral: "Diğer"
+};
+
+function openRemindMenu(event: React.MouseEvent, report: Report) {
+    ContextMenuApi.openContextMenu(event, () => (
+        <Menu.Menu navId="vc-einbox-remind" onClose={ContextMenuApi.closeContextMenu}>
+            {PRESETS.filter(p => p.show?.() ?? true).map(p => (
+                <Menu.MenuItem key={p.id} id={`vc-einbox-remind-${p.id}`} label={p.label} action={() => remindAbout(report, p.due())} />
+            ))}
+        </Menu.Menu>
+    ));
+}
+
 function ReportRow({ report, showCategory }: { report: Report; showCategory: boolean; }) {
     const { userId, avatarUrl, jump } = report;
+    const messageLink = parseJump(jump) ? jump : undefined;
 
     return (
         <div className={cl("row")}>
@@ -162,8 +190,23 @@ function ReportRow({ report, showCategory }: { report: Report; showCategory: boo
                 {userId
                     ? <Clickable className={cl("id")} onClick={() => copyWithToast(userId, "Kullanıcı kimliği kopyalandı.")}>ID: {userId}</Clickable>
                     : null}
+                {messageLink
+                    ? (
+                        <div className={cl("actions")}>
+                            <Clickable className={cl("action")} onClick={() => void replyTo(messageLink)}>↩ Yanıtla</Clickable>
+                            {isPluginEnabled("EReminder") ? <Clickable className={cl("action")} onClick={e => openRemindMenu(e, report)}>⏰ Sonra hatırlat</Clickable> : null}
+                        </div>
+                    )
+                    : null}
                 <div className={cl("meta")}>
                     <span>{moment(report.time).format("HH:mm")}</span>
+                    <Tooltip text={report.starred ? "Yıldızı kaldır" : "Yıldızla"}>
+                        {tooltipProps => (
+                            <Clickable {...tooltipProps} className={cl("star", { starred: Boolean(report.starred) })} onClick={() => toggleStar(report.id)}>
+                                {report.starred ? "★" : "☆"}
+                            </Clickable>
+                        )}
+                    </Tooltip>
                     <Tooltip text="Raporu sil">
                         {tooltipProps => (
                             <Clickable {...tooltipProps} className={cl("delete")} onClick={() => deleteReport(report.id)}>
@@ -177,8 +220,19 @@ function ReportRow({ report, showCategory }: { report: Report; showCategory: boo
     );
 }
 
+type Filter = "all" | "starred" | Tone;
+
+const searchText = (r: Report) => [r.title, r.text, ...r.lines ?? [], ...r.members?.map(m => m.name) ?? []].join(" ").replaceAll("**", "").toLocaleLowerCase("tr");
+
 function Conversation({ view, reports }: { view: Category | "all"; reports: Report[]; }) {
-    const visible = view === "all" ? reports : reports.filter(r => categoryOf(r) === view);
+    const [query, setQuery] = useState("");
+    const [filter, setFilter] = useState<Filter>("all");
+    const inView = view === "all" ? reports : reports.filter(r => categoryOf(r) === view);
+    const tones = [...new Set(inView.map(r => r.tone).filter((t): t is Tone => Boolean(t)))];
+    const search = query.trim().toLocaleLowerCase("tr");
+    const visible = inView
+        .filter(r => filter === "all" || (filter === "starred" ? r.starred : r.tone === filter))
+        .filter(r => !search || searchText(r).includes(search));
     const messagesRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -193,6 +247,20 @@ function Conversation({ view, reports }: { view: Category | "all"; reports: Repo
                     Sohbeti temizle
                 </Button>
             </PaneHeader>
+            <div className={cl("toolbar")}>
+                <div className={cl("filters")}>
+                    <Clickable className={cl("filter", { selected: filter === "all" })} onClick={() => setFilter("all")}>Tümü</Clickable>
+                    <Clickable className={cl("filter", { selected: filter === "starred" })} onClick={() => setFilter("starred")}>★ Yıldızlı</Clickable>
+                    {tones.map(t => (
+                        <Clickable key={t} className={cl("filter", { selected: filter === t })} style={{ "--einbox-tone": TONES[t] } as CSSProperties} onClick={() => setFilter(t)}>
+                            <span className={cl("dot")} />{TONE_NAMES[t]}
+                        </Clickable>
+                    ))}
+                </div>
+                <div className={cl("search")}>
+                    <TextInput value={query} onChange={setQuery} placeholder="Raporlarda ara" />
+                </div>
+            </div>
             <div ref={messagesRef} className={cl("messages")}>
                 {visible.length
                     ? visible.map((report, i) => (
@@ -203,7 +271,7 @@ function Conversation({ view, reports }: { view: Category | "all"; reports: Repo
                             <ReportRow report={report} showCategory={view === "all"} />
                         </React.Fragment>
                     ))
-                    : <div className={cl("empty")}>Bu sohbette henüz rapor yok.</div>}
+                    : <div className={cl("empty")}>{inView.length ? "Bu filtreye uyan rapor yok." : "Bu sohbette henüz rapor yok."}</div>}
             </div>
             <div className={cl("footer")}>Bu sohbete sadece Ewog yazabilir.</div>
         </div>

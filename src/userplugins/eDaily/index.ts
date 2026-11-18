@@ -1,6 +1,7 @@
 import "./style.css";
 
 import * as DataStore from "@api/DataStore";
+import { isPluginEnabled } from "@api/PluginManager";
 import { definePluginSettings } from "@api/Settings";
 import { ChannelType } from "@ewog/discord-types/enums";
 import { addReport } from "@userplugins/eInbox";
@@ -59,7 +60,7 @@ async function setVoice(channelId: string | null | undefined) {
 
 async function sendSummary() {
     const yesterday = dayKey(Date.now() - 86_400_000);
-    if (!settings.store.summary || await DataStore.get<string>(LAST_SUMMARY_KEY) === yesterday) return;
+    if (!settings.store.summary || isPluginEnabled("EMorning") || await DataStore.get<string>(LAST_SUMMARY_KEY) === yesterday) return;
     await DataStore.set(LAST_SUMMARY_KEY, yesterday);
 
     const raw = useDaily.getState().days[yesterday];
