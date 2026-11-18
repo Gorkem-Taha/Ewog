@@ -7,7 +7,7 @@ import { findComponentByCodeLazy } from "@webpack";
 import { Alerts, Clickable, Modal, moment, openModal, React, Tooltip, useEffect, useRef } from "@webpack/common";
 import type { ComponentType, SVGProps } from "react";
 
-import { clearReports, deleteReport, markSeen, Report, useInbox } from "./store";
+import { clearReports, deleteReport, jumpTo, markSeen, Report, useInbox } from "./store";
 
 const cl = classNameFactory("vc-einbox-");
 
@@ -52,8 +52,8 @@ function confirmClear() {
     });
 }
 
-function ReportRow({ report }: { report: Report; }) {
-    const { userId, avatarUrl } = report;
+function ReportRow({ report, onClose }: { report: Report; onClose(): void; }) {
+    const { userId, avatarUrl, jump } = report;
 
     return (
         <div className={cl("row")}>
@@ -61,7 +61,13 @@ function ReportRow({ report }: { report: Report; }) {
                 ? <img className={cl("avatar")} src={avatarUrl} alt="" onClick={() => openUserProfile(userId)} />
                 : <div className={cl("avatar", "avatar-ewog")}>E</div>}
             <div className={cl("bubble")}>
-                <div className={cl("text")}>{renderText(report.text)}</div>
+                {jump
+                    ? (
+                        <Clickable className={cl("text", "jump")} onClick={() => { onClose(); jumpTo(jump); }}>
+                            {renderText(report.text)}
+                        </Clickable>
+                    )
+                    : <div className={cl("text")}>{renderText(report.text)}</div>}
                 {userId
                     ? <Clickable className={cl("id")} onClick={() => copyWithToast(userId, "Kullanıcı kimliği kopyalandı.")}>ID: {userId}</Clickable>
                     : null}
@@ -104,7 +110,7 @@ function InboxModal(props: RenderModalProps) {
                             {i === 0 || dayLabel(reports[i - 1].time) !== dayLabel(report.time)
                                 ? <div className={cl("day")}><span>{dayLabel(report.time)}</span></div>
                                 : null}
-                            <ReportRow report={report} />
+                            <ReportRow report={report} onClose={props.onClose} />
                         </React.Fragment>
                     ))
                     : <div className={cl("empty")}>Henüz rapor yok. Biri seni arkadaşlıktan çıkardığında ya da bir sunucudan attığında burada göreceksin.</div>}

@@ -95,3 +95,12 @@
     font-size: 14px;
     color: #8696a0;
 }
+
+.vc-einbox-jump {
+    cursor: pointer;
+}
+
+.vc-einbox-jump:hover {
+    text-decoration: underline;
+    text-decoration-color: #8696a0;
+}

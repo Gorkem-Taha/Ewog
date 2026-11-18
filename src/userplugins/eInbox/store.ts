@@ -3,7 +3,7 @@ import { showNotification } from "@api/Notifications";
 import { definePluginSettings } from "@api/Settings";
 import { proxyLazy } from "@utils/lazy";
 import { OptionType } from "@utils/types";
-import { zustandCreate } from "@webpack/common";
+import { NavigationRouter, zustandCreate } from "@webpack/common";
 
 import { openInbox } from "./InboxModal";
 
@@ -13,6 +13,7 @@ export interface Report {
     text: string;
     userId?: string;
     avatarUrl?: string;
+    jump?: string;
 }
 
 export type NewReport = Omit<Report, "id" | "time">;
@@ -61,9 +62,13 @@ export async function addReport(report: NewReport) {
             title: "Ewog",
             body: report.text.replaceAll("**", ""),
             icon: report.avatarUrl,
-            onClick: openInbox
+            onClick: report.jump ? () => jumpTo(report.jump) : openInbox
         });
     }
+}
+
+export function jumpTo(path: string | undefined) {
+    if (path) NavigationRouter.transitionTo(path);
 }
 
 export function deleteReport(id: string) {
