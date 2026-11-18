@@ -1,16 +1,18 @@
 import "./style.css";
 
-import * as DataStore from "@api/DataStore";
 import { definePluginSettings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
-import { VoiceState } from "@ewog/discord-types";
+import { Channel, FluxStore, VoiceState } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import { useFixedTimer } from "@utils/react";
 import definePlugin, { OptionType } from "@utils/types";
-import { UserStore, useStateFromStores, VoiceStateStore } from "@webpack/common";
+import { findStoreLazy } from "@webpack";
+import { ChannelStore, UserStore, useStateFromStores, VoiceStateStore } from "@webpack/common";
 
 const cl = classNameFactory("vc-evoicetime-");
+
+const VoiceChannelStartTimeStore: FluxStore & { getStartTime(channel: Channel | undefined): number | undefined; } = findStoreLazy("VoiceChannelStartTimeStore");
 
 const settings = definePluginSettings({
     showSelf: {
@@ -27,10 +29,6 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>();
-let restored = new Map<string, Session>();
-const STORE_KEY = "EVoiceTime_sessions";
-const MAX_OFFLINE_GAP = 15 * 60_000;
-let saveInterval: ReturnType<typeof setInterval> | undefined;
 
 function track(userId: string, channelId: string | null | undefined, exact: boolean) {
     if (!channelId) {
@@ -38,8 +36,7 @@ function track(userId: string, channelId: string | null | undefined, exact: bool
         return;
     }
     if (sessions.get(userId)?.channelId === channelId) return;
-    const previous = restored.get(userId);
-    sessions.set(userId, !exact && previous?.channelId === channelId ? previous : { channelId, since: Date.now(), exact });
+    sessions.set(userId, { channelId, since: Date.now(), exact });
 }
 
 function trackEveryone() {
@@ -48,16 +45,6 @@ function trackEveryone() {
             track(state.userId, state.channelId, false);
         }
     }
-}
-
-async function restore() {
-    const saved = await DataStore.get<{ savedAt: number; sessions: [string, Session][]; }>(STORE_KEY);
-    if (saved && Date.now() - saved.savedAt <= MAX_OFFLINE_GAP) restored = new Map(saved.sessions);
-    trackEveryone();
-}
-
-function save() {
-    return DataStore.set(STORE_KEY, { savedAt: Date.now(), sessions: [...sessions] });
 }
 
 function formatDuration(ms: number) {
@@ -69,20 +56,38 @@ function formatDuration(ms: number) {
     return rest ? `${hours} sa ${rest} dk` : `${hours} sa`;
 }
 
+function describe(session: Session, now: number, channelStart: number | undefined, alone: boolean) {
+    const seen = now - session.since;
+    if (session.exact) return formatDuration(seen);
+    if (channelStart == null) return `≥ ${formatDuration(seen)}`;
+
+    const upper = now - channelStart;
+    if (alone) return `~${formatDuration(upper)}`;
+    if (upper - seen < 60_000) return formatDuration(upper);
+    return `${formatDuration(seen)} – ${formatDuration(upper)}`;
+}
+
 const VoiceTime = ErrorBoundary.wrap(({ userId }: { userId: string; }) => {
     const channelId = useStateFromStores([VoiceStateStore], () => VoiceStateStore.getVoiceStateForUser(userId)?.channelId);
+    const channelStart = useStateFromStores(
+        [VoiceChannelStartTimeStore, ChannelStore],
+        () => channelId ? VoiceChannelStartTimeStore.getStartTime(ChannelStore.getChannel(channelId)) : undefined,
+        [channelId]
+    );
+    const alone = useStateFromStores(
+        [VoiceStateStore],
+        () => channelId ? Object.keys(VoiceStateStore.getVoiceStatesForChannel(channelId)).length === 1 : false,
+        [channelId]
+    );
+    useFixedTimer({ interval: 30_000 });
+
     track(userId, channelId, false);
     const session = sessions.get(userId);
-    const elapsed = useFixedTimer({ interval: 30_000, initialTime: session?.since ?? Date.now() });
 
     if (!session) return null;
     if (!settings.store.showSelf && userId === UserStore.getCurrentUser().id) return null;
 
-    return (
-        <span className={cl("time")}>
-            {session.exact ? "" : "≥ "}{formatDuration(elapsed)}
-        </span>
-    );
+    return <span className={cl("time")}>{describe(session, Date.now(), channelStart, alone)}</span>;
 }, { noop: true });
 
 export default definePlugin({
@@ -103,7 +108,7 @@ export default definePlugin({
     ],
 
     flux: {
-        CONNECTION_OPEN: restore,
+        CONNECTION_OPEN: trackEveryone,
         VOICE_STATE_UPDATES({ voiceStates }: { voiceStates: VoiceState[]; }) {
             for (const state of voiceStates) {
                 track(state.userId, state.channelId, "oldChannelId" in state);
@@ -111,17 +116,10 @@ export default definePlugin({
         }
     },
 
-    start() {
-        restore();
-        saveInterval = setInterval(save, 60_000);
-    },
+    start: trackEveryone,
 
-    async stop() {
-        clearInterval(saveInterval);
-        saveInterval = undefined;
-        await save();
+    stop() {
         sessions.clear();
-        restored.clear();
     },
 
     renderTime(userId: string) {
