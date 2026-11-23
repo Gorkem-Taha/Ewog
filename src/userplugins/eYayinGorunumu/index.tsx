@@ -15,6 +15,8 @@ import type { Root } from "react-dom/client";
 const ACTIVE = "vc-eyayin-active";
 const PRIVATE = "vc-eyayin-private";
 const useBroadcast = proxyLazy(() => zustandCreate(() => ({ active: false })));
+export const isBroadcastActive = () => useBroadcast.getState().active;
+export const useBroadcastActive = () => useBroadcast(state => state.active);
 let container: HTMLDivElement | undefined;
 let root: Root | undefined;
 let lastChannel: string | undefined;
@@ -125,7 +127,7 @@ function suppressPreview(action: { type: string; }) {
 }
 
 function BroadcastButton() {
-    const active = useBroadcast(state => state.active);
+    const active = useBroadcastActive();
     const tooltip = active ? "Yayın için temiz görünümü kapat" : "Yayın için temiz görünümü aç";
     return <HeaderBarButton icon={EyeSlashIcon} tooltip={tooltip} aria-label={tooltip} selected={active} onClick={toggle} />;
 }

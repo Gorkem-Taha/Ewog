@@ -1,0 +1,44 @@
+.vc-esohbet {
+    display: grid;
+    gap: 12px;
+    color: var(--text-default, var(--text-normal));
+}
+
+html.vc-eyayin-active .vc-esohbet {
+    display: none;
+}
+
+.vc-esohbet-card {
+    display: grid;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--background-base-low, var(--background-secondary));
+}
+
+.vc-esohbet-card p {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.vc-esohbet-card-header,
+.vc-esohbet-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+}
+
+.vc-esohbet small {
+    color: var(--text-muted);
+}
+
+.vc-esohbet-tree {
+    display: grid;
+    gap: 8px;
+    margin-inline-start: 6px;
+    padding-inline-start: 10px;
+    border-inline-start: 1px solid var(--border-subtle);
+    list-style: none;
+}
