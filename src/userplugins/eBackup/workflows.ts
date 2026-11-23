@@ -1,3 +1,4 @@
+import { spaces } from "@userplugins/eCalismaAlanlari/state";
 import { versions } from "@userplugins/eDosyaTakip";
 import { tasks } from "@userplugins/eGorev";
 import { decisions } from "@userplugins/eKarar";
@@ -15,6 +16,11 @@ const number = (value: unknown) => typeof value === "number" && Number.isFinite(
 const optionalNumber = (value: unknown) => value == null || number(value);
 const path = (value: unknown) => typeof value === "string" && /^\/channels\/(@me|\d+)\/\d+\/\d+$/.test(value);
 const url = (value: unknown) => typeof value === "string" && /^https:\/\/(?:cdn\.discordapp\.com|media\.discordapp\.net)\//i.test(value);
+const workspacePin = (pin: unknown) => record(pin) && (pin.guildId === "@me" ? snowflake(pin.channelId) :
+    snowflake(pin.guildId) && (pin.channelId === undefined || snowflake(pin.channelId)));
+const workspaceTab = (tab: unknown) => record(tab) && typeof tab.compact === "boolean" &&
+    ((workspacePin(tab) && snowflake(tab.channelId)) || (tab.guildId === "@me" && typeof tab.channelId === "string" &&
+    /^__(friends|quests|message-requests|activity|shop|library|discovery|nitro|icymi)__$/.test(tab.channelId)));
 
 function collection<T>(
     key: string,
@@ -38,6 +44,12 @@ function collection<T>(
 }
 
 const collections = () => [
+    collection("ECalismaAlanlari", spaces.exportItems, items => spaces.importItems(items.map(item => ({ ...item, active: false })), item => `${item.ownerId}/${item.id}`),
+        space => snowflake(space.ownerId) && typeof space.id === "string" && /^[\da-f-]{36}$/i.test(space.id) &&
+            typeof space.name === "string" && space.name.trim().length > 0 && space.name.length <= 64 &&
+            typeof space.active === "boolean" && Array.isArray(space.pins) && space.pins.every(workspacePin) &&
+            record(space.layout) && typeof space.layout.selected === "number" && Number.isInteger(space.layout.selected) &&
+            Array.isArray(space.layout.tabs) && space.layout.selected >= -1 && space.layout.selected < space.layout.tabs.length && space.layout.tabs.every(workspaceTab)),
     collection("ETakip", followUps.exportItems, items => followUps.importItems(items, r => r.messageId),
         r => snowflake(r.messageId) && snowflake(r.channelId) && path(r.jump) && string(r.place) &&
             number(r.created) && number(r.due) && (r.closed === undefined || number(r.closed)) &&

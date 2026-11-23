@@ -5,6 +5,7 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import { TrashIcon } from "@components/Icons";
 import AwaitingView from "@userplugins/eAwaiting/AwaitingView";
 import { UnifiedSearchView } from "@userplugins/eBirlesikArama";
+import { WorkspacesView } from "@userplugins/eCalismaAlanlari";
 import DailyView from "@userplugins/eDaily/DailyView";
 import { dayKey, formatVoice, fullDay, useDaily } from "@userplugins/eDaily/store";
 import { FileVersionsView } from "@userplugins/eDosyaTakip";
@@ -37,6 +38,7 @@ import { VIEW_META } from "./viewMeta";
 const cl = classNameFactory("vc-einbox-");
 
 const SPECIAL_VIEWS = {
+    workspaces: { plugin: "ECalismaAlanlari", name: "Çalışma alanları", icon: "▣", color: "#4d769e", preview: "Sabit sohbetler, sunucular ve sekmeler", Component: WorkspacesView },
     calendar: { plugin: "ETakvim", name: "Takvim", icon: "▦", color: "#5966c7", preview: "İşler ve etkinlikler", Component: CalendarView },
     health: { plugin: "EDurum", name: "Ewog durumu", icon: "◉", color: "#487d76", preview: "Yedek, bildirim ve eklenti hataları", Component: StatusPane },
     userDetails: { plugin: "EKullaniciOzeti", name: "Kullanıcı özeti", icon: "◎", color: "#8566a2", preview: "Kullanıcı kimliğine göre geçmiş", Component: UserSummaryPane },

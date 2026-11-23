@@ -93,6 +93,48 @@ let hydratedUserId: string | undefined;
 let hydrationGeneration = 0;
 let saveQueue = Promise.resolve();
 
+export interface TabLayout {
+    tabs: Omit<ChannelTabsProps, "id" | "messageId">[];
+    selected: number;
+}
+
+let workspaceLayouts: {
+    load(userId: string): Promise<TabLayout | undefined>;
+    save(userId: string, layout: TabLayout): void;
+} | undefined;
+
+export function setWorkspaceLayouts(adapter: typeof workspaceLayouts) {
+    workspaceLayouts = adapter;
+}
+
+export function captureTabLayout(userId: string): TabLayout | undefined {
+    if (hydratedUserId !== userId) return;
+    const tabs = openTabs.filter(tab => /^\d{1,20}$/.test(tab.channelId) ||
+        /^__(friends|quests|message-requests|activity|shop|library|discovery|nitro|icymi)__$/.test(tab.channelId));
+    return {
+        tabs: tabs.map(({ channelId, guildId, compact }) => ({ channelId, guildId: guildId || "@me", compact })),
+        selected: tabs.findIndex(tab => tab.id === currentlyOpenTab)
+    };
+}
+
+function installTabLayout({ tabs, selected }: TabLayout) {
+    const entries = tabs.length ? tabs : [{ channelId: "__friends__", guildId: "@me", compact: false }];
+    replaceArray(openTabs, ...entries.map(tab => ({ ...tab, id: genId() })));
+    replaceArray(closedTabs);
+    replaceArray(openTabHistory);
+    clearTabState();
+    clearGhostTabs();
+    currentlyOpenTab = openTabs[selected]?.id ?? openTabs[0].id;
+}
+
+export function switchTabLayout(userId: string, layout: TabLayout) {
+    if (hydratedUserId !== userId) return;
+    installTabLayout(layout);
+    moveToTab(currentlyOpenTab);
+    update(false);
+    void saveTabs(userId);
+}
+
 // horror
 const _ = {
     get openedTabs() {
@@ -403,9 +445,11 @@ export async function openStartupTabs(props: BasicChannelTabsProps & { userId: s
     await saveQueue;
     if (generation !== hydrationGeneration) return;
 
-    const keepCurrentChannel = settings.store.onStartup !== "nothing" && isPluginEnabled("KeepCurrentChannel");
+    const layout = workspaceLayouts ? await workspaceLayouts.load(userId).catch(error => logger.warn("Failed to load workspace tabs", error)) : undefined;
+    if (generation !== hydrationGeneration) return;
+    const keepCurrentChannel = !layout && settings.store.onStartup !== "nothing" && isPluginEnabled("KeepCurrentChannel");
     let savedTabs: PersistedTabs[string] | undefined;
-    if (settings.store.onStartup === "remember" && !keepCurrentChannel) {
+    if (!layout && settings.store.onStartup === "remember" && !keepCurrentChannel) {
         try {
             const persistedTabs = await DataStore.get<PersistedTabs>("ChannelTabs_openChannels_v2");
             if (generation !== hydrationGeneration) return;
@@ -428,7 +472,8 @@ export async function openStartupTabs(props: BasicChannelTabsProps & { userId: s
         return;
     }
 
-    switch (settings.store.onStartup) {
+    if (layout) installTabLayout(layout);
+    else switch (settings.store.onStartup) {
         case "remember": {
             if (!savedTabs?.openTabs.length) {
                 showToast({ text: "Failed to restore tabs", variant: "critical" });
@@ -465,6 +510,11 @@ export function reopenClosedTab() {
 
 export function saveTabs(userId: string): Promise<void> {
     if (!userId) return Promise.resolve();
+
+    if (workspaceLayouts) {
+        const layout = captureTabLayout(userId);
+        if (layout) workspaceLayouts.save(userId, layout);
+    }
 
     const snapshot = {
         openTabs: openTabs.map(tab => ({ ...tab })),
