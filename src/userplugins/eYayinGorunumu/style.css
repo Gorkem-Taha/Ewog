@@ -1,0 +1,130 @@
+html.vc-eyayin-active
+    :is(
+        [class*="privateChannels_"],
+        [data-list-id^="private-channels"],
+        [data-list-item-id^="private-channels"],
+        .vc-pindms-sidebar-channel,
+        [class*="membersWrap_"],
+        [data-list-id="members"],
+        [class*="peopleColumn_"],
+        [class*="recentMentionsPopout_"],
+        [class*="searchResultsWrap_"],
+        [class*="quickswitcher_"],
+        [class*="user-profile-popout"],
+        [class*="userProfileOuter_"],
+        [class*="userPopoutOuter_"],
+        .vc-channeltabs-container,
+        .vc-einbox-page,
+        .vc-notification-log-modal,
+        #vc-notification-container,
+        #vc-toast-notifications-container,
+        [role="tooltip"]
+    ) {
+    display: none;
+}
+
+html.vc-eyayin-active
+    :is(
+        [id^="message-username-"],
+        [class*="username_"],
+        [class*="usernameContainer_"],
+        [class*="displayName_"],
+        [class*="nameTag_"],
+        [class*="avatarWrapper_"],
+        [class*="repliedMessage_"],
+        [class*="typing_"],
+        [class*="voiceUser_"],
+        [class*="userSummaryItem_"],
+        [class*="autocomplete_"],
+        [class*="mention_"],
+        .mention,
+        [data-user-id],
+        img[src*="/avatars/"],
+        img[src*="/embed/avatars/"]
+    ) {
+    visibility: hidden;
+}
+
+.vc-eyayin-status {
+    position: fixed;
+    z-index: 99980;
+    right: 16px;
+    bottom: 72px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px 8px 14px;
+    color: var(--text-default, #f4f4f6);
+    background: var(--background-base-lowest, #17191e);
+    border: 1px solid var(--border-subtle, #494c54);
+    border-radius: 18px;
+    box-shadow: 0 3px 20px rgb(0 0 0 / 28%);
+    font-size: 13px;
+}
+
+.vc-eyayin-status span::before {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: #4ecd9a;
+    content: "";
+}
+
+.vc-eyayin-curtain {
+    position: fixed;
+    z-index: 99990;
+    inset: 0;
+    display: none;
+    place-items: center;
+    padding: 20px;
+    color: var(--text-default, #f4f4f6);
+    background: var(--background-base-lowest, #17191e);
+}
+
+html.vc-eyayin-private .vc-eyayin-curtain,
+html.vc-eyayin-active:has(#app-mount :is(nav[class*="privateChannels_"], .vc-einbox-page))
+    .vc-eyayin-curtain {
+    display: grid;
+}
+
+html.vc-eyayin-private #app-mount {
+    visibility: hidden;
+}
+
+.vc-eyayin-card {
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    max-width: 420px;
+    padding: 26px;
+    border: 1px solid var(--border-subtle, #494c54);
+    border-radius: 14px;
+    background: var(--background-base-low, #22242b);
+    text-align: center;
+}
+
+.vc-eyayin-card strong {
+    font-size: 18px;
+}
+
+.vc-eyayin-card p {
+    color: var(--text-muted, #bcbcc4);
+}
+
+.vc-eyayin-card select {
+    max-width: 100%;
+    padding: 8px;
+    border: 1px solid var(--border-subtle, #494c54);
+    border-radius: 6px;
+    color: var(--text-default, #f4f4f6);
+    background: var(--background-base-lowest, #17191e);
+}
+
+.vc-eyayin-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+}

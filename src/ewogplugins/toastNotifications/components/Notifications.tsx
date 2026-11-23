@@ -1,3 +1,4 @@
+import { areNotificationPreviewsHidden } from "@api/Notifications";
 import { Channel, Message } from "@ewog/discord-types";
 import { settings as PluginSettings } from "@ewogplugins/toastNotifications/index";
 import { createRoot } from "@webpack/common";
@@ -54,6 +55,7 @@ export interface SystemNotification extends BaseNotification {
 export type NotificationData = MessageNotification | SystemNotification;
 
 export async function showNotification(notification: NotificationData) {
+    if (areNotificationPreviewsHidden()) return;
     const root = getNotificationContainer();
     const thisNotificationID = notificationID++;
 

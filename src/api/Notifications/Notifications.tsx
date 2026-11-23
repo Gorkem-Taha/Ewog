@@ -12,8 +12,30 @@ const NotificationQueue = new Queue();
 let reactRoot: Root;
 let id = 42;
 let missedCount = 0;
+let previewsHidden = false;
+let previewVersion = 0;
+let closeOnScreenPreview: (() => void) | undefined;
+const nativePreviews = new Set<Notification>();
+
+export const areNotificationPreviewsHidden = () => previewsHidden;
+
+export function setNotificationPreviewsHidden(hidden: boolean) {
+    if (previewsHidden === hidden) return;
+    previewsHidden = hidden;
+    if (!hidden) return;
+
+    previewVersion++;
+    closeOnScreenPreview?.();
+    for (const notification of nativePreviews) {
+        notification.onclick = null;
+        notification.onclose = null;
+        notification.close();
+    }
+    nativePreviews.clear();
+}
 
 window.addEventListener("focus", () => {
+    if (previewsHidden) return;
     const { missed, timeout, useNative } = Settings.notifications;
     if (!missed) return;
     if (missedCount > 0 && timeout > 0 && useNative === "never") {
@@ -62,12 +84,17 @@ export interface NotificationData {
 function _showNotification(notification: NotificationData, id: number) {
     const root = getRoot();
     return new Promise<void>(resolve => {
+        const close = () => dismiss(false);
+        const dismiss = (notify: boolean) => {
+            if (closeOnScreenPreview !== close) return;
+            closeOnScreenPreview = undefined;
+            root.render(null);
+            resolve();
+            if (notify) notification.onClose?.();
+        };
+        closeOnScreenPreview = close;
         root.render(
-            <NotificationComponent key={id} {...notification} onClose={() => {
-                notification.onClose?.();
-                root.render(null);
-                resolve();
-            }} />,
+            <NotificationComponent key={id} {...notification} onClose={() => dismiss(true)} />,
         );
     });
 }
@@ -90,8 +117,11 @@ export async function requestPermission() {
 
 export async function showNotification(data: NotificationData) {
     persistNotification(data);
+    if (previewsHidden) return;
+    const version = previewVersion;
 
     if (shouldBeNative() && await requestPermission()) {
+        if (previewsHidden || version !== previewVersion) return;
         const { title, body, icon, image, onClick = null, onClose = null } = data;
         const n = new Notification(title, {
             body,
@@ -99,13 +129,18 @@ export async function showNotification(data: NotificationData) {
             // @ts-expect-error ts is drunk
             image
         });
+        nativePreviews.add(n);
         n.onclick = onClick;
-        n.onclose = onClose;
+        n.onclose = () => {
+            nativePreviews.delete(n);
+            onClose?.();
+        };
+        n.onerror = () => { nativePreviews.delete(n); };
 
         if (!WindowStore.isFocused()) missedCount++;
     } else {
         NotificationQueue.push(() =>
-            _showNotification({
+            previewsHidden || version !== previewVersion ? undefined : _showNotification({
                 ...data,
                 onClose: () => {
                     data.onClose?.();
