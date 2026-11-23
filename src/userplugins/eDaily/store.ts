@@ -42,14 +42,20 @@ export const emptyDay = (): Day => ({
     games: {}
 });
 
+const sumHours = (hours: number[]) => hours.reduce((total, value) => total + value, 0);
+
 export function fullDay(day: Partial<Day> | undefined): Day {
     const base = emptyDay();
+    const hours = day?.hours ? [...day.hours] : base.hours;
+    const voiceHours = day?.voiceHours ? [...day.voiceHours] : base.voiceHours;
     return {
         ...base,
         ...day,
+        voice: Math.max(day?.voice ?? 0, sumHours(voiceHours)),
+        messages: Math.max(day?.messages ?? 0, sumHours(hours)),
         people: { ...day?.people },
-        hours: day?.hours ? [...day.hours] : base.hours,
-        voiceHours: day?.voiceHours ? [...day.voiceHours] : base.voiceHours,
+        hours,
+        voiceHours,
         channels: { ...day?.channels },
         games: { ...day?.games }
     };
@@ -65,7 +71,8 @@ function queueDays(work: () => Promise<void>) {
 
 export function loadDays() {
     return queueDays(async () => {
-        useDaily.setState({ days: await DataStore.get<Days>(DAYS_KEY) ?? {} });
+        const days = await DataStore.get<Days>(DAYS_KEY) ?? {};
+        useDaily.setState({ days: Object.fromEntries(Object.entries(days).map(([day, entry]) => [day, fullDay(entry)])) });
     });
 }
 
@@ -100,17 +107,25 @@ function mergeCounts(current: Record<string, number>, incoming: Record<string, n
     };
 }
 
+function mergeHours(current: number[], incoming: number[], currentTotal: number, incomingTotal: number) {
+    const hours = Array.from({ length: 24 }, (_, i) => Math.max(current[i] ?? 0, incoming[i] ?? 0));
+    const unassigned = Math.max(0, currentTotal - sumHours(current), incomingTotal - sumHours(incoming));
+    return { hours, total: sumHours(hours) + unassigned };
+}
+
 function mergeDay(current: Day, incoming: Day): Day {
     const first = [current.first, incoming.first].filter(value => value !== undefined);
     const last = [current.last, incoming.last].filter(value => value !== undefined);
+    const voice = mergeHours(current.voiceHours, incoming.voiceHours, current.voice, incoming.voice);
+    const messages = mergeHours(current.hours, incoming.hours, current.messages, incoming.messages);
     return {
-        voice: Math.max(current.voice, incoming.voice),
-        messages: Math.max(current.messages, incoming.messages),
+        voice: voice.total,
+        messages: messages.total,
         people: mergeCounts(current.people, incoming.people),
         channels: mergeCounts(current.channels, incoming.channels),
         games: mergeCounts(current.games, incoming.games),
-        hours: current.hours.map((value, i) => Math.max(value, incoming.hours[i] ?? 0)),
-        voiceHours: current.voiceHours.map((value, i) => Math.max(value, incoming.voiceHours[i] ?? 0)),
+        hours: messages.hours,
+        voiceHours: voice.hours,
         first: first.length ? Math.min(...first) : undefined,
         last: last.length ? Math.max(...last) : undefined
     };
@@ -120,7 +135,7 @@ export function importDays(incoming: Days) {
     return saveDays(days => ({
         ...days,
         ...Object.fromEntries(Object.entries(incoming).map(([key, value]) => [
-            key, days[key] ? mergeDay(fullDay(days[key]), fullDay(value)) : value
+            key, days[key] ? mergeDay(fullDay(days[key]), fullDay(value)) : fullDay(value)
         ]))
     }));
 }

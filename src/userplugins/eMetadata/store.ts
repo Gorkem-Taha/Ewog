@@ -35,19 +35,42 @@ interface ArchiveHook {
     setState(partial: ArchiveState): void;
 }
 
-const ARCHIVE_KEY = "EMetadata_archive";
-const MAX_FILES = 5000;
+export const ARCHIVE_KEY = "EMetadata_archive";
 
 export const useArchive: ArchiveHook = proxyLazy(() => zustandCreate(() => ({ files: [] })));
 
-export async function loadArchive() {
-    useArchive.setState({ files: await DataStore.get<SentFile[]>(ARCHIVE_KEY) ?? [] });
+let archiveQueue = Promise.resolve();
+
+function queueArchive<T>(work: () => Promise<T>) {
+    const operation = archiveQueue.then(work);
+    archiveQueue = operation.then(() => {}, () => {});
+    return operation;
 }
 
-export function saveArchive(files: SentFile[]) {
-    const kept = files.slice(-MAX_FILES);
-    useArchive.setState({ files: kept });
-    return DataStore.set(ARCHIVE_KEY, kept);
+export function loadArchive() {
+    return queueArchive(async () => {
+        const files = await DataStore.get<SentFile[]>(ARCHIVE_KEY) ?? [];
+        useArchive.setState({ files });
+        return files;
+    });
+}
+
+export function updateArchive(update: (files: SentFile[]) => SentFile[]) {
+    return queueArchive(async () => {
+        let files: SentFile[] = [];
+        await DataStore.update<SentFile[]>(ARCHIVE_KEY, previous => files = update(previous ?? []));
+        useArchive.setState({ files });
+    });
+}
+
+export function importArchive(incoming: SentFile[]) {
+    return updateArchive(files => {
+        const known = new Map(files.map(file => [file.id, file]));
+        for (const file of incoming) {
+            if (!known.has(file.id)) known.set(file.id, file);
+        }
+        return known.size === files.length ? files : [...known.values()].sort((a, b) => a.time - b.time);
+    });
 }
 
 export function kindOf(contentType: string | undefined, name: string): FileKind {

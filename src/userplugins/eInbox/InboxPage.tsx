@@ -5,7 +5,7 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import { TrashIcon } from "@components/Icons";
 import AwaitingView from "@userplugins/eAwaiting/AwaitingView";
 import DailyView from "@userplugins/eDaily/DailyView";
-import { dayKey, formatVoice, useDaily } from "@userplugins/eDaily/store";
+import { dayKey, formatVoice, fullDay, useDaily } from "@userplugins/eDaily/store";
 import { FileVersionsView } from "@userplugins/eDosyaTakip";
 import { TasksView } from "@userplugins/eGorev";
 import { DecisionsView } from "@userplugins/eKarar";
@@ -25,7 +25,7 @@ import { DateFilter } from "./DateFilter";
 import { exportHistoryFile, importHistoryFile } from "./historyBackup";
 import { PaneHeader } from "./PaneHeader";
 import { reportSearch } from "./search";
-import { CATEGORIES, Category, CATEGORY_KEYS, categoryOf, clearReports, deleteReport, isUnread, jumpTo, markSeen, Report, ROUTE, toggleStar, type Tone, TONES, useInbox } from "./store";
+import { CATEGORIES, Category, CATEGORY_KEYS, categoryOf, clearReports, deleteReport, isUnread, jumpTo, markSeen, Report, reportTime, ROUTE, toggleStar, type Tone, TONES, useInbox } from "./store";
 import { VIEW_META } from "./viewMeta";
 
 const cl = classNameFactory("vc-einbox-");
@@ -137,7 +137,7 @@ function ChatItem({ view, reports, selected, onSelect }: { view: Category | "all
             <div className={cl("chat-body")}>
                 <div className={cl("chat-top")}>
                     <span className={cl("chat-name")}>{viewInfo(view).name}</span>
-                    {last ? <span className={cl("chat-time", { unread: unread > 0 })}>{shortTime(last.time)}</span> : null}
+                    {last ? <span className={cl("chat-time", { unread: unread > 0 })}>{shortTime(reportTime(last))}</span> : null}
                 </div>
                 <div className={cl("chat-bottom")}>
                     <span className={cl("chat-preview")}>{last ? previewOf(last) : "Henüz rapor yok"}</span>
@@ -213,7 +213,7 @@ function ReportRow({ report, showCategory }: { report: Report; showCategory: boo
                     )
                     : null}
                 <div className={cl("meta")}>
-                    <span>{moment(report.time).format("HH:mm")}</span>
+                    <span>{moment(reportTime(report)).format("HH:mm")}</span>
                     <Tooltip text={report.starred ? "Yıldızı kaldır" : "Yıldızla"}>
                         {tooltipProps => (
                             <Clickable {...tooltipProps} className={cl("star", { starred: Boolean(report.starred) })} onClick={() => toggleStar(report.id)}>
@@ -248,9 +248,10 @@ function Conversation({ view, reports, date, onDate }: {
     const [filter, setFilter] = useState<Filter>("all");
     const [limit, setLimit] = useState(REPORT_PAGE);
     const days = useDaily(state => state.days);
-    const dates = useMemo(() => [...new Set([...reports.map(report => dayKey(report.time)), ...Object.keys(days)])], [reports, days]);
-    const daily = date.length === 10 ? days[date] : undefined;
-    const inView = reports.filter(report => (view === "all" || categoryOf(report) === view) && (!date || dayKey(report.time).startsWith(date)));
+    const dates = useMemo(() => [...new Set([...reports.map(report => dayKey(reportTime(report))), ...Object.keys(days)])], [reports, days]);
+    const day = date.length === 10 ? days[date] : undefined;
+    const daily = day ? fullDay(day) : undefined;
+    const inView = reports.filter(report => (view === "all" || categoryOf(report) === view) && (!date || dayKey(reportTime(report)).startsWith(date)));
     const tones = [...new Set(inView.map(r => r.tone).filter((t): t is Tone => Boolean(t)))];
     const matches = reportSearch(query);
     const visible = inView
@@ -259,9 +260,10 @@ function Conversation({ view, reports, date, onDate }: {
     const messagesRef = useRef<HTMLDivElement>(null);
 
     const latest = inView.at(-1)?.id;
+    const lastReceived = inView.reduce((latest, report) => Math.max(latest, report.time), 0);
     useEffect(() => {
         if (!date) void markSeen(view === "all" ? CATEGORY_KEYS : [view]);
-    }, [view, date, latest]);
+    }, [view, date, lastReceived]);
 
     useEffect(() => {
         if (messagesRef.current) messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
@@ -282,7 +284,7 @@ function Conversation({ view, reports, date, onDate }: {
                     <Button variant="secondary" size="small" onClick={exportHistoryFile}>Geçmişi yedekle</Button>
                     <Button variant="secondary" size="small" onClick={importHistoryFile}>İçeri aktar</Button>
                 </div> : null}
-                {daily ? <small>{daily.messages ?? 0} gönderilen mesaj · {formatVoice(daily.voice ?? 0)} seste · {formatVoice(Object.values(daily.games ?? {}).reduce((total, time) => total + time, 0))} oyunda</small> : null}
+                {daily ? <small>{daily.messages} gönderilen mesaj · {formatVoice(daily.voice)} seste · {formatVoice(Object.values(daily.games).reduce((total, time) => total + time, 0))} oyunda</small> : null}
             </div>
             <div className={cl("toolbar")}>
                 <div className={cl("filters")}>
@@ -314,8 +316,8 @@ function Conversation({ view, reports, date, onDate }: {
                 {shown.length
                     ? shown.map((report, i) => (
                         <React.Fragment key={report.id}>
-                            {i === 0 || dayLabel(shown[i - 1].time) !== dayLabel(report.time)
-                                ? <div className={cl("day")}><span>{dayLabel(report.time)}</span></div>
+                            {i === 0 || dayLabel(reportTime(shown[i - 1])) !== dayLabel(reportTime(report))
+                                ? <div className={cl("day")}><span>{dayLabel(reportTime(report))}</span></div>
                                 : null}
                             <ReportRow report={report} showCategory={view === "all"} />
                         </React.Fragment>

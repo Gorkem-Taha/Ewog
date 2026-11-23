@@ -1,7 +1,8 @@
 import { DateFilter } from "@userplugins/eInbox/DateFilter";
 import { PaneHeader } from "@userplugins/eInbox/PaneHeader";
-import { useInbox } from "@userplugins/eInbox/store";
+import { reportTime, useInbox } from "@userplugins/eInbox/store";
 import { VIEW_META } from "@userplugins/eInbox/viewMeta";
+import { isProtectedTarget, useConcealKey } from "@userplugins/eLock/state";
 import { classNameFactory } from "@utils/css";
 import { ChannelStore, Clickable, GuildStore, moment, UserStore, useState } from "@webpack/common";
 
@@ -137,7 +138,8 @@ const weekEnding = (key: string) => Array.from({ length: 7 }, (_, i) => dayKey(m
 function Summary({ keys, days, onPickDay }: { keys: string[]; days: Record<string, Partial<Day>>; onPickDay(key: string): void; }) {
     const from = moment(keys[0]).valueOf();
     const to = moment(keys.at(-1)).endOf("day").valueOf();
-    const mentions = useInbox(s => s.reports.filter(r => r.category === "mention" && r.time >= from && r.time <= to).length);
+    useConcealKey();
+    const mentions = useInbox(s => s.reports.filter(r => r.category === "mention" && reportTime(r) >= from && reportTime(r) <= to && !isProtectedTarget(r)).length);
 
     const total = sumDays(keys.map(k => fullDay(days[k])));
     const played = sum(Object.values(total.games));

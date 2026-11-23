@@ -16,7 +16,7 @@ interface Template {
     body: string;
 }
 
-const templates = createLocalList<Template>("ESablon");
+export const templates = createLocalList<Template>("ESablon");
 const logger = new Logger("ESablon");
 const FIELDS = /\{\{\s*([^{}\n]+?)\s*\}\}/g;
 

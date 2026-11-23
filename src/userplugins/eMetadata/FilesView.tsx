@@ -8,7 +8,7 @@ import { classNameFactory } from "@utils/css";
 import { copyWithToast } from "@utils/discord";
 import { Alerts, Clickable, moment, NavigationRouter, React, TextInput, Tooltip, useState } from "@webpack/common";
 
-import { type FileKind, formatSize, saveArchive, type SentFile, summarize, useArchive } from "./store";
+import { type FileKind, formatSize, type SentFile, summarize, updateArchive, useArchive } from "./store";
 
 const cl = classNameFactory("vc-emetadata-");
 
@@ -40,7 +40,7 @@ function removeFile(file: SentFile) {
         body: `${file.name} yalnızca bu arşivden kaldırılır, Discord'daki mesaj silinmez.`,
         confirmText: "Kaldır",
         cancelText: "Vazgeç",
-        onConfirm: () => saveArchive(useArchive.getState().files.filter(f => f.id !== file.id))
+        onConfirm: () => updateArchive(files => files.filter(f => f.id !== file.id))
     });
 }
 
@@ -131,7 +131,7 @@ export default function FilesView() {
                                 body: "Arşivdeki bütün kayıtlar silinir. Discord'daki mesajlar etkilenmez.",
                                 confirmText: "Temizle",
                                 cancelText: "Vazgeç",
-                                onConfirm: () => saveArchive([])
+                                onConfirm: () => updateArchive(() => [])
                             })}
                         >
                             Arşivi temizle

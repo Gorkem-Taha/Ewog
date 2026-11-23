@@ -36,5 +36,22 @@ export function createLocalList<T>(name: string) {
         return operation;
     }
 
-    return { useList, load, update };
+    async function exportItems() {
+        await load();
+        await pending;
+        return useList.getState().items;
+    }
+
+    function importItems(incoming: T[], idOf: (item: T) => string) {
+        return update(items => {
+            const known = new Map(items.map(item => [idOf(item), item]));
+            for (const item of incoming) {
+                const id = idOf(item);
+                if (!known.has(id)) known.set(id, item);
+            }
+            return known.size === items.length ? items : [...known.values()];
+        });
+    }
+
+    return { useList, load, update, exportItems, importItems };
 }

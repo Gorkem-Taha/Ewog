@@ -2,18 +2,19 @@ import "./style.css";
 
 import type { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { addHeaderBarButton, HeaderBarButton, removeHeaderBarButton } from "@api/HeaderBar";
+import { showNotification } from "@api/Notifications";
 import ErrorBoundary from "@components/ErrorBoundary";
 import type { Channel, Guild, User } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import definePlugin, { type PluginNative } from "@utils/types";
-import { ChannelStore, createRoot, FluxDispatcher, Menu, NavigationRouter } from "@webpack/common";
+import { ChannelStore, createRoot, FluxDispatcher, Menu, NavigationRouter, RelationshipStore, UserStore } from "@webpack/common";
 import type { Root } from "react-dom/client";
 
 import { closeAll, hiddenVersion, lock, openKind, PrivateChannelReadStateStore, PrivateChannelSortStore, requestPin, type SecretKind, toggleChannel, toggleGuild, toggleKind } from "./actions";
 import { LOCK_PATHS, LockIcon, LockLayer } from "./LockLayer";
 import { loadPin } from "./pin";
 import { SettingsPanel } from "./SettingsPanel";
-import { dmsLocked, guildsLocked, isHiddenChannel, isHiddenGuild, isHiddenUser, isListedChannel, isListedGuild, isLocked, settings, useLock } from "./state";
+import { dmsLocked, guildsLocked, isHiddenChannel, isHiddenGuild, isHiddenUser, isListedChannel, isListedGuild, isLocked, isProtectedDm, settings, useLock } from "./state";
 
 interface GuildNode {
     type: string;
@@ -84,8 +85,9 @@ function interceptor(action: FluxAction) {
     }
 
     if (action.type === "NOTIFICATION_CREATE") {
-        const { channel_id, guild_id } = action.trackingProps ?? {};
-        if (isHiddenGuild(guild_id) || isHiddenChannel(channel_id)) return true;
+        const channelId = action.trackingProps?.channel_id ?? action.channelId;
+        const guildId = action.trackingProps?.guild_id ?? action.guildId;
+        if (isProtectedDm(channelId) || isHiddenGuild(guildId) || isHiddenChannel(channelId)) return true;
         if (isLocked() && settings.store.sanitizeNotifications) {
             action.title = "Ewog";
             action.body = "Yeni bir bildirimin var.";
@@ -257,6 +259,17 @@ export default definePlugin({
         "guild-context": guildMenu,
         "user-context": userMenu,
         "gdm-context": groupMenu
+    },
+
+    flux: {
+        MESSAGE_CREATE({ message, optimistic }: {
+            message: { channel_id: string; author: { id: string; }; };
+            optimistic?: boolean;
+        }) {
+            if (optimistic || !settings.store.anonymousDmNotifications || !isProtectedDm(message.channel_id)) return;
+            if (message.author.id === UserStore.getCurrentUser()?.id || RelationshipStore.isBlocked(message.author.id)) return;
+            return showNotification({ title: "Ewog", body: "Gizli bir sohbete yeni mesaj geldi.", noPersist: true });
+        }
     },
 
     useVisibleGuildNodes(nodes: GuildNode[]) {

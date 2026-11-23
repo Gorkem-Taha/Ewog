@@ -3,12 +3,12 @@ import type { Channel, Message } from "@ewog/discord-types";
 import { createLocalList } from "@userplugins/eInbox/localList";
 import { addReport, jumpTo } from "@userplugins/eInbox/store";
 import { WorkPane, WorkRow } from "@userplugins/eInbox/WorkPane";
-import { isHiddenTarget, useConcealKey } from "@userplugins/eLock/state";
+import { isHiddenTarget, isProtectedTarget, useConcealKey } from "@userplugins/eLock/state";
 import { EwogDevs } from "@utils/constants";
 import { Logger } from "@utils/Logger";
 import { useFixedTimer } from "@utils/react";
 import definePlugin from "@utils/types";
-import { GuildStore, Menu, moment, showToast, UserStore, useState } from "@webpack/common";
+import { Constants, GuildStore, Menu, moment, RestAPI, showToast, SnowflakeUtils, UserStore, useState } from "@webpack/common";
 
 interface FollowUp {
     messageId: string;
@@ -30,7 +30,11 @@ interface ReplyEvent {
 }
 
 const logger = new Logger("ETakip");
-const followUps = createLocalList<FollowUp>("ETakip");
+export const followUps = createLocalList<FollowUp>("ETakip");
+const PAGE_SIZE = 100;
+const PAGES_PER_CHECK = 3;
+const scans = new Map<string, { tracked: string; before: string; }>();
+let connectionVersion = 0;
 let timer: ReturnType<typeof setInterval> | undefined;
 let checking = false;
 let active = false;
@@ -46,9 +50,9 @@ function track(message: Message, channel: Channel, hours: number) {
     ]).then(() => showToast({ text: "Mesaj cevap takibine alındı.", variant: "success" }));
 }
 
-function close(messageId: string, reply?: string) {
+function close(messageId: string, reply?: string, time = Date.now()) {
     return followUps.update(items => items.some(item => item.messageId === messageId && !item.closed)
-        ? items.map(item => item.messageId === messageId && !item.closed ? { ...item, closed: Date.now(), reply } : item)
+        ? items.map(item => item.messageId === messageId && !item.closed ? { ...item, closed: time, reply } : item)
         : items);
 }
 
@@ -57,23 +61,67 @@ function observeReply(message: ReplyEvent) {
     const id = message.message_reference?.message_id;
     if (!id || (message.message_reference?.channel_id ?? message.channel_id) !== message.channel_id) return;
     const item = followUps.useList.getState().items.find(entry => entry.messageId === id && entry.channelId === message.channel_id && !entry.closed);
-    if (item) return close(id, item.jump.slice(0, -id.length) + message.id);
+    if (item) return close(id, item.jump.slice(0, -id.length) + message.id, SnowflakeUtils.extractTimestamp(message.id));
+}
+
+async function verifyHistory(channelId: string, items: FollowUp[]) {
+    const oldest = items.reduce((id, item) => BigInt(item.messageId) < BigInt(id) ? item.messageId : id, items[0].messageId);
+    const tracked = items.map(item => item.messageId).sort().join(",");
+    const previous = scans.get(channelId);
+    const connection = connectionVersion;
+    let before = previous?.tracked === tracked ? previous.before : undefined;
+
+    for (let page = 0; page < PAGES_PER_CHECK && active; page++) {
+        const { body } = await RestAPI.get({
+            url: Constants.Endpoints.MESSAGES(channelId),
+            query: { limit: PAGE_SIZE, ...(before ? { before } : {}) }
+        });
+        if (!active || connection !== connectionVersion || !Array.isArray(body)) return false;
+        const batch = body as ReplyEvent[];
+        for (const message of batch) await observeReply(message);
+        if (!active || connection !== connectionVersion) return false;
+        const last = batch.at(-1)?.id;
+        if (!last || batch.length < PAGE_SIZE || BigInt(last) <= BigInt(oldest)) {
+            scans.delete(channelId);
+            return true;
+        }
+        if (before === last) return false;
+        before = last;
+        scans.set(channelId, { tracked, before });
+    }
+    return false;
 }
 
 async function checkDue() {
-    if (!active || checking) return;
+    if (!active || checking || !UserStore.getCurrentUser()) return;
     checking = true;
     try {
+        const byChannel = new Map<string, FollowUp[]>();
         for (const item of followUps.useList.getState().items) {
-            if (!active) break;
-            if (item.closed || item.notified || item.due > Date.now() || isHiddenTarget(item)) continue;
-            const current = followUps.useList.getState().items.find(entry => entry.messageId === item.messageId);
-            if (current !== item) continue;
-            await addReport({ category: "followup", title: "Bu mesaja hâlâ cevap bekliyorsun", text: item.place, jump: item.jump, tone: "warning" });
-            await followUps.update(items => items.map(entry => entry === item ? { ...entry, notified: true } : entry));
+            if (item.closed || item.notified || item.due > Date.now() || isProtectedTarget(item)) continue;
+            const items = byChannel.get(item.channelId) ?? [];
+            items.push(item);
+            byChannel.set(item.channelId, items);
         }
-    } catch (error) {
-        logger.warn("Takip hatırlatması kaydedilemedi.", error);
+        for (const channelId of scans.keys()) {
+            if (!byChannel.has(channelId)) scans.delete(channelId);
+        }
+
+        for (const [channelId, items] of byChannel) {
+            if (!active) break;
+            try {
+                if (!await verifyHistory(channelId, items)) continue;
+                for (const item of items) {
+                    if (!active || isProtectedTarget(item)) continue;
+                    const current = followUps.useList.getState().items.find(entry => entry.messageId === item.messageId);
+                    if (current !== item) continue;
+                    await addReport({ category: "followup", title: "Bu mesaja hâlâ cevap bekliyorsun", text: item.place, jump: item.jump, tone: "warning" });
+                    await followUps.update(list => list.map(entry => entry === item ? { ...entry, notified: true } : entry));
+                }
+            } catch (error) {
+                logger.warn("Takip geçmişi veya hatırlatması işlenemedi.", error);
+            }
+        }
     } finally {
         checking = false;
     }
@@ -120,6 +168,11 @@ export default definePlugin({
         }
     },
     flux: {
+        CONNECTION_OPEN() {
+            connectionVersion++;
+            scans.clear();
+            return checkDue();
+        },
         async MESSAGE_CREATE({ message, optimistic }: { message: ReplyEvent; optimistic: boolean; }) {
             if (!optimistic) {
                 await followUps.load();
@@ -140,6 +193,8 @@ export default definePlugin({
     },
     stop() {
         active = false;
+        connectionVersion++;
+        scans.clear();
         clearInterval(timer);
     }
 });

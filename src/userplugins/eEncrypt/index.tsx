@@ -37,16 +37,41 @@ const settings = definePluginSettings({
 const MAX_LENGTH = 2000;
 const OFF_KEY: ["off"] = ["off"];
 const decrypted = new Map<string, string>();
+const encryptedUploads = new WeakMap<CloudUpload, File>();
+let loadingKeys: Promise<void> | undefined;
+
+function ensureKeys() {
+    return loadingKeys ??= loadKeys().catch(error => {
+        loadingKeys = undefined;
+        throw error;
+    });
+}
 
 function peerOf(channelId: string | undefined) {
     const channel = channelId ? ChannelStore.getChannel(channelId) : undefined;
     return channel?.type === ChannelType.DM ? channel.getRecipientId() : undefined;
 }
 
-const isActive = (channelId: string) => {
+async function encryptMessage(channelId: string, message: { content: string; }) {
     const peer = peerOf(channelId);
-    return Boolean(peer && useE2E.getState().peers[peer] && !settings.store.off.includes(channelId));
-};
+    if (!peer || settings.store.off.includes(channelId) || !message.content.trim()) return;
+
+    try {
+        await ensureKeys();
+        if (!useE2E.getState().peers[peer]) return;
+        const encrypted = await encryptFor(peer, message.content);
+        if (!encrypted) throw new Error("Şifreli metin oluşturulamadı.");
+        if (encrypted.length > MAX_LENGTH) {
+            showToast({ text: "Şifrelenmiş mesaj Discord'un sınırını aşıyor. Mesajı kısaltıp tekrar dene.", variant: "critical" });
+            return { cancel: true };
+        }
+        message.content = encrypted;
+    } catch (error) {
+        logger.warn("Mesaj şifrelenemedi.", error);
+        showToast({ text: "Mesaj şifrelenemedi. İşlem iptal edildi.", variant: "critical" });
+        return { cancel: true };
+    }
+}
 
 async function startSession(channelId: string) {
     const key = await myPublicKey();
@@ -242,7 +267,7 @@ function SettingsPanel() {
     return (
         <div className={cl("panel")}>
             <div>EEncrypt, Ewog kullanan biriyle DM'de uçtan uca şifreli mesajlaşmanı sağlar. Kişiye sağ tıklayıp "Şifreli sohbet başlat" de ya da DM'deki kilit düğmesini kullan. Karşı taraf kabul edince mesajlarınız Discord'da şifreli metin olarak saklanır ve yalnızca siz okursunuz.</div>
-            <div className={cl("muted")}>Ekler, tepkiler ve kimin kime ne zaman yazdığı şifrelenmez. Telefondan ya da başka bir cihazdan şifreli mesajları okuyamazsın. Anahtarın yalnızca bu cihazda saklanır.</div>
+            <div className={cl("muted")}>Metin ve dosya içeriği şifrelenir. Tepkiler ve kimin kime ne zaman yazdığı Discord’da görünür. Telefondan ya da başka bir cihazdan şifreli mesajları okuyamazsın. Anahtarın yalnızca bu cihazda saklanır.</div>
             <Button
                 variant="dangerSecondary"
                 size="small"
@@ -290,38 +315,45 @@ export default definePlugin({
     ],
 
     async encryptUploads(uploads: CloudUpload[]) {
-        for (const upload of uploads) {
-            const peer = isActive(upload.channelId) ? peerOf(upload.channelId) : undefined;
-            if (!peer) continue;
-            if (isPluginEnabled("EMetadata")) await cleanUpload(upload);
-            const encrypted = await encryptFileFor(peer, upload.item.file).catch(e => logger.error("Ek şifrelenemedi.", e));
-            if (!encrypted) continue;
-            upload.item.file = encrypted;
-            upload.filename = encrypted.name;
-            upload.mimeType = encrypted.type;
-            upload.currentSize = encrypted.size;
+        const staged: { upload: CloudUpload; source: File; file: File; }[] = [];
+        try {
+            for (const upload of uploads) {
+                const peer = peerOf(upload.channelId);
+                if (!peer || settings.store.off.includes(upload.channelId)) continue;
+                await ensureKeys();
+                if (!useE2E.getState().peers[peer] || encryptedUploads.get(upload) === upload.item.file) continue;
+                if (isPluginEnabled("EMetadata")) await cleanUpload(upload);
+                const source = upload.item.file;
+                if (encryptedUploads.get(upload) === source) continue;
+                const file = await encryptFileFor(peer, source);
+                if (!file) throw new Error("Şifreli ek oluşturulamadı.");
+                staged.push({ upload, source, file });
+            }
+            if (staged.some(({ upload, source }) => upload.item.file !== source && encryptedUploads.get(upload) !== upload.item.file)) {
+                throw new Error("Yüklemedeki dosya değişti.");
+            }
+        } catch (error) {
+            logger.warn("Ek şifrelenemedi.", error);
+            showToast({ text: "Ek şifrelenemedi. Dosya yükleme iptal edildi.", variant: "critical" });
+            throw new Error("Ewog: şifreli ek yüklemesi iptal edildi.");
+        }
+
+        for (const { upload, source, file } of staged) {
+            if (upload.item.file !== source) continue;
+            upload.item.file = file;
+            upload.filename = file.name;
+            upload.mimeType = file.type;
+            upload.currentSize = file.size;
             upload.isImage = false;
             upload.isVideo = false;
+            encryptedUploads.set(upload, file);
         }
     },
 
-    async onBeforeMessageSend(channelId, message, options) {
-        if (!isActive(channelId) || isProtocolText(message.content) || !message.content.trim()) return;
-        const peer = peerOf(channelId);
-        const encrypted = peer ? await encryptFor(peer, message.content) : undefined;
-        if (!encrypted) return;
-        if (encrypted.length > MAX_LENGTH) {
-            showToast({ text: "Şifrelenmiş mesaj Discord'un sınırını aşıyor. Mesajı kısaltıp tekrar dene.", variant: "critical" });
-            return { cancel: true };
-        }
-        message.content = encrypted;
-    },
+    onBeforeMessageSend: encryptMessage,
 
-    async onBeforeMessageEdit(channelId, _, message) {
-        if (!isActive(channelId) || isProtocolText(message.content)) return;
-        const peer = peerOf(channelId);
-        const encrypted = peer ? await encryptFor(peer, message.content) : undefined;
-        if (encrypted && encrypted.length <= MAX_LENGTH) message.content = encrypted;
+    onBeforeMessageEdit(channelId, _, message) {
+        return encryptMessage(channelId, message);
     },
 
     flux: {
@@ -338,7 +370,7 @@ export default definePlugin({
     },
 
     async start() {
-        await loadKeys();
+        await ensureKeys().catch(error => logger.warn("Anahtarlar yüklenemedi.", error));
         FluxDispatcher.addInterceptor(notificationInterceptor);
     },
 

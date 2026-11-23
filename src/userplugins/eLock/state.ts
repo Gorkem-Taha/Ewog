@@ -67,6 +67,11 @@ export const settings = definePluginSettings({
         description: "Kilitliyken bildirimlerde kimin ne yazdığını gösterme.",
         default: true
     },
+    anonymousDmNotifications: {
+        type: OptionType.BOOLEAN,
+        description: "Gizli DM ve gruplara mesaj gelince içeriği ve göndereni göstermeden bildir.",
+        default: true
+    },
     hiddenGuilds: {
         type: OptionType.CUSTOM,
         description: "Gizli sunucular.",
@@ -130,6 +135,24 @@ export function isHiddenPath(path: string | undefined) {
     return (match[1] !== "@me" && isHiddenGuild(match[1])) || isHiddenChannel(match[2]);
 }
 
-export function isHiddenTarget({ guildId, channelId, userId, jump }: { guildId?: string | null; channelId?: string | null; userId?: string | null; jump?: string; }) {
+interface Target {
+    guildId?: string | null;
+    channelId?: string | null;
+    userId?: string | null;
+    jump?: string;
+}
+
+export const isProtectedDm = (id: string | null | undefined) => active() && isListedChannel(id);
+
+export function isProtectedTarget({ guildId, channelId, userId, jump }: Target) {
+    if (!active()) return false;
+    const path = /^\/channels\/(@me|\d+)(?:\/(\d+))?/.exec(jump ?? "");
+    const channel = channelId ?? path?.[2];
+    const guild = guildId ?? (path?.[1] !== "@me" ? path?.[1] : undefined) ?? (channel ? ChannelStore.getChannel(channel)?.guild_id : undefined);
+    return isListedGuild(guild) || isListedChannel(channel) ||
+        Boolean(userId && isListedChannel(ChannelStore.getDMFromUserId(userId)));
+}
+
+export function isHiddenTarget({ guildId, channelId, userId, jump }: Target) {
     return isHiddenGuild(guildId) || isHiddenChannel(channelId) || isHiddenUser(userId) || isHiddenPath(jump);
 }

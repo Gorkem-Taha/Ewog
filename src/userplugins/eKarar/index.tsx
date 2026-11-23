@@ -18,7 +18,7 @@ interface Decision {
     date: number;
 }
 
-const decisions = createLocalList<Decision>("EKarar");
+export const decisions = createLocalList<Decision>("EKarar");
 const logger = new Logger("EKarar");
 
 function DecisionEditor({ entry, ...props }: RenderModalProps & { entry: Decision; }) {

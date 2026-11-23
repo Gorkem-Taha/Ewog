@@ -19,7 +19,7 @@ interface Task {
     done: boolean;
 }
 
-const tasks = createLocalList<Task>("EGorev");
+export const tasks = createLocalList<Task>("EGorev");
 const logger = new Logger("EGorev");
 const FILTERS = { all: "Açık işler", today: "Bugün", overdue: "Gecikenler", done: "Tamamlananlar" } as const;
 type Filter = keyof typeof FILTERS;

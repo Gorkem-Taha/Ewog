@@ -6,6 +6,7 @@ import { getUserSettingLazy } from "@api/UserSettings";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { RelationshipType } from "@ewog/discord-types/enums";
 import { addReport } from "@userplugins/eInbox";
+import { isLocked, isProtectedTarget, settings as lockSettings } from "@userplugins/eLock/state";
 import { snippet } from "@userplugins/eMention";
 import { EwogDevs } from "@utils/constants";
 import { proxyLazy } from "@utils/lazy";
@@ -165,8 +166,10 @@ async function endFocus() {
     if (StatusSetting.getSetting() === "dnd" && session.savedStatus !== "dnd") await StatusSetting.updateSetting(session.savedStatus);
 
     const { mentions, dms, dmUsers, requests } = session;
-    const lines = mentions || dms || requests
-        ? [`@ ${mentions} etiket`, `💬 ${dms} DM (${dmUsers.length} kişiden)`, `👥 ${requests} arkadaşlık isteği`]
+    const dmCount = dmUsers.some(userId => isProtectedTarget({ userId })) ? 0 : dms;
+    const dmLine = dmCount ? `💬 ${dmCount} DM (${dmUsers.length} kişiden)` : "💬 0 DM";
+    const lines = mentions || dmCount || requests
+        ? [`@ ${mentions} etiket`, dmLine, `👥 ${requests} arkadaşlık isteği`]
         : ["Sen odaktayken bir şey kaçırmadın."];
     await addReport({ title: "Odak oturumu bitti", tone: "success", text: `**${formatDurationMs(Date.now() - session.start)}** sürdü.`, lines, category: "focus" });
 }
@@ -209,7 +212,8 @@ export default definePlugin({
         MESSAGE_CREATE({ message, optimistic }: { message: RawMessage; optimistic: boolean; }) {
             const { session } = useFocus.getState();
             const me = UserStore.getCurrentUser().id;
-            if (!session || optimistic || message.author.id === me || RelationshipStore.isBlocked(message.author.id)) return;
+            if (!session || optimistic || message.author.id === me || RelationshipStore.isBlocked(message.author.id) ||
+                isProtectedTarget({ channelId: message.channel_id, guildId: message.guild_id })) return;
 
             if (message.guild_id) {
                 if (!message.mentions?.some(u => u.id === me)) return;
@@ -218,6 +222,10 @@ export default definePlugin({
                 session.dms++;
                 if (!session.dmUsers.includes(message.author.id)) session.dmUsers.push(message.author.id);
                 if (settings.store.dms) {
+                    if (isLocked() && lockSettings.store.sanitizeNotifications) {
+                        persist();
+                        return showNotification({ title: "Ewog", body: "Yeni bir özel mesaj geldi." });
+                    }
                     const user = UserStore.getUser(message.author.id);
                     showNotification({
                         title: `${message.author.global_name ?? message.author.username} · Odak modunda DM`,

@@ -10,7 +10,7 @@ import definePlugin, { OptionType } from "@utils/types";
 import { Alerts, ChannelStore, GuildStore, UserStore } from "@webpack/common";
 
 import { cleanFile, type Finding } from "./metadata";
-import { kindOf, loadArchive, saveArchive, type SentFile, useArchive } from "./store";
+import { importArchive, kindOf, loadArchive, type SentFile } from "./store";
 
 const logger = new Logger("EMetadata");
 
@@ -202,9 +202,7 @@ export default definePlugin({
                     note: info?.note
                 };
             });
-            const known = new Set(useArchive.getState().files.map(f => f.id));
-            const fresh = added.filter(f => !known.has(f.id));
-            if (fresh.length) return saveArchive([...useArchive.getState().files, ...fresh]);
+            return importArchive(added);
         }
     },
 

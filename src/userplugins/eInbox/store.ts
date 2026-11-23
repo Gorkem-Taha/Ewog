@@ -5,9 +5,10 @@ import { dayKey } from "@userplugins/eDaily/store";
 import { isHiddenTarget, isLocked, settings as lockSettings } from "@userplugins/eLock/state";
 import { proxyLazy } from "@utils/lazy";
 import { OptionType } from "@utils/types";
-import { NavigationRouter, zustandCreate } from "@webpack/common";
+import { NavigationRouter, SnowflakeUtils, zustandCreate } from "@webpack/common";
 
 export const ROUTE = "/ewog-raporlar";
+export const OFFLINE_MENTION_LINE = "Discord kapalıyken geldi.";
 
 export const CATEGORIES = {
     mention: { name: "Etiketler ve kelimeler", icon: "@", color: "#5865f2" },
@@ -53,6 +54,7 @@ export interface ReportMember {
 export interface Report {
     id: string;
     time: number;
+    occurredAt?: number;
     title?: string;
     tone?: Tone;
     text: string;
@@ -89,7 +91,8 @@ const LAST_SEEN_KEY = "EInbox_lastSeen";
 const MIGRATED_KEY = "migrated";
 const reportStore = proxyLazy(() => DataStore.createStore("EInboxArchive", "reports"));
 const reportKey = (id: string) => `report:${id}`;
-const sortReports = (reports: Report[]) => reports.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
+export const reportTime = (report: Report) => report.occurredAt ?? report.time;
+const sortReports = (reports: Report[]) => reports.sort((a, b) => reportTime(a) - reportTime(b) || a.id.localeCompare(b.id));
 
 export const settings = definePluginSettings({
     notify: {
@@ -113,10 +116,17 @@ function guessCategory(text: string): Category {
     return "other";
 }
 
-const normalizeReport = (report: Report): Report =>
-    report.category && Object.hasOwn(CATEGORIES, report.category)
-        ? report
-        : { ...report, category: guessCategory(report.text) };
+function normalizeReport(report: Report): Report {
+    const category = report.category && Object.hasOwn(CATEGORIES, report.category) ? report.category : guessCategory(report.text);
+    if (category === "mention" && report.occurredAt === undefined && report.lines?.includes(OFFLINE_MENTION_LINE)) {
+        const id = /^\/channels\/(@me|\d+)\/\d+\/(\d{15,20})$/.exec(report.jump ?? "")?.[2];
+        if (id) {
+            const occurredAt = SnowflakeUtils.extractTimestamp(id);
+            if (Number.isFinite(occurredAt) && occurredAt <= report.time) return { ...report, category, occurredAt };
+        }
+    }
+    return report.category === category ? report : { ...report, category };
+}
 
 let loadingInbox: Promise<void> | undefined;
 let pendingReports = Promise.resolve();
@@ -206,7 +216,7 @@ export async function addReport(report: NewReport, { silent = false } = {}) {
         await DataStore.set(reportKey(saved.id), saved, reportStore);
         const latest = reports.at(-1);
         const next = [...reports, saved];
-        return latest && latest.time > saved.time ? sortReports(next) : next;
+        return latest && reportTime(latest) > reportTime(saved) ? sortReports(next) : next;
     });
 
     if (silent || !settings.store.notify || isHiddenTarget(report)) return;
@@ -248,7 +258,7 @@ export function clearReports(category: Category | null, date = "") {
     return queueReports(async reports => {
         const removed = new Set(reports.filter(report => !report.starred && !isHiddenTarget(report) &&
             (category === null || categoryOf(report) === category) &&
-            (!date || dayKey(report.time).startsWith(date))).map(report => report.id));
+            (!date || dayKey(reportTime(report)).startsWith(date))).map(report => report.id));
         await DataStore.delMany([...removed].map(reportKey), reportStore);
         return reports.filter(report => !removed.has(report.id));
     });

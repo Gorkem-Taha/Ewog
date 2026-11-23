@@ -2,11 +2,11 @@ import * as DataStore from "@api/DataStore";
 import { definePluginSettings } from "@api/Settings";
 import { ChannelType } from "@ewog/discord-types/enums";
 import { parseJump } from "@userplugins/eInbox/actions";
-import { addReport, exportReports, type Report, type Tone, updateReportLabels } from "@userplugins/eInbox/store";
+import { addReport, exportReports, OFFLINE_MENTION_LINE, type Report, type Tone, updateReportLabels } from "@userplugins/eInbox/store";
 import { EwogDevs } from "@utils/constants";
 import { Logger } from "@utils/Logger";
 import definePlugin, { OptionType } from "@utils/types";
-import { ChannelStore, Constants, GuildMemberStore, GuildRoleStore, GuildStore, RelationshipStore, RestAPI, UserStore, UserUtils } from "@webpack/common";
+import { ChannelStore, Constants, GuildMemberStore, GuildRoleStore, GuildStore, RelationshipStore, RestAPI, SnowflakeUtils, UserStore, UserUtils } from "@webpack/common";
 
 const settings = definePluginSettings({
     roles: {
@@ -49,7 +49,6 @@ type Reason =
 const TONE_OF: Record<Reason["kind"], Tone> = { direct: "mention", reply: "reply", role: "role", everyone: "everyone", keyword: "keyword", unknown: "neutral" };
 
 const LAST_ID_KEY = "EMention_lastId";
-const OFFLINE_LINE = "Discord kapalıyken geldi.";
 const logger = new Logger("EMention");
 
 function mentionReason(message: RawMessage, guildId: string | undefined, me: string, offline = false): Reason | null {
@@ -130,8 +129,9 @@ async function report(message: RawMessage, offline: boolean, reason: Reason) {
         title: titleFor(name, reason),
         tone: TONE_OF[reason.kind],
         text: where,
-        lines: [`“${snippet(message.content)}”`, ...offline ? [OFFLINE_LINE] : []],
+        lines: [`“${snippet(message.content)}”`, ...offline ? [OFFLINE_MENTION_LINE] : []],
         category: "mention",
+        occurredAt: offline ? SnowflakeUtils.extractTimestamp(message.id) : undefined,
         userId: message.author.id,
         roleIds: message.mention_roles?.length ? message.mention_roles : undefined,
         avatarUrl: user?.getAvatarURL(undefined, 64, false),
@@ -153,7 +153,7 @@ async function repairOfflineRoles(messages: RawMessage[], me: string, saved?: Re
     if (!candidates.size) return;
     const updates = new Map<string, Pick<Report, "title" | "tone" | "roleIds">>();
     for (const entry of saved ?? await exportReports()) {
-        if (entry.category !== "mention" || entry.tone !== "mention" || !entry.lines?.includes(OFFLINE_LINE)) continue;
+        if (entry.category !== "mention" || entry.tone !== "mention" || !entry.lines?.includes(OFFLINE_MENTION_LINE)) continue;
         const target = parseJump(entry.jump);
         const message = target && candidates.get(messageKey(target.channelId, target.messageId));
         if (!message || entry.userId !== message.author.id) continue;

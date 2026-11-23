@@ -16,7 +16,7 @@ interface VersionEntry {
     version: number;
 }
 
-const versions = createLocalList<VersionEntry>("EDosyaTakip");
+export const versions = createLocalList<VersionEntry>("EDosyaTakip");
 const logger = new Logger("EDosyaTakip");
 
 const normalizeGroup = (name: string) => name.trim().replace(/\s+/g, " ").toLocaleLowerCase("tr");
