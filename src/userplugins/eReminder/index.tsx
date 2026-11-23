@@ -45,6 +45,10 @@ export const useReminders: ReminderHook = proxyLazy(() => zustandCreate(() => ({
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 
+export async function loadReminders() {
+    useReminders.setState({ list: await DataStore.get<Reminder[]>(LIST_KEY) ?? [] });
+}
+
 function schedule() {
     clearTimeout(timer);
     const { list } = useReminders.getState();
@@ -209,7 +213,7 @@ export default definePlugin({
     },
 
     async start() {
-        useReminders.setState({ list: await DataStore.get<Reminder[]>(LIST_KEY) ?? [] });
+        await loadReminders();
         schedule();
     },
 

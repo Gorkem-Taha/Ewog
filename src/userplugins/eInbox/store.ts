@@ -1,8 +1,9 @@
 import * as DataStore from "@api/DataStore";
 import { showNotification } from "@api/Notifications";
 import { definePluginSettings } from "@api/Settings";
+import { allowNotification } from "@userplugins/eBildirimKurallari/rules";
 import { dayKey } from "@userplugins/eDaily/store";
-import { isHiddenTarget, isLocked, settings as lockSettings } from "@userplugins/eLock/state";
+import { isHiddenTarget, isLocked, isProtectedTarget, settings as lockSettings } from "@userplugins/eLock/state";
 import { proxyLazy } from "@utils/lazy";
 import { OptionType } from "@utils/types";
 import { NavigationRouter, SnowflakeUtils, zustandCreate } from "@webpack/common";
@@ -219,7 +220,7 @@ export async function addReport(report: NewReport, { silent = false } = {}) {
         return latest && reportTime(latest) > reportTime(saved) ? sortReports(next) : next;
     });
 
-    if (silent || !settings.store.notify || isHiddenTarget(report)) return;
+    if (silent || !settings.store.notify || isProtectedTarget(report) || !allowNotification(report)) return;
     const { jump } = report;
     const hideContent = isLocked() && lockSettings.store.sanitizeNotifications;
     const { title, text, lines = [], members = [] } = report;

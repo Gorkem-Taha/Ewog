@@ -1,0 +1,34 @@
+.vc-eizin-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 12px;
+    margin-block: 8px;
+}
+
+.vc-eizin-controls label {
+    display: grid;
+    gap: 4px;
+    color: var(--text-muted);
+}
+
+.vc-eizin-controls select {
+    padding: 6px;
+    color: var(--text-normal);
+    background: var(--background-secondary);
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+}
+
+.vc-eizin-table {
+    width: 100%;
+    margin-block: 12px;
+    border-collapse: collapse;
+    text-align: start;
+}
+
+.vc-eizin-table :is(th, td) {
+    padding: 6px;
+    border-bottom: 1px solid var(--border-subtle);
+    text-align: start;
+}

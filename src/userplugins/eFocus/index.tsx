@@ -5,6 +5,7 @@ import { definePluginSettings } from "@api/Settings";
 import { getUserSettingLazy } from "@api/UserSettings";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { RelationshipType } from "@ewog/discord-types/enums";
+import { allowNotification } from "@userplugins/eBildirimKurallari/rules";
 import { addReport } from "@userplugins/eInbox";
 import { isLocked, isProtectedTarget, settings as lockSettings } from "@userplugins/eLock/state";
 import { snippet } from "@userplugins/eMention";
@@ -221,7 +222,7 @@ export default definePlugin({
             } else {
                 session.dms++;
                 if (!session.dmUsers.includes(message.author.id)) session.dmUsers.push(message.author.id);
-                if (settings.store.dms) {
+                if (settings.store.dms && allowNotification({ channelId: message.channel_id, userId: message.author.id, messageId: message.id })) {
                     if (isLocked() && lockSettings.store.sanitizeNotifications) {
                         persist();
                         return showNotification({ title: "Ewog", body: "Yeni bir özel mesaj geldi." });

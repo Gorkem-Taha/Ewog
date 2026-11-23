@@ -4,6 +4,7 @@ import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { TrashIcon } from "@components/Icons";
 import AwaitingView from "@userplugins/eAwaiting/AwaitingView";
+import { UnifiedSearchView } from "@userplugins/eBirlesikArama";
 import DailyView from "@userplugins/eDaily/DailyView";
 import { dayKey, formatVoice, fullDay, useDaily } from "@userplugins/eDaily/store";
 import { FileVersionsView } from "@userplugins/eDosyaTakip";
@@ -14,6 +15,7 @@ import FilesView from "@userplugins/eMetadata/FilesView";
 import PrivacyView from "@userplugins/ePrivacyAudit/PrivacyView";
 import { PRESETS } from "@userplugins/eReminder";
 import { FollowUpView } from "@userplugins/eTakip";
+import { CalendarView } from "@userplugins/eTakvim";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
 import { findComponentByCodeLazy } from "@webpack";
@@ -31,6 +33,8 @@ import { VIEW_META } from "./viewMeta";
 const cl = classNameFactory("vc-einbox-");
 
 const SPECIAL_VIEWS = {
+    calendar: { plugin: "ETakvim", name: "Takvim", icon: "▦", color: "#5966c7", preview: "İşler ve etkinlikler", Component: CalendarView },
+    unifiedSearch: { plugin: "EBirlesikArama", name: "Birleşik arama", icon: "⌕", color: "#476eaa", preview: "Rapor, karar, görev ve dosyalar", Component: UnifiedSearchView },
     awaiting: { ...VIEW_META.awaiting, Component: AwaitingView },
     waitingForReply: { plugin: "ETakip", name: "Cevap beklediklerin", icon: "↪", color: "#d16539", preview: "Gönderdiğin ve yanıt beklediğin mesajlar", Component: FollowUpView },
     tasks: { plugin: "EGorev", name: "Görevler", icon: "✓", color: "#278369", preview: "Bugünün işleri ve son tarihler", Component: TasksView },

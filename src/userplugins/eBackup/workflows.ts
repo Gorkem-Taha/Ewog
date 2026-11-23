@@ -1,6 +1,7 @@
 import { versions } from "@userplugins/eDosyaTakip";
 import { tasks } from "@userplugins/eGorev";
 import { decisions } from "@userplugins/eKarar";
+import { noteKey, personNotes } from "@userplugins/eKisiNotlari";
 import { importArchive, loadArchive } from "@userplugins/eMetadata/store";
 import { templates } from "@userplugins/eSablon";
 import { followUps } from "@userplugins/eTakip";
@@ -46,6 +47,9 @@ const collections = () => [
             typeof r.due === "string" && (!r.due || /^\d{4}-\d{2}-\d{2}$/.test(r.due)) && typeof r.done === "boolean"),
     collection("EKarar", decisions.exportItems, items => decisions.importItems(items, r => r.messageId),
         r => string(r.messageId) && path(r.jump) && string(r.place) && string(r.project) && string(r.note) && number(r.date)),
+    collection("EKisiNotlari", personNotes.exportItems, items => personNotes.importItems(items, noteKey),
+        entry => snowflake(entry.ownerId) && snowflake(entry.userId) && string(entry.note) && Array.isArray(entry.links) &&
+            entry.links.every(link => record(link) && (link.type === "task" || link.type === "decision") && snowflake(link.messageId))),
     collection("ESablon", templates.exportItems, items => templates.importItems(items, r => r.id),
         r => string(r.id) && string(r.title) && string(r.body)),
     collection("EMetadata", loadArchive, importArchive,

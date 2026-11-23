@@ -20,7 +20,8 @@ const logger = new Logger("EBackup");
 
 const PLUGINS = [
     "EInbox", "EMention", "ERadar", "EVoiceTime", "EReminder", "EFocus", "EProfileHistory", "EDaily",
-    "EWatchlist", "ETurkish", "EBackup", "ETakip", "EGorev", "EKarar", "ESablon", "EDosyaTakip", "EMetadata", "EGonderim"
+    "EWatchlist", "ETurkish", "EBackup", "ETakip", "EGorev", "EKarar", "ESablon", "EDosyaTakip", "EMetadata", "EGonderim",
+    "ETakvim", "EBirlesikArama", "EBildirimKurallari", "EKisiNotlari", "EIzinOnizleme", "EOtomatikYedek"
 ];
 const isHistoryKey = (key: IDBValidKey) => key === REPORTS_KEY || key === DAYS_KEY || key === ARCHIVE_KEY;
 const ownsKey = (key: IDBValidKey) => typeof key === "string" && PLUGINS.some(name => key.startsWith(`${name}_`));
@@ -40,19 +41,23 @@ function isBackup(value: unknown): value is Backup {
     return isRecord(value) && value.app === "ewog-backup" && value.version === 1 && isRecord(value.settings) && isRecord(value.data);
 }
 
-async function exportBackup() {
+export async function createBackup() {
     const keys = (await DataStore.keys()).filter(key => ownsKey(key) && !isHistoryKey(key));
     const values = await DataStore.getMany(keys);
     const [history, workflows] = await Promise.all([exportHistoryData(), exportWorkflows()]);
-    const backup: Backup = {
+    return {
         app: "ewog-backup",
         version: 1,
         createdAt: Date.now(),
         settings: Object.fromEntries(PLUGINS.filter(name => PlainSettings.plugins[name]).map(name => [name, PlainSettings.plugins[name]])),
         data: { ...Object.fromEntries(keys.map((key, i) => [String(key), values[i]])), ...history },
         workflows
-    };
+    } satisfies Backup;
+}
 
+async function exportBackup() {
+    const backup = await createBackup();
+    const { data: history } = backup;
     saveFile(new File([JSON.stringify(backup)], `ewog-yedek-${moment().format("YYYY-MM-DD-HHmm")}.json`, { type: "application/json" }));
     showToast({ text: `${history[REPORTS_KEY].length} rapor, ${Object.keys(history[DAYS_KEY]).length} günlük kayıt ve eklenti verileri yedeklendi.`, variant: "success" });
 }
@@ -80,6 +85,10 @@ async function importBackup() {
     } catch (e) {
         logger.warn("Yedek dosyası okunamadı.", e);
     }
+    confirmRestoreBackup(backup);
+}
+
+export function confirmRestoreBackup(backup: unknown) {
     if (!isBackup(backup)) {
         showToast({ text: "Bu dosya bir Ewog yedeği değil.", variant: "critical" });
         return;

@@ -1,0 +1,45 @@
+.vc-etakvim-calendar {
+    display: grid;
+    gap: 12px;
+    max-width: 720px;
+}
+
+.vc-etakvim-month {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.vc-etakvim-month input {
+    color: var(--text-normal);
+    background: var(--background-secondary);
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    padding: 5px;
+}
+
+.vc-etakvim-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.vc-etakvim-grid > small {
+    text-align: center;
+    color: var(--text-muted);
+}
+
+.vc-etakvim-grid button {
+    justify-content: space-between;
+    padding-inline: 5px;
+    min-width: 0;
+}
+
+.vc-etakvim-grid button[data-outside="true"] {
+    opacity: .6;
+}
+
+.vc-etakvim-grid button small {
+    margin-inline-start: 2px;
+}
