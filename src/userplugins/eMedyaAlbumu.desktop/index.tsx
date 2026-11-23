@@ -6,7 +6,7 @@ import { PaneHeader } from "@userplugins/eInbox/PaneHeader";
 import { EwogDevs } from "@utils/constants";
 import { proxyLazy } from "@utils/lazy";
 import definePlugin, { OptionType, type PluginNative } from "@utils/types";
-import { showToast, TextInput, useEffect, useRef, useState, zustandCreate } from "@webpack/common";
+import { Alerts, showToast, TextInput, useEffect, useRef, useState, zustandCreate } from "@webpack/common";
 
 import { type Album, hoveredMedia, type MediaItem, SAVED_ALBUM } from "./media";
 
@@ -58,9 +58,56 @@ function saveShortcut(event: KeyboardEvent) {
     }).catch(() => failure("Medya kaydedilemedi.")).finally(() => { saving = false; });
 }
 
-function MediaPreview({ albumId, item }: { albumId: string; item: MediaItem; }) {
+function MoveFile({ album, albums, item, onClose }: { album: Album; albums: Album[]; item: MediaItem; onClose(): void; }) {
+    const targets = albums.filter(entry => entry.id !== album.id);
+    const [targetId, setTargetId] = useState(targets[0]?.id ?? "");
+    const [password, setPassword] = useState("");
+    const [pending, setPending] = useState(false);
+    const [error, setError] = useState("");
+    const target = targets.find(entry => entry.id === targetId);
+    return (
+        <form className="vc-emedya-form" onSubmit={async event => {
+            event.preventDefault();
+            if (!target || pending) return;
+            setPending(true);
+            try {
+                const result = await native().moveMedia(album.id, target.id, item.id, password);
+                refresh();
+                if (!result.success) return setError(result.error);
+                showToast({ text: `${result.data} albümüne taşındı.`, variant: "success" });
+                onClose();
+            } catch {
+                setError("Dosya taşınamadı.");
+            } finally {
+                setPending(false);
+            }
+        }}>
+            <label>
+                Hedef albüm
+                <select value={targetId} disabled={pending} onChange={event => {
+                    setTargetId(event.target.value);
+                    setPassword("");
+                    setError("");
+                }}>
+                    {targets.map(entry => <option key={entry.id} value={entry.id}>{entry.name}{entry.locked ? " 🔒" : ""}</option>)}
+                </select>
+            </label>
+            {target?.locked && <TextInput type="password" value={password} onChange={setPassword} maxLength={128} placeholder="Hedef albümün şifresi" aria-label="Hedef albümün şifresi" />}
+            {album.protected && target && !target.protected && <small>Dosya hedef albümde şifresiz saklanacak.</small>}
+            <div className="vc-emedya-bar">
+                <Button type="submit" size="small" disabled={!target || pending || Boolean(target.locked && password.length < 8)}>{pending ? "Taşınıyor…" : "Taşı"}</Button>
+                <Button type="button" variant="secondary" size="small" disabled={pending} onClick={onClose}>Vazgeç</Button>
+            </div>
+            {error && <span role="alert">{error}</span>}
+        </form>
+    );
+}
+
+function MediaPreview({ album, albums, item }: { album: Album; albums: Album[]; item: MediaItem; }) {
+    const albumId = album.id;
     const [url, setUrl] = useState("");
     const [error, setError] = useState("");
+    const [moving, setMoving] = useState(false);
     const stage = useRef<HTMLDivElement>(null);
     const video = item.type.startsWith("video/");
     useEffect(() => {
@@ -97,12 +144,30 @@ function MediaPreview({ albumId, item }: { albumId: string; item: MediaItem; }) 
                     void stage.current?.requestFullscreen().catch(() => failure("Tam ekran açılamadı."));
                 }}>Tam ekran</Button>}
                 <Button size="small" variant="secondary" onClick={() => showInFolder(albumId, item.id)}>Klasörde göster</Button>
+                <Button size="small" variant="secondary" disabled={moving || albums.length < 2} onClick={() => setMoving(true)}>Albüm değiştir</Button>
+                <Button size="small" variant="dangerSecondary" disabled={moving} onClick={() => Alerts.show({
+                    title: "Dosya albümden silinsin mi?",
+                    body: `${item.name} yerel albümden kalıcı olarak silinecek.`,
+                    confirmText: "Sil",
+                    cancelText: "Vazgeç",
+                    onConfirm: async () => {
+                        try {
+                            const result = await native().deleteMedia(albumId, item.id);
+                            refresh();
+                            if (!result.success) return failure(result.error);
+                            showToast({ text: "Dosya albümden silindi.", variant: "success" });
+                        } catch {
+                            failure("Dosya silinemedi.");
+                        }
+                    }
+                })}>Dosyayı sil</Button>
             </div>
+            {moving && <MoveFile album={album} albums={albums} item={item} onClose={() => setMoving(false)} />}
         </div>
     );
 }
 
-function AlbumContents({ album, revision }: { album: Album; revision: number; }) {
+function AlbumContents({ album, albums, revision }: { album: Album; albums: Album[]; revision: number; }) {
     const [items, setItems] = useState<MediaItem[]>();
     const [selected, setSelected] = useState<string>();
     const [error, setError] = useState("");
@@ -133,7 +198,7 @@ function AlbumContents({ album, revision }: { album: Album; revision: number; })
                     </Button>
                 ))}
             </nav>
-            <MediaPreview key={item.id} albumId={album.id} item={item} />
+            <MediaPreview key={item.id} album={album} albums={albums} item={item} />
         </div>
     );
 }
@@ -165,7 +230,7 @@ function AlbumPassword({ album }: { album: Album; }) {
     );
 }
 
-function NewAlbum({ onCancel }: { onCancel(): void; }) {
+function AlbumEditor({ album, onCancel }: { album?: Album; onCancel(): void; }) {
     const [name, setName] = useState("");
     const [password, setPassword] = useState("");
     const [confirmation, setConfirmation] = useState("");
@@ -174,26 +239,37 @@ function NewAlbum({ onCancel }: { onCancel(): void; }) {
     return (
         <form className="vc-emedya-form" onSubmit={async event => {
             event.preventDefault();
-            if (pending || !name.trim() || (password && (password.length < 8 || password !== confirmation))) return;
+            if (pending || (album ? password.length < 8 : !name.trim()) || (password && (password.length < 8 || password !== confirmation))) return;
             setPending(true);
             try {
-                const result = await native().createAlbum(name, password);
-                if (!result.success) return setError(result.error);
-                settings.store.activeAlbum = result.data;
+                if (album) {
+                    const result = await native().protectAlbum(album.id, password);
+                    if (!result.success) {
+                        refresh();
+                        failure(result.error);
+                        setError(result.error);
+                        return;
+                    }
+                    showToast({ text: "Albüm şifrelendi ve kilitlendi.", variant: "success" });
+                } else {
+                    const result = await native().createAlbum(name, password);
+                    if (!result.success) return setError(result.error);
+                    settings.store.activeAlbum = result.data;
+                }
                 refresh();
                 onCancel();
             } catch {
-                setError("Albüm oluşturulamadı.");
+                setError(album ? "Albüm şifrelenemedi." : "Albüm oluşturulamadı.");
             } finally {
                 setPending(false);
             }
         }}>
-            <strong>Yeni albüm</strong>
-            <TextInput value={name} onChange={setName} maxLength={80} placeholder="Albüm adı" aria-label="Albüm adı" />
-            <TextInput type="password" value={password} onChange={setPassword} maxLength={128} placeholder="Şifre (isteğe bağlı, en az 8 karakter)" aria-label="Albüm şifresi (isteğe bağlı)" />
+            <strong>{album ? `${album.name} albümünü şifrele` : "Yeni albüm"}</strong>
+            {!album && <TextInput value={name} onChange={setName} maxLength={80} placeholder="Albüm adı" aria-label="Albüm adı" />}
+            <TextInput type="password" value={password} onChange={setPassword} maxLength={128} placeholder={album ? "Şifre (en az 8 karakter)" : "Şifre (isteğe bağlı, en az 8 karakter)"} aria-label="Albüm şifresi" />
             {password && <TextInput type="password" value={confirmation} onChange={setConfirmation} maxLength={128} placeholder="Şifreyi doğrula" aria-label="Şifreyi doğrula" />}
             <div className="vc-emedya-bar">
-                <Button type="submit" size="small" disabled={!name.trim() || !!password && (password.length < 8 || password !== confirmation) || pending}>Oluştur</Button>
+                <Button type="submit" size="small" disabled={(album ? password.length < 8 : !name.trim()) || !!password && (password.length < 8 || password !== confirmation) || pending}>{pending ? "İşleniyor…" : album ? "Şifrele ve kilitle" : "Oluştur"}</Button>
                 <Button type="button" variant="secondary" size="small" disabled={pending} onClick={onCancel}>Vazgeç</Button>
             </div>
             {error && <span role="alert">{error}</span>}
@@ -206,6 +282,7 @@ export function MediaAlbumView() {
     const { activeAlbum } = settings.use(["activeAlbum"]);
     const [albums, setAlbums] = useState<Album[]>([]);
     const [creating, setCreating] = useState(false);
+    const [protecting, setProtecting] = useState<string>();
     const [error, setError] = useState("");
     useEffect(() => {
         let active = true;
@@ -221,22 +298,27 @@ export function MediaAlbumView() {
         return () => { active = false; };
     }, [revision]);
     const album = albums.find(entry => entry.id === activeAlbum);
+    const editingProtection = protecting === album?.id && album && !album.protected;
 
     return (
         <div className="vc-emedya">
             <PaneHeader title="Medya albümleri" icon="▧" color="#7064b2" subtitle="Fotoğraf veya videonun üzerindeyken Ctrl+X ile kaydet">
-                <Button size="small" onClick={() => setCreating(true)} disabled={creating}>Yeni albüm</Button>
+                <Button size="small" onClick={() => { setProtecting(undefined); setCreating(true); }} disabled={creating || Boolean(editingProtection)}>Yeni albüm</Button>
             </PaneHeader>
-            {creating && <NewAlbum onCancel={() => setCreating(false)} />}
+            {creating && <AlbumEditor onCancel={() => setCreating(false)} />}
             <div className="vc-emedya-bar">
                 <label>
                     Kayıt albümü
-                    <select value={activeAlbum} onChange={event => { settings.store.activeAlbum = event.target.value; }}>
+                    <select value={activeAlbum} disabled={Boolean(editingProtection)} onChange={event => {
+                        setProtecting(undefined);
+                        settings.store.activeAlbum = event.target.value;
+                    }}>
                         {albums.map(entry => <option key={entry.id} value={entry.id}>{entry.name}{entry.locked ? " 🔒" : ""}</option>)}
                     </select>
                 </label>
                 {album && !album.locked && <>
-                    <Button size="small" variant="secondary" onClick={() => showInFolder(album.id)}>Klasörü aç</Button>
+                    <Button size="small" variant="secondary" disabled={Boolean(editingProtection)} onClick={() => showInFolder(album.id)}>Klasörü aç</Button>
+                    {!album.protected && <Button size="small" variant="secondary" disabled={creating || Boolean(editingProtection)} onClick={() => setProtecting(album.id)}>Albümü şifrele</Button>}
                     {album.protected && <Button size="small" variant="secondary" onClick={() => {
                         setAlbums(items => items.map(entry => entry.id === album.id ? { ...entry, locked: true } : entry));
                         void native().setUnlocked(album.id, null).then(result => {
@@ -245,9 +327,10 @@ export function MediaAlbumView() {
                     }}>Albümü kilitle</Button>}
                 </>}
             </div>
-            {error ? <p className="vc-emedya-empty" role="status">{error}</p> : album ? album.locked
+            {editingProtection ? <AlbumEditor key={album.id} album={album} onCancel={() => setProtecting(undefined)} /> :
+            error ? <p className="vc-emedya-empty" role="status">{error}</p> : album ? album.locked
                 ? <AlbumPassword key={album.id} album={album} />
-                : <AlbumContents key={album.id} album={album} revision={revision} />
+                : <AlbumContents key={album.id} album={album} albums={albums} revision={revision} />
                 : <p className="vc-emedya-empty" role="status">{albums.length ? "Kayıt albümünü seç." : "Albümler açılıyor…"}</p>}
         </div>
     );

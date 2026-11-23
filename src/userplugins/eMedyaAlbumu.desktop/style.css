@@ -17,7 +17,7 @@
     border-bottom: 1px solid var(--border-subtle);
 }
 
-.vc-emedya-bar label {
+.vc-emedya label {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -25,7 +25,7 @@
     color: var(--text-muted);
 }
 
-.vc-emedya-bar select {
+.vc-emedya select {
     min-width: 120px;
     max-width: 240px;
     border: 1px solid var(--border-subtle);
