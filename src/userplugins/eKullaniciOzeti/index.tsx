@@ -1,27 +1,55 @@
 import "@userplugins/eInbox/details.css";
+import "./style.css";
 
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { dayKey } from "@userplugins/eDaily/store";
-import { WORKSPACE_LABELS } from "@userplugins/eInbox/records";
 import { addReport, jumpTo } from "@userplugins/eInbox/store";
-import { WorkPane, WorkRow } from "@userplugins/eInbox/WorkPane";
+import { WorkPane } from "@userplugins/eInbox/WorkPane";
 import { useWorkspace } from "@userplugins/eInbox/workspace";
 import { personNotes } from "@userplugins/eKisiNotlari";
 import { isHiddenUser } from "@userplugins/eLock/state";
+import { formatSize } from "@userplugins/eMetadata/store";
 import { EwogDevs } from "@utils/constants";
 import { copyWithToast } from "@utils/discord";
 import { Logger } from "@utils/Logger";
 import definePlugin from "@utils/types";
 import { ChannelStore, moment, showToast, TextInput, useEffect, UserStore, useState } from "@webpack/common";
 
-import { buildUserSummary, parseUserId, type SummaryRequest } from "./summary";
+import { dateLabel, responseLabel, SummaryPanels } from "./panels";
+import { buildUserSummary, parseUserId, type SummaryRequest, type UserSummary } from "./summary";
 
 const logger = new Logger("EKullaniciOzeti");
-const PAGE = 25;
+const PRESETS = [7, 30, 90];
 
 function dateRange(days: number) {
     return { start: dayKey(moment().subtract(days - 1, "days").valueOf()), end: dayKey() };
+}
+
+function periodLabel(request: SummaryRequest) {
+    if (!request.start && !request.end) return "Tüm geçmiş";
+    return `${request.start ? dateLabel(request.start) : "İlk kayıt"} – ${request.end ? dateLabel(request.end) : "Son kayıt"}`;
+}
+
+function summaryLines(summary: UserSummary) {
+    const open = summary.tasks.filter(entry => entry.state !== "done").length;
+    const late = summary.tasks.filter(entry => entry.state === "overdue").length;
+    const first = summary.activityDays[0];
+    const last = summary.activityDays.at(-1);
+    const { dm } = summary;
+    return [
+        `Gönderilen DM · ${dm.total} mesaj, ${dm.days.length} etkin gün`,
+        ...(dm.peak ? [`En yoğun DM günü · ${dateLabel(dm.peak.day)}, ${dm.peak.count} mesaj`] : []),
+        ...(dm.previous ? [`Önceki eşit dönem · ${dm.previous.total} → ${dm.total} DM`] : []),
+        ...(first && last ? [`Kayıtlı etkinlik · ${dateLabel(first)} – ${dateLabel(last)}, ${summary.activityDays.length} gün`] : []),
+        `İlgili rapor · ${summary.reports.length}`,
+        ...summary.reportGroups.map(group => `${group.name} · ${group.count}`),
+        `Cevap takibi · ${summary.awaiting} bekliyor, ${summary.overdue} süresi geçmiş, ${summary.answered} yanıt alındı`,
+        ...(summary.responseCount ? [`Yanıt süresi · Ortalama ${responseLabel(summary.averageResponse)}, ortanca ${responseLabel(summary.medianResponse)} (${summary.responseCount} yanıt)`] : []),
+        `Görevler · ${open} açık, ${late} gecikmiş, ${summary.tasks.length - open} tamamlanmış`,
+        `Karar ve hatırlatıcı · ${summary.decisions.length} karar, ${summary.reminders.length} bekleyen hatırlatıcı`,
+        `Gönderilen dosya · ${summary.files.length} dosya, ${formatSize(summary.fileBytes)}`
+    ];
 }
 
 function SummaryView() {
@@ -29,9 +57,9 @@ function SummaryView() {
     const [period, setPeriod] = useState(() => dateRange(30));
     const [request, setRequest] = useState<SummaryRequest>();
     const [saving, setSaving] = useState(false);
-    const [limit, setLimit] = useState(PAGE);
     const data = useWorkspace();
     const noteStore = personNotes.useList(s => s.items);
+
     useEffect(() => {
         void personNotes.load().catch(error => logger.warn("Kullanıcı bağlantıları okunamadı.", error));
     }, []);
@@ -43,16 +71,14 @@ function SummaryView() {
     const user = selected ? UserStore.getUser(selected.userId) : undefined;
     const name = selected ? user?.globalName ?? user?.username ?? `Kullanıcı ${selected.userId}` : "";
     const currentUserId = UserStore.getCurrentUser()?.id;
-    const linked = selected ? noteStore.find(note => note.ownerId === currentUserId && note.userId === selected.userId)?.links ?? [] : [];
-    const summary = selected ? buildUserSummary(data, selected, ChannelStore.getDMFromUserId(selected.userId), linked) : undefined;
-    const label = selected?.start || selected?.end
-        ? `${selected.start || "İlk kayıt"} – ${selected.end || "Son kayıt"}`
-        : "Tüm geçmiş";
+    const note = selected ? noteStore.find(item => item.ownerId === currentUserId && item.userId === selected.userId) : undefined;
+    const dmChannel = selected ? ChannelStore.getDMFromUserId(selected.userId) : undefined;
+    const summary = selected ? buildUserSummary(data, selected, dmChannel, note?.links ?? []) : undefined;
+    const label = selected ? periodLabel(selected) : "";
 
     function generate() {
         if (!userId || dateError) return;
         setRequest({ userId, ...period });
-        setLimit(PAGE);
     }
 
     async function save() {
@@ -64,12 +90,7 @@ function SummaryView() {
                 userId: selected.userId,
                 title: name + " · Kullanıcı özeti",
                 text: label,
-                lines: [
-                    `Gönderdiğin DM: ${summary.dmMessages}`,
-                    `Rapor: ${summary.reports} · Dosya: ${summary.files}`,
-                    `Görev: ${summary.tasks} · Karar: ${summary.decisions}`,
-                    `Bekleyen takip: ${summary.awaiting} · Hatırlatıcı: ${summary.reminders.length}`
-                ],
+                lines: summaryLines(summary),
                 tone: "info"
             }, { silent: true });
             showToast({ text: "Kullanıcı özeti raporlara kaydedildi.", variant: "success" });
@@ -87,61 +108,36 @@ function SummaryView() {
             controls={<form className="vc-einbox-detail-section" onSubmit={event => { event.preventDefault(); generate(); }}>
                 <div className="vc-einbox-detail-bar">
                     <label className="vc-einbox-detail-field">Discord kullanıcı ID’si
-                        <TextInput value={rawId} onChange={setRawId} placeholder="Discord kullanıcı ID’si" maxLength={40} />
+                        <TextInput value={rawId} onChange={setRawId} placeholder="Discord kullanıcı ID’si veya @etiketi" maxLength={40} />
                     </label>
                     <Button type="submit" size="small" disabled={!userId || dateError}>Özet oluştur</Button>
                 </div>
                 <div className="vc-einbox-detail-bar">
                     <label className="vc-einbox-detail-field">Başlangıç<input type="date" value={period.start} onChange={event => setPeriod({ ...period, start: event.target.value })} /></label>
                     <label className="vc-einbox-detail-field">Bitiş<input type="date" value={period.end} onChange={event => setPeriod({ ...period, end: event.target.value })} /></label>
-                    <Button type="button" size="small" variant="secondary" onClick={() => setPeriod(dateRange(7))}>Son 7 gün</Button>
-                    <Button type="button" size="small" variant="secondary" onClick={() => setPeriod(dateRange(30))}>Son 30 gün</Button>
-                    <Button type="button" size="small" variant="secondary" onClick={() => setPeriod({ start: "", end: "" })}>Tüm geçmiş</Button>
+                    {PRESETS.map(days => {
+                        const range = dateRange(days);
+                        const active = range.start === period.start && range.end === period.end;
+                        return <Button type="button" key={days} size="small" variant={active ? "primary" : "secondary"} aria-pressed={active}
+                            onClick={() => setPeriod(range)}>Son {days} gün</Button>;
+                    })}
+                    <Button type="button" size="small" variant={!period.start && !period.end ? "primary" : "secondary"}
+                        aria-pressed={!period.start && !period.end} onClick={() => setPeriod({ start: "", end: "" })}>Tüm geçmiş</Button>
                 </div>
                 {rawId && !userId ? <small>Tam kullanıcı kimliğini gir.</small> : null}
                 {dateError ? <small>Başlangıç tarihi bitiş tarihinden önce olmalı.</small> : null}
             </form>}>
             {summary && selected ? <>
-                <div className="vc-einbox-detail-bar">
-                    <strong>{name}</strong><small>{label}</small>
-                    <Button size="small" variant="secondary" onClick={() => copyWithToast(selected.userId, "Kullanıcı kimliği kopyalandı.")}>ID kopyala</Button>
-                    <Button size="small" disabled={saving} onClick={save}>Raporlara kaydet</Button>
-                </div>
-                <div className="vc-einbox-details-grid">
-                    {[
-                        [summary.dmMessages, "Gönderdiğin DM"],
-                        [summary.reports, "İlgili rapor"],
-                        [summary.files, "Gönderilen dosya"],
-                        [summary.tasks, "Görev"],
-                        [summary.decisions, "Karar"],
-                        [summary.awaiting, "Bekleyen takip"],
-                        [summary.reminders.length, "Hatırlatıcı"]
-                    ].map(([count, caption]) => <div className="vc-einbox-details-card" key={caption}><strong>{count}</strong><small>{caption}</small></div>)}
-                </div>
-                {summary.tracking.length ? <section className="vc-einbox-detail-section">
-                    <h3>Cevap takibi</h3>
-                    {summary.tracking.slice(0, limit).map(item => <WorkRow key={item.messageId} title={item.place}
-                        meta={item.closed ? "Yanıtlandı" : `Yanıt bekleniyor · ${moment(item.due).format("D MMM HH:mm")}`}
-                        actions={<Button size="small" variant="secondary" onClick={() => jumpTo(item.reply ?? item.jump)}>Mesaja git</Button>} />)}
-                </section> : null}
-                {summary.reminders.length ? <section className="vc-einbox-detail-section">
-                    <h3>Hatırlatıcılar</h3>
-                    {summary.reminders.slice(0, limit).map(item => <WorkRow key={item.id} title={item.snippet}
-                        meta={moment(item.due).format("D MMM YYYY HH:mm")}
-                        actions={<Button size="small" variant="secondary" onClick={() => jumpTo(item.jump)}>Mesaja git</Button>} />)}
-                </section> : null}
-                <section className="vc-einbox-detail-section">
-                    <h3>İlgili kayıtlar</h3>
-                    {summary.records.length ? summary.records.slice(0, limit).map(record => (
-                        <WorkRow key={record.key} title={(record.report.title ?? record.report.text).replaceAll("**", "")}
-                            meta={`${WORKSPACE_LABELS[record.kind]}${record.time ? ` · ${moment(record.time).format("D MMM YYYY")}` : ""}`}
-                            actions={record.report.jump ? <Button size="small" variant="secondary" onClick={() => record.report.jump && jumpTo(record.report.jump)}>Kaynağa git</Button> : null}>
-                            {record.report.title ? <p>{record.report.text.replaceAll("**", "")}</p> : null}
-                        </WorkRow>
-                    )) : <p>Bu aralıkta ilgili rapor, görev, karar veya dosya kaydı yok.</p>}
-                </section>
-                {Math.max(summary.records.length, summary.tracking.length, summary.reminders.length) > limit
-                    ? <Button size="small" variant="secondary" onClick={() => setLimit(limit + PAGE)}>Daha fazla kayıt</Button> : null}
+                <header className="vc-ekozeti-identity">
+                    <div><strong>{name}</strong><small>{label} · {selected.userId}</small></div>
+                    <div className="vc-einbox-detail-bar">
+                        {dmChannel ? <Button size="small" variant="secondary" onClick={() => jumpTo(`/channels/@me/${dmChannel}`)}>DM’yi aç</Button> : null}
+                        <Button size="small" variant="secondary" onClick={() => copyWithToast(selected.userId, "Kullanıcı kimliği kopyalandı.")}>ID kopyala</Button>
+                        <Button size="small" variant="secondary" onClick={() => copyWithToast([name, label, ...summaryLines(summary)].join("\n"), "Kullanıcı özeti kopyalandı.")}>Özeti kopyala</Button>
+                        <Button size="small" disabled={saving} onClick={save}>Raporlara kaydet</Button>
+                    </div>
+                </header>
+                <SummaryPanels key={`${selected.userId}/${selected.start}/${selected.end}`} summary={summary} note={note?.note} />
             </> : null}
         </WorkPane>
     );
@@ -151,7 +147,7 @@ export const UserSummaryPane = ErrorBoundary.wrap(SummaryView);
 
 export default definePlugin({
     name: "EKullaniciOzeti",
-    description: "Bir Discord kullanıcı kimliği ve tarih aralığı için Ewog kayıtlarından kişisel özet oluşturur.",
+    description: "Bir Discord kullanıcı kimliği için DM istatistiklerini, cevap sürelerini, raporları ve ilgili işleri ayrıntılı özetler.",
     authors: [EwogDevs.OWog],
     tags: ["Utility", "Friends"],
     dependencies: ["EInbox"]

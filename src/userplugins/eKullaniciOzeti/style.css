@@ -1,0 +1,58 @@
+.vc-ekozeti-tabs {
+    padding-block: 4px 10px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.vc-ekozeti-identity {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    align-items: center;
+}
+
+.vc-ekozeti-identity div:first-child {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.vc-ekozeti-identity small, .vc-ekozeti-muted, .vc-ekozeti-details summary {
+    color: var(--text-muted);
+}
+
+.vc-ekozeti-details summary {
+    cursor: pointer;
+}
+
+.vc-ekozeti-details ul {
+    display: grid;
+    gap: 4px;
+    margin-block: 6px 0;
+    padding-inline-start: 20px;
+}
+
+.vc-ekozeti-bars {
+    display: grid;
+    gap: 5px;
+}
+
+.vc-ekozeti-bar {
+    display: grid;
+    grid-template-columns: minmax(85px, 1fr) minmax(45px, 2fr) 3em;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+}
+
+.vc-ekozeti-bar meter {
+    width: 100%;
+    height: 12px;
+    accent-color: var(--brand-500);
+}
+
+.vc-ekozeti-bar strong {
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+}
