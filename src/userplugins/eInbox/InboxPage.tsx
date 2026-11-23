@@ -23,6 +23,7 @@ import { parseJump, remindAbout, replyTo } from "./actions";
 import { DateFilter } from "./DateFilter";
 import { exportHistoryFile, importHistoryFile } from "./historyBackup";
 import { PaneHeader } from "./PaneHeader";
+import { reportSearch } from "./search";
 import { CATEGORIES, Category, CATEGORY_KEYS, categoryOf, clearReports, deleteReport, isUnread, jumpTo, markSeen, Report, ROUTE, toggleStar, type Tone, TONES, useInbox } from "./store";
 import { VIEW_META } from "./viewMeta";
 
@@ -233,8 +234,6 @@ function ReportRow({ report, showCategory }: { report: Report; showCategory: boo
 
 type Filter = "all" | "starred" | Tone;
 
-const searchText = (r: Report) => [r.title, r.text, ...r.lines ?? [], ...r.members?.map(m => m.name) ?? []].join(" ").replaceAll("**", "").toLocaleLowerCase("tr");
-
 const REPORT_PAGE = 100;
 
 function Conversation({ view, reports, date, onDate }: {
@@ -251,10 +250,10 @@ function Conversation({ view, reports, date, onDate }: {
     const daily = date.length === 10 ? days[date] : undefined;
     const inView = reports.filter(report => (view === "all" || categoryOf(report) === view) && (!date || dayKey(report.time).startsWith(date)));
     const tones = [...new Set(inView.map(r => r.tone).filter((t): t is Tone => Boolean(t)))];
-    const search = query.trim().toLocaleLowerCase("tr");
+    const matches = reportSearch(query);
     const visible = inView
         .filter(r => filter === "all" || (filter === "starred" ? r.starred : r.tone === filter))
-        .filter(r => !search || searchText(r).includes(search));
+        .filter(matches);
     const messagesRef = useRef<HTMLDivElement>(null);
 
     const latest = inView.at(-1)?.id;
@@ -294,7 +293,7 @@ function Conversation({ view, reports, date, onDate }: {
                     ))}
                 </div>
                 <div className={cl("search")}>
-                    <TextInput value={query} onChange={value => { setLimit(REPORT_PAGE); setQuery(value); }} placeholder="Raporlarda ara" />
+                    <TextInput value={query} onChange={value => { setLimit(REPORT_PAGE); setQuery(value); }} placeholder="Metin, ID veya mesaj linki ara" aria-label="Raporlarda metin, ID veya mesaj linki ara" />
                 </div>
             </div>
             <div ref={messagesRef} className={cl("messages")}>

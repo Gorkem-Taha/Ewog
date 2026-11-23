@@ -1,8 +1,10 @@
 import * as DataStore from "@api/DataStore";
 import { definePluginSettings } from "@api/Settings";
 import { ChannelType } from "@ewog/discord-types/enums";
-import { addReport, type Tone } from "@userplugins/eInbox";
+import { parseJump } from "@userplugins/eInbox/actions";
+import { addReport, exportReports, type Report, type Tone, updateReportLabels } from "@userplugins/eInbox/store";
 import { EwogDevs } from "@utils/constants";
+import { Logger } from "@utils/Logger";
 import definePlugin, { OptionType } from "@utils/types";
 import { ChannelStore, Constants, GuildMemberStore, GuildRoleStore, GuildStore, RelationshipStore, RestAPI, UserStore, UserUtils } from "@webpack/common";
 
@@ -39,25 +41,32 @@ interface RawMessage {
 
 type Reason =
     | { kind: "direct" | "reply"; }
-    | { kind: "role"; role: string; }
+    | { kind: "role"; role?: string; }
+    | { kind: "unknown"; }
     | { kind: "everyone"; label: string; }
     | { kind: "keyword"; keyword: string; };
 
-const TONE_OF: Record<Reason["kind"], Tone> = { direct: "mention", reply: "reply", role: "role", everyone: "everyone", keyword: "keyword" };
+const TONE_OF: Record<Reason["kind"], Tone> = { direct: "mention", reply: "reply", role: "role", everyone: "everyone", keyword: "keyword", unknown: "neutral" };
 
 const LAST_ID_KEY = "EMention_lastId";
+const OFFLINE_LINE = "Discord kapalıyken geldi.";
+const logger = new Logger("EMention");
 
-function mentionReason(message: RawMessage, guildId: string | undefined): Reason | null {
-    const me = UserStore.getCurrentUser().id;
+function mentionReason(message: RawMessage, guildId: string | undefined, me: string, offline = false): Reason | null {
     if (message.content.includes(`<@${me}>`) || message.content.includes(`<@!${me}>`)) return { kind: "direct" };
-    if (message.mentions?.some(u => u.id === me)) return { kind: message.referenced_message?.author.id === me ? "reply" : "direct" };
-    if (settings.store.roles && guildId && message.mention_roles?.length) {
-        const myRoles = GuildMemberStore.getMember(guildId, me)?.roles ?? [];
-        const roleId = message.mention_roles.find(role => myRoles.includes(role));
-        if (roleId) return { kind: "role", role: GuildRoleStore.getRole(guildId, roleId)?.name ?? "rol" };
+    if (message.mentions?.some(user => user.id === me)) return { kind: message.referenced_message?.author.id === me ? "reply" : "direct" };
+    const roles = settings.store.roles ? message.mention_roles ?? [] : [];
+    if (guildId && roles.length) {
+        const myRoles = GuildMemberStore.getMember(guildId, me)?.roles;
+        const roleId = roles.find(role => myRoles?.includes(role));
+        if (roleId) return { kind: "role", role: GuildRoleStore.getRole(guildId, roleId)?.name };
     }
     if (settings.store.everyone && message.mention_everyone) return { kind: "everyone", label: message.content.includes("@here") ? "@here" : "@everyone" };
-    return null;
+    if (offline && roles.length) {
+        const role = guildId && roles.length === 1 ? GuildRoleStore.getRole(guildId, roles[0])?.name : undefined;
+        return { kind: "role", role };
+    }
+    return offline ? { kind: "unknown" } : null;
 }
 
 export function snippet(content: string) {
@@ -72,9 +81,8 @@ export function snippet(content: string) {
     return text.length > 120 ? `${text.slice(0, 120)}…` : text;
 }
 
-async function saveLastId(id: string) {
-    const last = await DataStore.get<string>(LAST_ID_KEY);
-    if (!last || BigInt(id) > BigInt(last)) await DataStore.set(LAST_ID_KEY, id);
+function saveLastId(id: string) {
+    return DataStore.update<string>(LAST_ID_KEY, last => !last || BigInt(id) > BigInt(last) ? id : last);
 }
 
 const lower = (text: string) => text.toLocaleLowerCase("tr");
@@ -99,7 +107,8 @@ function titleFor(name: string, reason: Reason) {
     switch (reason.kind) {
         case "direct": return `${name} seni etiketledi`;
         case "reply": return `${name} mesajını yanıtladı`;
-        case "role": return `${name} @${reason.role} rolünü etiketledi`;
+        case "role": return reason.role ? `${name} @${reason.role} rolünü etiketledi` : `${name} bir rolü etiketledi`;
+        case "unknown": return `${name} bir etiket bildirimi gönderdi`;
         case "everyone": return `${name} ${reason.label} etiketi attı`;
         case "keyword": return `${name} "${reason.keyword}" yazdı`;
     }
@@ -121,40 +130,77 @@ async function report(message: RawMessage, offline: boolean, reason: Reason) {
         title: titleFor(name, reason),
         tone: TONE_OF[reason.kind],
         text: where,
-        lines: [`“${snippet(message.content)}”`, ...offline ? ["Discord kapalıyken geldi."] : []],
+        lines: [`“${snippet(message.content)}”`, ...offline ? [OFFLINE_LINE] : []],
         category: "mention",
         userId: message.author.id,
+        roleIds: message.mention_roles?.length ? message.mention_roles : undefined,
         avatarUrl: user?.getAvatarURL(undefined, 64, false),
         jump: `/channels/${guildId ?? "@me"}/${message.channel_id}/${message.id}`
     });
     if (reason.kind !== "keyword") await saveLastId(message.id);
 }
 
+function sourceGuild(message: RawMessage) {
+    return message.guild_id ?? ChannelStore.getChannel(message.channel_id)?.guild_id ?? undefined;
+}
+
+const messageKey = (channelId: string, messageId: string) => `${channelId}/${messageId}`;
+
+async function repairOfflineRoles(messages: RawMessage[], me: string, saved?: Report[]) {
+    if (!settings.store.roles) return;
+    const candidates = new Map(messages.filter(message => message.mention_roles?.length)
+        .map(message => [messageKey(message.channel_id, message.id), message]));
+    if (!candidates.size) return;
+    const updates = new Map<string, Pick<Report, "title" | "tone" | "roleIds">>();
+    for (const entry of saved ?? await exportReports()) {
+        if (entry.category !== "mention" || entry.tone !== "mention" || !entry.lines?.includes(OFFLINE_LINE)) continue;
+        const target = parseJump(entry.jump);
+        const message = target && candidates.get(messageKey(target.channelId, target.messageId));
+        if (!message || entry.userId !== message.author.id) continue;
+        const reason = mentionReason(message, sourceGuild(message), me, true);
+        if (reason?.kind !== "role") continue;
+        const user = UserStore.getUser(message.author.id);
+        const name = user?.globalName ?? user?.username ?? entry.title?.replace(/ seni etiketledi$/, "") ?? "Bilinmeyen kullanıcı";
+        updates.set(entry.id, { title: titleFor(name, reason), tone: "role", roleIds: message.mention_roles });
+    }
+    await updateReportLabels(updates);
+}
+
 let pendingCatchUp: Promise<void> | undefined;
 
 function catchUpOnce() {
-    return pendingCatchUp ??= catchUp().finally(() => pendingCatchUp = undefined);
+    return pendingCatchUp ??= catchUp().catch(error => logger.warn("Eski etiketler alınamadı.", error)).finally(() => pendingCatchUp = undefined);
 }
 
 async function catchUp() {
+    const me = UserStore.getCurrentUser()?.id;
+    if (!me) return;
     const last = await DataStore.get<string>(LAST_ID_KEY);
     const { body } = await RestAPI.get({
         url: Constants.Endpoints.MENTIONS,
         query: { limit: 25, roles: settings.store.roles, everyone: settings.store.everyone }
     });
-    const messages = body as RawMessage[];
+    const messages = (body as RawMessage[]).filter(message => message.author.id !== me && !RelationshipStore.isBlocked(message.author.id));
     if (!messages.length) return;
+
+    const saved = await exportReports();
+    await repairOfflineRoles(messages, me, saved);
+    const reported = new Set(saved.filter(entry => entry.category === "mention" && entry.tone !== "keyword").flatMap(entry => {
+        const target = parseJump(entry.jump);
+        return target ? [messageKey(target.channelId, target.messageId)] : [];
+    }));
     if (!last) {
         await saveLastId(messages[0].id);
         return;
     }
 
-    const me = UserStore.getCurrentUser().id;
     for (const message of messages.toReversed()) {
         if (BigInt(message.id) <= BigInt(last)) continue;
-        if (message.author.id === me || RelationshipStore.isBlocked(message.author.id)) continue;
-        await report(message, true, mentionReason(message, message.guild_id) ?? { kind: "direct" });
+        if (reported.has(messageKey(message.channel_id, message.id))) continue;
+        const reason = mentionReason(message, sourceGuild(message), me, true);
+        if (reason) await report(message, true, reason);
     }
+    await saveLastId(messages[0].id);
 }
 
 export default definePlugin({
@@ -167,10 +213,15 @@ export default definePlugin({
 
     flux: {
         CONNECTION_OPEN: catchUpOnce,
+        async LOAD_MESSAGES_SUCCESS({ messages }: { messages: RawMessage[]; }) {
+            const me = UserStore.getCurrentUser()?.id;
+            if (me) await repairOfflineRoles(messages, me);
+        },
         async MESSAGE_CREATE({ message, guildId, optimistic }: { message: RawMessage; guildId?: string; optimistic: boolean; }) {
-            if (optimistic || message.author.id === UserStore.getCurrentUser().id) return;
+            const me = UserStore.getCurrentUser()?.id;
+            if (!me || optimistic || message.author.id === me) return;
             if (RelationshipStore.isBlocked(message.author.id)) return;
-            const reason = mentionReason(message, message.guild_id ?? guildId);
+            const reason = mentionReason(message, message.guild_id ?? guildId ?? sourceGuild(message), me);
             if (reason) return report(message, false, reason);
 
             const channel = ChannelStore.getChannel(message.channel_id);

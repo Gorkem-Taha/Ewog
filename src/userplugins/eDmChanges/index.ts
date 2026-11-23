@@ -78,6 +78,7 @@ function reportChange(kind: "deleted" | "edited", messageId: string, before: Cac
             : [`Önce: ${quote(before.content)}`, `Sonra: ${quote(after ?? "")}`],
         category: "dms",
         userId: before.authorId,
+        messageId,
         avatarUrl: user?.getAvatarURL(undefined, 64, false),
         jump: kind === "deleted" ? `/channels/@me/${before.channelId}` : `/channels/@me/${before.channelId}/${messageId}`
     });

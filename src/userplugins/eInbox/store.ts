@@ -61,6 +61,10 @@ export interface Report {
     starred?: boolean;
     category?: Category;
     userId?: string;
+    guildId?: string;
+    channelId?: string;
+    messageId?: string;
+    roleIds?: string[];
     avatarUrl?: string;
     jump?: string;
 }
@@ -172,6 +176,23 @@ export function importReports(incoming: Report[]) {
         if (!added.length) return reports;
         await DataStore.setMany(added.map(report => [reportKey(report.id), report]), reportStore);
         return sortReports([...reports, ...added]);
+    });
+}
+
+export function updateReportLabels(updates: ReadonlyMap<string, Pick<Report, "title" | "tone" | "roleIds">>) {
+    if (!updates.size) return;
+    return queueReports(async reports => {
+        const changed: [string, Report][] = [];
+        const next = reports.map(report => {
+            const patch = updates.get(report.id);
+            if (!patch) return report;
+            const updated = { ...report, ...patch };
+            changed.push([reportKey(report.id), updated]);
+            return updated;
+        });
+        if (!changed.length) return reports;
+        await DataStore.setMany(changed, reportStore);
+        return next;
     });
 }
 

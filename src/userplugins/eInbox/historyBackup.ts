@@ -16,8 +16,9 @@ function validReport(value: unknown): value is Report {
     if (!isRecord(value)) return false;
     return typeof value.id === "string" && Boolean(value.id) && isCount(value.time) &&
         Number.isFinite(new Date(value.time).getTime()) && typeof value.text === "string" &&
-        [value.title, value.category, value.tone, value.userId, value.avatarUrl].every(optionalString) &&
+        [value.title, value.category, value.tone, value.userId, value.guildId, value.channelId, value.messageId, value.avatarUrl].every(optionalString) &&
         (value.jump === undefined || value.jump === ROUTE || (typeof value.jump === "string" && /^\/channels\/(@me|\d+)\/\d+(?:\/\d+)?$/.test(value.jump))) &&
+        (value.roleIds === undefined || (Array.isArray(value.roleIds) && value.roleIds.every(id => typeof id === "string"))) &&
         (value.starred === undefined || typeof value.starred === "boolean") &&
         (value.lines === undefined || (Array.isArray(value.lines) && value.lines.every(line => typeof line === "string"))) &&
         (value.members === undefined || (Array.isArray(value.members) && value.members.every(member =>

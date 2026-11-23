@@ -71,6 +71,8 @@ interface PlaceEvent {
     lines?: string[];
     tone: Tone;
     category: Category;
+    guildId?: string;
+    channelId?: string;
 }
 
 const OFFLINE_LINE = "Discord kapalıyken oldu.";
@@ -95,8 +97,8 @@ function reportPlace(event: PlaceEvent, offline = false) {
 const FRIEND_REMOVED: UserEvent = { title: name => `${name} seni arkadaşlıktan çıkardı`, line: "Seni engellemiş de olabilir; Discord ikisini ayırt etmiyor.", tone: "danger" };
 const REQUEST_CANCELLED: UserEvent = { title: name => `${name} arkadaşlık isteğini geri çekti`, line: "Sana gönderdiği isteği iptal etti.", tone: "warning" };
 const REQUEST_DECLINED: UserEvent = { title: name => `${name} arkadaşlık isteğini reddetti`, line: "Gönderdiğin istek artık bekleyenler arasında değil.", tone: "warning" };
-const groupRemoved = (name: string): PlaceEvent => ({ title: "Gruptan çıkarıldın", text: `**${name}** grubu`, tone: "danger", category: "servers" });
-const guildRemoved = (name: string): PlaceEvent => ({ title: "Sunucudan atıldın ya da yasaklandın", text: `**${name}** sunucusu`, tone: "danger", category: "servers" });
+const groupRemoved = (id: string, name: string): PlaceEvent => ({ title: "Gruptan çıkarıldın", text: `**${name}** grubu`, channelId: id, tone: "danger", category: "servers" });
+const guildRemoved = (id: string, name: string): PlaceEvent => ({ title: "Sunucudan atıldın ya da yasaklandın", text: `**${name}** sunucusu`, guildId: id, tone: "danger", category: "servers" });
 
 let offlineCheck: Promise<void> | undefined;
 
@@ -118,10 +120,10 @@ async function checkOffline() {
         for (const id of old.incoming) if (!isNowRelated(id)) await reportUser(id, REQUEST_CANCELLED, true);
         for (const id of old.outgoing) if (!isNowRelated(id)) await reportUser(id, REQUEST_DECLINED, true);
     }
-    if (groups) for (const [id, name] of Object.entries(old.groups)) if (!(id in now.groups)) await reportPlace(groupRemoved(name), true);
+    if (groups) for (const [id, name] of Object.entries(old.groups)) if (!(id in now.groups)) await reportPlace(groupRemoved(id, name), true);
     if (servers) {
         for (const [id, name] of Object.entries(old.guilds)) {
-            if (!(id in now.guilds) && !GuildAvailabilityStore.isUnavailable(id)) await reportPlace(guildRemoved(name), true);
+            if (!(id in now.guilds) && !GuildAvailabilityStore.isUnavailable(id)) await reportPlace(guildRemoved(id, name), true);
         }
     }
 }
@@ -177,7 +179,7 @@ export default definePlugin({
             if (unavailable || GuildAvailabilityStore.isUnavailable(id)) return;
             const name = snapshot?.guilds[id];
             if (manualGuild === id) manualGuild = undefined;
-            else if (name && settings.store.servers) await reportPlace(guildRemoved(name));
+            else if (name && settings.store.servers) await reportPlace(guildRemoved(id, name));
             await sync();
         },
 
@@ -185,7 +187,7 @@ export default definePlugin({
             if (type !== ChannelType.GROUP_DM) return;
             const name = snapshot?.groups[id];
             if (manualGroup === id) manualGroup = undefined;
-            else if (name && settings.store.groups) await reportPlace(groupRemoved(name));
+            else if (name && settings.store.groups) await reportPlace(groupRemoved(id, name));
             await sync();
         },
 
@@ -198,8 +200,8 @@ export default definePlugin({
                 if (!prev || !settings.store.voice) continue;
 
                 const name = GuildStore.getGuild(guildId)?.name ?? "Bilinmeyen sunucu";
-                if (deaf && !prev.deaf) await reportPlace({ title: "Sesli kanalda sağırlaştırıldın", text: `**${name}** sunucusu`, lines: ["Bir yetkili seni sunucu genelinde sağırlaştırdı."], tone: "danger", category: "moderation" });
-                else if (mute && !prev.mute) await reportPlace({ title: "Sesli kanalda susturuldun", text: `**${name}** sunucusu`, lines: ["Bir yetkili seni sunucu genelinde susturdu."], tone: "danger", category: "moderation" });
+                if (deaf && !prev.deaf) await reportPlace({ title: "Sesli kanalda sağırlaştırıldın", text: `**${name}** sunucusu`, guildId, lines: ["Bir yetkili seni sunucu genelinde sağırlaştırdı."], tone: "danger", category: "moderation" });
+                else if (mute && !prev.mute) await reportPlace({ title: "Sesli kanalda susturuldun", text: `**${name}** sunucusu`, guildId, lines: ["Bir yetkili seni sunucu genelinde susturdu."], tone: "danger", category: "moderation" });
             }
         },
 
@@ -209,7 +211,7 @@ export default definePlugin({
 
             reportedTimeouts.set(guildId, communicationDisabledUntil);
             const name = GuildStore.getGuild(guildId)?.name ?? "Bilinmeyen sunucu";
-            await reportPlace({ title: "Zaman aşımı aldın", text: `**${name}** sunucusu`, lines: [`${moment(communicationDisabledUntil).format("D MMMM HH:mm")} saatine kadar mesaj yazamaz ve sese giremezsin.`], tone: "danger", category: "moderation" });
+            await reportPlace({ title: "Zaman aşımı aldın", text: `**${name}** sunucusu`, guildId, lines: [`${moment(communicationDisabledUntil).format("D MMMM HH:mm")} saatine kadar mesaj yazamaz ve sese giremezsin.`], tone: "danger", category: "moderation" });
         }
     },
 

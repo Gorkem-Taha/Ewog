@@ -4,9 +4,14 @@ import { ChannelStore, FluxDispatcher, MessageStore, NavigationRouter, showToast
 
 import type { Report } from "./store";
 
+export function parseChannelPath(path: string | undefined) {
+    const match = /^\/channels\/(@me|\d+)\/(\d+)(?:\/(\d+))?$/.exec(path ?? "");
+    return match ? { guildId: match[1] === "@me" ? undefined : match[1], channelId: match[2], messageId: match[3] || undefined } : undefined;
+}
+
 export function parseJump(jump: string | undefined) {
-    const match = /^\/channels\/(@me|\d+)\/(\d+)\/(\d+)$/.exec(jump ?? "");
-    return match ? { guildId: match[1] === "@me" ? undefined : match[1], channelId: match[2], messageId: match[3] } : undefined;
+    const target = parseChannelPath(jump);
+    if (target?.messageId) return { ...target, messageId: target.messageId };
 }
 
 export async function replyTo(jump: string) {
