@@ -8,8 +8,10 @@ import { UnifiedSearchView } from "@userplugins/eBirlesikArama";
 import DailyView from "@userplugins/eDaily/DailyView";
 import { dayKey, formatVoice, fullDay, useDaily } from "@userplugins/eDaily/store";
 import { FileVersionsView } from "@userplugins/eDosyaTakip";
+import { StatusPane } from "@userplugins/eDurum";
 import { TasksView } from "@userplugins/eGorev";
 import { DecisionsView } from "@userplugins/eKarar";
+import { UserSummaryPane } from "@userplugins/eKullaniciOzeti";
 import { isHiddenTarget, useConcealKey } from "@userplugins/eLock/state";
 import FilesView from "@userplugins/eMetadata/FilesView";
 import PrivacyView from "@userplugins/ePrivacyAudit/PrivacyView";
@@ -34,6 +36,8 @@ const cl = classNameFactory("vc-einbox-");
 
 const SPECIAL_VIEWS = {
     calendar: { plugin: "ETakvim", name: "Takvim", icon: "▦", color: "#5966c7", preview: "İşler ve etkinlikler", Component: CalendarView },
+    health: { plugin: "EDurum", name: "Ewog durumu", icon: "◉", color: "#487d76", preview: "Yedek, bildirim ve eklenti hataları", Component: StatusPane },
+    userDetails: { plugin: "EKullaniciOzeti", name: "Kullanıcı özeti", icon: "◎", color: "#8566a2", preview: "Kullanıcı kimliğine göre geçmiş", Component: UserSummaryPane },
     unifiedSearch: { plugin: "EBirlesikArama", name: "Birleşik arama", icon: "⌕", color: "#476eaa", preview: "Rapor, karar, görev ve dosyalar", Component: UnifiedSearchView },
     awaiting: { ...VIEW_META.awaiting, Component: AwaitingView },
     waitingForReply: { plugin: "ETakip", name: "Cevap beklediklerin", icon: "↪", color: "#d16539", preview: "Gönderdiğin ve yanıt beklediğin mesajlar", Component: FollowUpView },

@@ -1,3 +1,5 @@
+import { notePluginFault } from "@api/PluginHealth";
+
 export class Logger {
     /**
      * Returns the console format args for a title with the specified background colour and black text
@@ -37,10 +39,12 @@ export class Logger {
     }
 
     public error(...args: any[]) {
+        notePluginFault(this.name, "runtime");
         this._log("error", "#e78284", args);
     }
 
     public errorCustomFmt(fmt: string, ...args: any[]) {
+        notePluginFault(this.name, "runtime");
         this._log("error", "#e78284", args, fmt);
     }
 

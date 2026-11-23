@@ -1,0 +1,20 @@
+.vc-ebirlesik-controls {
+    display: grid;
+    gap: 8px;
+    width: 100%;
+}
+
+.vc-ebirlesik-controls small, .vc-ebirlesik-details summary {
+    color: var(--text-muted);
+}
+
+.vc-ebirlesik-details summary {
+    cursor: pointer;
+}
+
+.vc-ebirlesik-details ul {
+    display: grid;
+    gap: 4px;
+    margin: 6px 0 0;
+    padding-inline-start: 20px;
+}

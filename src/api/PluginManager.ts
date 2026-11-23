@@ -8,6 +8,7 @@ import { addMessageDecoration, removeMessageDecoration } from "@api/MessageDecor
 import { addMessageClickListener, addMessagePreEditListener, addMessagePreSendListener, removeMessageClickListener, removeMessagePreEditListener, removeMessagePreSendListener } from "@api/MessageEvents";
 import { addMessagePopoverButton, removeMessagePopoverButton } from "@api/MessagePopover";
 import { addNicknameIcon, removeNicknameIcon } from "@api/NicknameIcons";
+import { notePluginFault } from "@api/PluginHealth";
 import { Settings, SettingsStore } from "@api/Settings";
 import { disableStyle, enableStyle } from "@api/Styles";
 import { traceFunction } from "@debug/Tracer";
@@ -165,9 +166,13 @@ export function subscribePluginFluxEvents(p: Plugin, fluxDispatcher: typeof Flux
                 try {
                     const res = handler!.apply(p, arguments as any);
                     return res instanceof Promise
-                        ? res.catch(e => logger.error(`${p.name}: Error while handling ${event}\n`, e))
+                        ? res.catch(e => {
+                            notePluginFault(p.name, "event");
+                            logger.error(`${p.name}: Error while handling ${event}\n`, e);
+                        })
                         : res;
                 } catch (e) {
+                    notePluginFault(p.name, "event");
                     logger.error(`${p.name}: Error while handling ${event}\n`, e);
                 }
             };
@@ -214,8 +219,12 @@ export const startPlugin = traceFunction("startPlugin", function startPlugin(p: 
             return false;
         }
         try {
-            p.start();
+            void Promise.resolve(p.start()).catch(e => {
+                notePluginFault(name, "start");
+                logger.error(`Failed to start ${name}\n`, e);
+            });
         } catch (e) {
+            notePluginFault(name, "start");
             logger.error(`Failed to start ${name}\n`, e);
             return false;
         }
@@ -229,6 +238,7 @@ export const startPlugin = traceFunction("startPlugin", function startPlugin(p: 
             try {
                 registerCommand(cmd, name);
             } catch (e) {
+                notePluginFault(name, "command");
                 logger.error(`Failed to register command ${cmd.name}\n`, e);
                 return false;
             }
@@ -295,8 +305,12 @@ export const stopPlugin = traceFunction("stopPlugin", function stopPlugin(p: Plu
             return false;
         }
         try {
-            p.stop();
+            void Promise.resolve(p.stop()).catch(e => {
+                notePluginFault(name, "stop");
+                logger.error(`Failed to stop ${name}\n`, e);
+            });
         } catch (e) {
+            notePluginFault(name, "stop");
             logger.error(`Failed to stop ${name}\n`, e);
             return false;
         }
@@ -310,6 +324,7 @@ export const stopPlugin = traceFunction("stopPlugin", function stopPlugin(p: Plu
             try {
                 unregisterCommand(cmd.name);
             } catch (e) {
+                notePluginFault(name, "command");
                 logger.error(`Failed to unregister command ${cmd.name}\n`, e);
                 return false;
             }

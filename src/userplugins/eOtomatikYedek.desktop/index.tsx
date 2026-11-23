@@ -1,3 +1,4 @@
+import { notePluginFault } from "@api/PluginHealth";
 import { definePluginSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import { confirmRestoreBackup, createBackup } from "@userplugins/eBackup";
@@ -40,6 +41,7 @@ function runBackup(manual = false) {
         if (!result.ok) throw new Error(result.error);
         if (manual) showToast({ text: "Şifreli yedek kaydedildi.", variant: "success" });
     })().catch(error => {
+        notePluginFault("EOtomatikYedek", "runtime");
         logger.warn("Otomatik yedek alınamadı.", error);
         if (manual) showToast({ text: error instanceof Error ? error.message : "Yedek alınamadı.", variant: "critical" });
     }).finally(() => { running = undefined; });

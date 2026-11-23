@@ -23,6 +23,7 @@ export const CATEGORIES = {
     privacy: { name: "Gizlilik", icon: "🛡️", color: "#16a085" },
     dms: { name: "DM değişiklikleri", icon: "✏️", color: "#e91e63" },
     followup: { name: "Cevap takibi", icon: "↪", color: "#d16539" },
+    userSummary: { name: "Kullanıcı özetleri", icon: "◎", color: "#8566a2" },
     digest: { name: "Sabah özetleri", icon: "☀️", color: "#f39c12" },
     other: { name: "Diğer", icon: "E", color: "#9214c4" }
 } as const;
