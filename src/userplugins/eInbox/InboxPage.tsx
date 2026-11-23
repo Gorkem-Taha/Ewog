@@ -13,6 +13,7 @@ import { TasksView } from "@userplugins/eGorev";
 import { DecisionsView } from "@userplugins/eKarar";
 import { UserSummaryPane } from "@userplugins/eKullaniciOzeti";
 import { isHiddenTarget, useConcealKey } from "@userplugins/eLock/state";
+import { MediaAlbumView } from "@userplugins/eMedyaAlbumu.desktop";
 import FilesView from "@userplugins/eMetadata/FilesView";
 import PrivacyView from "@userplugins/ePrivacyAudit/PrivacyView";
 import { PRESETS } from "@userplugins/eReminder";
@@ -41,6 +42,7 @@ const SPECIAL_VIEWS = {
     userDetails: { plugin: "EKullaniciOzeti", name: "Kullanıcı özeti", icon: "◎", color: "#8566a2", preview: "Kullanıcı kimliğine göre geçmiş", Component: UserSummaryPane },
     unifiedSearch: { plugin: "EBirlesikArama", name: "Birleşik arama", icon: "⌕", color: "#476eaa", preview: "Rapor, karar, görev ve dosyalar", Component: UnifiedSearchView },
     deletedDms: { plugin: "EInbox", name: "Silinen DM mesajları", icon: "⌫", color: "#a65c5c", preview: "Özel ve grup sohbeti arşivi", Component: DeletedDmView },
+    mediaAlbums: { plugin: "EMedyaAlbumu", name: "Medya albümleri", icon: "▧", color: "#7064b2", preview: "Kaydettiğin fotoğraf ve videolar", Component: MediaAlbumView },
     awaiting: { ...VIEW_META.awaiting, Component: AwaitingView },
     waitingForReply: { plugin: "ETakip", name: "Cevap beklediklerin", icon: "↪", color: "#d16539", preview: "Gönderdiğin ve yanıt beklediğin mesajlar", Component: FollowUpView },
     tasks: { plugin: "EGorev", name: "Görevler", icon: "✓", color: "#278369", preview: "Bugünün işleri ve son tarihler", Component: TasksView },
@@ -344,7 +346,7 @@ function InboxPage() {
     const [date, setDate] = useState("");
     const reports = useVisibleReports();
     useSettings(SPECIAL_SETTING_PATHS);
-    const specials = SPECIAL_KEYS.filter(v => isPluginEnabled(SPECIAL_VIEWS[v].plugin));
+    const specials = SPECIAL_KEYS.filter(v => (!IS_WEB || v !== "mediaAlbums") && isPluginEnabled(SPECIAL_VIEWS[v].plugin));
     const Special = isSpecial(view) && specials.includes(view) ? SPECIAL_VIEWS[view].Component : null;
 
     const lastSeen = useInbox(s => s.lastSeen);
