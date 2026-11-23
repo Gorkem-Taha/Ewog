@@ -19,6 +19,7 @@ export const CATEGORIES = {
     focus: { name: "Odak oturumları", icon: "🎯", color: "#3498db" },
     privacy: { name: "Gizlilik", icon: "🛡️", color: "#16a085" },
     dms: { name: "DM değişiklikleri", icon: "✏️", color: "#e91e63" },
+    followup: { name: "Cevap takibi", icon: "↪", color: "#d16539" },
     digest: { name: "Sabah özetleri", icon: "☀️", color: "#f39c12" },
     other: { name: "Diğer", icon: "E", color: "#9214c4" }
 } as const;
@@ -111,7 +112,13 @@ function guessCategory(text: string): Category {
     return "other";
 }
 
-export async function loadInbox() {
+let loadingInbox: Promise<void> | undefined;
+
+export function loadInbox() {
+    return loadingInbox ??= readInbox().finally(() => { loadingInbox = undefined; });
+}
+
+async function readInbox() {
     const [reports, lastSeen] = await DataStore.getMany([REPORTS_KEY, LAST_SEEN_KEY]);
     const lastTimeByText = new Map<string, number>();
     useInbox.setState({
@@ -132,6 +139,7 @@ export function jumpTo(path: string) {
 }
 
 export async function addReport(report: NewReport, { silent = false } = {}) {
+    if (loadingInbox) await loadingInbox;
     const time = Date.now();
     const id = `${time}-${Math.random().toString(36).slice(2, 8)}`;
     await saveReports([...useInbox.getState().reports, { ...report, id, time }]);

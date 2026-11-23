@@ -4,10 +4,14 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import { TrashIcon } from "@components/Icons";
 import AwaitingView from "@userplugins/eAwaiting/AwaitingView";
 import DailyView from "@userplugins/eDaily/DailyView";
+import { FileVersionsView } from "@userplugins/eDosyaTakip";
+import { TasksView } from "@userplugins/eGorev";
+import { DecisionsView } from "@userplugins/eKarar";
 import { isHiddenTarget, useConcealKey } from "@userplugins/eLock/state";
 import FilesView from "@userplugins/eMetadata/FilesView";
 import PrivacyView from "@userplugins/ePrivacyAudit/PrivacyView";
 import { PRESETS } from "@userplugins/eReminder";
+import { FollowUpView } from "@userplugins/eTakip";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
 import { findComponentByCodeLazy } from "@webpack";
@@ -23,9 +27,13 @@ const cl = classNameFactory("vc-einbox-");
 
 const SPECIAL_VIEWS = {
     awaiting: { ...VIEW_META.awaiting, Component: AwaitingView },
+    followup: { plugin: "ETakip", name: "Cevap beklediklerin", icon: "↪", color: "#d16539", preview: "Gönderdiğin ve yanıt beklediğin mesajlar", Component: FollowUpView },
+    tasks: { plugin: "EGorev", name: "Görevler", icon: "✓", color: "#278369", preview: "Bugünün işleri ve son tarihler", Component: TasksView },
+    decisions: { plugin: "EKarar", name: "Karar defteri", icon: "§", color: "#5d6fc2", preview: "Mesajlardan kaydettiğin kararlar", Component: DecisionsView },
     daily: { ...VIEW_META.daily, Component: DailyView },
     audit: { ...VIEW_META.audit, Component: PrivacyView },
-    files: { ...VIEW_META.files, Component: FilesView }
+    files: { ...VIEW_META.files, Component: FilesView },
+    fileVersions: { plugin: "EDosyaTakip", name: "Dosya sürümleri", icon: "▤", color: "#b06b2d", preview: "Hangi sürümü kime gönderdiğin", Component: FileVersionsView }
 };
 
 type SpecialView = keyof typeof SPECIAL_VIEWS;

@@ -1,0 +1,50 @@
+.vc-einbox-work {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    color: var(--text-normal);
+}
+
+.vc-einbox-work-controls, .vc-einbox-work-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.vc-einbox-work-controls {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.vc-einbox-work-search {
+    flex: 1 1 200px;
+    max-width: 360px;
+}
+
+.vc-einbox-work-list {
+    display: grid;
+    align-content: start;
+    overflow-y: auto;
+    gap: 10px;
+    padding: 16px;
+}
+
+.vc-einbox-work-row {
+    display: grid;
+    gap: 6px;
+    padding: 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--background-secondary);
+    overflow-wrap: anywhere;
+}
+
+.vc-einbox-work-row small {
+    color: var(--text-muted);
+}
+
+.vc-einbox-work-row p {
+    white-space: pre-wrap;
+}
