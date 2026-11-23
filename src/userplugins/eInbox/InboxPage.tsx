@@ -1,4 +1,5 @@
 import { isPluginEnabled } from "@api/PluginManager";
+import { useSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { TrashIcon } from "@components/Icons";
@@ -31,7 +32,7 @@ const cl = classNameFactory("vc-einbox-");
 
 const SPECIAL_VIEWS = {
     awaiting: { ...VIEW_META.awaiting, Component: AwaitingView },
-    followup: { plugin: "ETakip", name: "Cevap beklediklerin", icon: "↪", color: "#d16539", preview: "Gönderdiğin ve yanıt beklediğin mesajlar", Component: FollowUpView },
+    waitingForReply: { plugin: "ETakip", name: "Cevap beklediklerin", icon: "↪", color: "#d16539", preview: "Gönderdiğin ve yanıt beklediğin mesajlar", Component: FollowUpView },
     tasks: { plugin: "EGorev", name: "Görevler", icon: "✓", color: "#278369", preview: "Bugünün işleri ve son tarihler", Component: TasksView },
     decisions: { plugin: "EKarar", name: "Karar defteri", icon: "§", color: "#5d6fc2", preview: "Mesajlardan kaydettiğin kararlar", Component: DecisionsView },
     daily: { ...VIEW_META.daily, Component: DailyView },
@@ -44,9 +45,10 @@ type SpecialView = keyof typeof SPECIAL_VIEWS;
 type View = Category | "all" | SpecialView;
 
 const SPECIAL_KEYS = Object.keys(SPECIAL_VIEWS) as SpecialView[];
+const SPECIAL_SETTING_PATHS = SPECIAL_KEYS.map(view => `plugins.${SPECIAL_VIEWS[view].plugin}.enabled` as const);
 const ALL_VIEW = { name: "Tüm raporlar", icon: "E", color: "#9214c4" };
 
-const isSpecial = (view: View): view is SpecialView => view in SPECIAL_VIEWS;
+const isSpecial = (view: View): view is SpecialView => Object.hasOwn(SPECIAL_VIEWS, view);
 const viewInfo = (view: View) => view === "all" ? ALL_VIEW : isSpecial(view) ? SPECIAL_VIEWS[view] : CATEGORIES[view];
 
 interface NavLinkProps {
@@ -329,6 +331,7 @@ function InboxPage() {
     const [view, setView] = useState<View>("all");
     const [date, setDate] = useState("");
     const reports = useVisibleReports();
+    useSettings(SPECIAL_SETTING_PATHS);
     const specials = SPECIAL_KEYS.filter(v => isPluginEnabled(SPECIAL_VIEWS[v].plugin));
     const Special = isSpecial(view) && specials.includes(view) ? SPECIAL_VIEWS[view].Component : null;
 
@@ -358,7 +361,9 @@ function InboxPage() {
                 </div>
             </aside>
             <section key={view} className={cl("pane")}>
-                {Special ? <Special /> : <Conversation view={isSpecial(view) ? "all" : view} reports={reports} date={date} onDate={setDate} />}
+                {Special ? <Special /> : isSpecial(view)
+                    ? <div className={cl("empty")}>Bu görünümü açmak için {SPECIAL_VIEWS[view].plugin} eklentisini etkinleştir.</div>
+                    : <Conversation view={view} reports={reports} date={date} onDate={setDate} />}
             </section>
         </div>
     );
