@@ -3,6 +3,9 @@ import "./style.css";
 import * as DataStore from "@api/DataStore";
 import { PlainSettings, Settings } from "@api/Settings";
 import { Button } from "@components/Button";
+import { DAYS_KEY } from "@userplugins/eDaily/store";
+import { exportHistoryData, readHistory, restoreHistory } from "@userplugins/eInbox/historyBackup";
+import { REPORTS_KEY } from "@userplugins/eInbox/store";
 import { EwogDevs } from "@utils/constants";
 import { Logger } from "@utils/Logger";
 import { isObject } from "@utils/misc";
@@ -13,6 +16,7 @@ import { Alerts, moment, showToast } from "@webpack/common";
 const logger = new Logger("EBackup");
 
 const PLUGINS = ["EInbox", "EMention", "ERadar", "EVoiceTime", "EReminder", "EFocus", "EProfileHistory", "EDaily", "EWatchlist", "ETurkish", "EBackup"];
+const isHistoryKey = (key: IDBValidKey) => key === REPORTS_KEY || key === DAYS_KEY;
 const ownsKey = (key: IDBValidKey) => typeof key === "string" && PLUGINS.some(name => key.startsWith(`${name}_`));
 
 interface Backup {
@@ -30,22 +34,25 @@ function isBackup(value: unknown): value is Backup {
 }
 
 async function exportBackup() {
-    const keys = (await DataStore.keys()).filter(ownsKey);
+    const keys = (await DataStore.keys()).filter(key => ownsKey(key) && !isHistoryKey(key));
     const values = await DataStore.getMany(keys);
+    const history = await exportHistoryData();
     const backup: Backup = {
         app: "ewog-backup",
         version: 1,
         createdAt: Date.now(),
         settings: Object.fromEntries(PLUGINS.filter(name => PlainSettings.plugins[name]).map(name => [name, PlainSettings.plugins[name]])),
-        data: Object.fromEntries(keys.map((key, i) => [String(key), values[i]]))
+        data: { ...Object.fromEntries(keys.map((key, i) => [String(key), values[i]])), ...history }
     };
 
     saveFile(new File([JSON.stringify(backup)], `ewog-yedek-${moment().format("YYYY-MM-DD-HHmm")}.json`, { type: "application/json" }));
-    showToast({ text: `${keys.length} kayıt ve ${Object.keys(backup.settings).length} eklentinin ayarları yedeklendi.`, variant: "success" });
+    showToast({ text: `${history[REPORTS_KEY].length} rapor, ${Object.keys(history[DAYS_KEY]).length} günlük kayıt ve eklenti ayarları yedeklendi.`, variant: "success" });
 }
 
 async function restore(backup: Backup) {
-    const entries = Object.entries(backup.data).filter(([key]) => ownsKey(key));
+    const history = readHistory(backup.data);
+    const entries = Object.entries(backup.data).filter(([key]) => ownsKey(key) && !isHistoryKey(key));
+    await restoreHistory(history);
     await DataStore.setMany(entries);
     for (const [name, value] of Object.entries(backup.settings)) {
         if (PLUGINS.includes(name) && isRecord(value)) Settings.plugins[name] = { ...Settings.plugins[name], ...value };
@@ -71,17 +78,23 @@ async function importBackup() {
     const valid = backup;
     Alerts.show({
         title: "Yedek geri yüklensin mi?",
-        body: `${moment(valid.createdAt).format("D MMMM YYYY HH:mm")} tarihli yedek yüklenecek. Yedekte bulunan raporlar, hatırlatıcılar, istatistikler ve ayarlar şu anki hallerinin yerine geçer, sonra Ewog yenilenir.`,
+        body: `${moment(valid.createdAt).format("D MMMM YYYY HH:mm")} tarihli yedek yüklenecek. Raporlar ve günlük istatistikler mevcut geçmişle birleştirilir. Yedekteki diğer veriler ve ayarlar geri yüklenir, ardından Ewog yenilenir.`,
         confirmText: "Geri yükle",
         cancelText: "Vazgeç",
-        onConfirm: () => restore(valid)
+        onConfirm: () => restore(valid).catch(error => {
+            logger.warn("Yedek geri yüklenemedi.", error);
+            showToast({ text: "Yedek geri yüklenemedi.", variant: "critical" });
+        })
     });
 }
 
 function BackupPanel() {
     return (
         <div className="vc-ebackup-buttons">
-            <Button onClick={exportBackup}>Yedek al</Button>
+            <Button onClick={() => exportBackup().catch(error => {
+                logger.warn("Yedek alınamadı.", error);
+                showToast({ text: "Yedek alınamadı.", variant: "critical" });
+            })}>Yedek al</Button>
             <Button variant="secondary" onClick={importBackup}>Yedekten geri yükle</Button>
         </div>
     );

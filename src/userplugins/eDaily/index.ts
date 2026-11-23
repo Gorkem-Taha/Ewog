@@ -6,10 +6,11 @@ import { definePluginSettings } from "@api/Settings";
 import { ChannelType } from "@ewog/discord-types/enums";
 import { addReport } from "@userplugins/eInbox";
 import { EwogDevs } from "@utils/constants";
+import { Logger } from "@utils/Logger";
 import definePlugin, { OptionType } from "@utils/types";
 import { ChannelStore, moment, UserStore, VoiceStateStore } from "@webpack/common";
 
-import { addTo, dayKey, formatVoice, fullDay, loadDays, markActive, updateToday, useDaily } from "./store";
+import { addTo, type Day, dayKey, formatVoice, fullDay, loadDays, markActive, updateDays, updateToday, useDaily } from "./store";
 
 const settings = definePluginSettings({
     summary: {
@@ -31,35 +32,72 @@ let voice: { channelId: string; since: number; } | undefined;
 const games = new Map<string, { name: string; since: number; }>();
 let ticker: ReturnType<typeof setInterval> | undefined;
 
-function flush() {
-    const now = Date.now();
-    if (!voice && !games.size) return;
+const logger = new Logger("EDaily");
+let activity = Promise.resolve();
 
-    const hour = moment(now).hour();
-    return updateToday(day => {
-        if (voice) {
-            const elapsed = now - voice.since;
-            day.voice += elapsed;
-            day.voiceHours[hour] += elapsed;
-            addTo(day.channels, voice.channelId, elapsed);
-            markActive(day, now);
-            voice.since = now;
-        }
-        for (const game of games.values()) {
-            addTo(day.games, game.name, now - game.since);
-            game.since = now;
-        }
+function queueActivity(work: (time: number) => Promise<void>) {
+    const time = Date.now();
+    activity = activity.then(() => work(time)).catch(error => logger.warn("Etkinlik kaydedilemedi.", error));
+    return activity;
+}
+
+interface Bucket {
+    from: number;
+    to: number;
+    hour: number;
+    channelId?: string;
+    game?: string;
+}
+
+function addSegments(byDay: Map<string, Bucket[]>, since: number, end: number, target: { channelId: string; } | { game: string; }) {
+    for (let from = since; from < end;) {
+        const local = moment(from);
+        const to = Math.min(end, local.clone().startOf("hour").add(1, "hour").valueOf());
+        const key = dayKey(from);
+        const buckets = byDay.get(key) ?? [];
+        buckets.push({ from, to, hour: local.hour(), ...target });
+        byDay.set(key, buckets);
+        from = to;
+    }
+}
+
+async function flush(now: number) {
+    const byDay = new Map<string, Bucket[]>();
+    if (voice) addSegments(byDay, voice.since, now, { channelId: voice.channelId });
+    for (const game of games.values()) addSegments(byDay, game.since, now, { game: game.name });
+    if (!byDay.size) return;
+
+    const updates = new Map<string, (day: Day) => void>();
+    for (const [key, buckets] of byDay) {
+        updates.set(key, day => {
+            for (const bucket of buckets) {
+                const elapsed = bucket.to - bucket.from;
+                if (bucket.channelId) {
+                    day.voice += elapsed;
+                    day.voiceHours[bucket.hour] += elapsed;
+                    addTo(day.channels, bucket.channelId, elapsed);
+                    markActive(day, bucket.from);
+                    markActive(day, bucket.to - 1);
+                }
+                if (bucket.game) addTo(day.games, bucket.game, elapsed);
+            }
+        });
+    }
+    await updateDays(updates);
+    if (voice) voice.since = now;
+    for (const game of games.values()) game.since = now;
+}
+
+function setVoice(channelId: string | null | undefined) {
+    return queueActivity(async time => {
+        if (voice?.channelId === channelId) return;
+        await flush(time);
+        voice = channelId ? { channelId, since: time } : undefined;
     });
 }
 
-async function setVoice(channelId: string | null | undefined) {
-    if (voice?.channelId === channelId) return;
-    await flush();
-    voice = channelId ? { channelId, since: Date.now() } : undefined;
-}
-
 async function sendSummary() {
-    const yesterday = dayKey(Date.now() - 86_400_000);
+    const yesterday = dayKey(moment().subtract(1, "day").valueOf());
     if (!settings.store.summary || isPluginEnabled("EMorning") || await DataStore.get<string>(LAST_SUMMARY_KEY) === yesterday) return;
     await DataStore.set(LAST_SUMMARY_KEY, yesterday);
 
@@ -95,13 +133,13 @@ export default definePlugin({
 
     flux: {
         VOICE_STATE_UPDATES({ voiceStates }: { voiceStates: { userId: string; channelId?: string | null; }[]; }) {
-            const me = UserStore.getCurrentUser().id;
+            const me = UserStore.getCurrentUser()?.id;
             const mine = voiceStates.findLast(s => s.userId === me);
             if (mine) return setVoice(mine.channelId);
         },
 
         MESSAGE_CREATE({ message, optimistic }: { message: RawMessage; optimistic: boolean; }) {
-            if (optimistic || message.author.id !== UserStore.getCurrentUser().id) return;
+            if (optimistic || message.author.id !== UserStore.getCurrentUser()?.id) return;
             const channel = ChannelStore.getChannel(message.channel_id);
             const target = message.guild_id
                 ? `g:${message.guild_id}`
@@ -113,17 +151,18 @@ export default definePlugin({
                 day.hours[moment(now).hour()]++;
                 addTo(day.people, target, 1);
                 markActive(day, now);
-            });
+            }, now);
         },
 
         async LOCAL_ACTIVITY_UPDATE({ activity, socketId }: { activity: LocalActivity | null; socketId: string; }) {
             if (IGNORED_SOCKETS.includes(socketId)) return;
             const name = settings.store.games && activity && (activity.type ?? 0) === 0 ? activity.name : undefined;
-            if (games.get(socketId)?.name === name) return;
-
-            await flush();
-            if (name) games.set(socketId, { name, since: Date.now() });
-            else games.delete(socketId);
+            return queueActivity(async time => {
+                if (games.get(socketId)?.name === name) return;
+                await flush(time);
+                if (name) games.set(socketId, { name, since: time });
+                else games.delete(socketId);
+            });
         }
     },
 
@@ -131,15 +170,20 @@ export default definePlugin({
         await loadDays();
         const me = UserStore.getCurrentUser();
         if (me) await setVoice(VoiceStateStore.getVoiceStateForUser(me.id)?.channelId);
-        ticker = setInterval(flush, 60_000);
+        ticker = setInterval(() => queueActivity(flush), 60_000);
         await sendSummary();
     },
 
     async stop() {
         clearInterval(ticker);
         ticker = undefined;
-        await flush();
-        voice = undefined;
-        games.clear();
+        await queueActivity(async time => {
+            try {
+                await flush(time);
+            } finally {
+                voice = undefined;
+                games.clear();
+            }
+        });
     }
 });

@@ -1,3 +1,4 @@
+import { DateFilter } from "@userplugins/eInbox/DateFilter";
 import { PaneHeader } from "@userplugins/eInbox/PaneHeader";
 import { useInbox } from "@userplugins/eInbox/store";
 import { VIEW_META } from "@userplugins/eInbox/viewMeta";
@@ -193,22 +194,31 @@ function Summary({ keys, days, onPickDay }: { keys: string[]; days: Record<strin
     );
 }
 
-function Archive({ days, onPick }: { days: Record<string, Partial<Day>>; onPick(key: string): void; }) {
+function Archive({ days, date, onDate, onPick }: {
+    days: Record<string, Partial<Day>>;
+    date: string;
+    onDate(value: string): void;
+    onPick(key: string): void;
+}) {
     const entries = Object.entries(days)
         .map(([key, raw]) => [key, fullDay(raw)] as const)
         .filter(([, d]) => d.messages || d.voice || sum(Object.values(d.games)))
         .sort((a, b) => b[0].localeCompare(a[0]));
 
-    if (!entries.length) return <div className={cl("content")}><div className={cl("empty")}>Arşivde henüz gün yok. Ses, mesaj ve oyun etkinliğin oldukça günler burada birikir.</div></div>;
-
     const months = new Map<string, (typeof entries)[number][]>();
     for (const entry of entries) {
+        if (date && !entry[0].startsWith(date)) continue;
         const month = entry[0].slice(0, 7);
         months.set(month, [...months.get(month) ?? [], entry]);
     }
 
     return (
         <div className={cl("content")}>
+            <DateFilter dates={entries.map(([key]) => key)} value={date} onChange={value => {
+                onDate(value);
+                if (value.length === 10) onPick(value);
+            }} />
+            {!months.size ? <div className={cl("empty")}>{date ? "Bu tarihte etkinlik kaydı yok." : "Arşivde henüz gün yok. Ses, mesaj ve oyun etkinliğin oldukça günler burada birikir."}</div> : null}
             {[...months].map(([month, list]) => {
                 const total = sumDays(list.map(([, d]) => d));
                 return (
@@ -240,6 +250,7 @@ function Archive({ days, onPick }: { days: Record<string, Partial<Day>>; onPick(
 
 export default function DailyView() {
     const [view, setView] = useState<View>("today");
+    const [date, setDate] = useState("");
     const days = useDaily(s => s.days);
     const dayView = view.startsWith("day:") ? view.slice(4) : undefined;
     const keys = isPeriod(view) ? periodKeys(view) : dayView ? [dayView] : [];
@@ -262,7 +273,7 @@ export default function DailyView() {
                     <Clickable className={cl("tab", { selected: view === "archive" || Boolean(dayView) })} onClick={() => setView("archive")}>Arşiv</Clickable>
                 </div>
             </PaneHeader>
-            {view === "archive" ? <Archive days={days} onPick={openDay} /> : <Summary keys={keys} days={days} onPickDay={openDay} />}
+            {view === "archive" ? <Archive days={days} date={date} onDate={setDate} onPick={openDay} /> : <Summary keys={keys} days={days} onPickDay={openDay} />}
         </div>
     );
 }

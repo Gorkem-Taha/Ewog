@@ -26,6 +26,7 @@ export function chooseFile(mimeTypes: string) {
         input.type = "file";
         input.style.display = "none";
         input.accept = mimeTypes;
+        input.oncancel = () => resolve(null);
         input.onchange = async () => {
             resolve(input.files?.[0] ?? null);
         };

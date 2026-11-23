@@ -1,6 +1,7 @@
 import * as DataStore from "@api/DataStore";
 import { showNotification } from "@api/Notifications";
 import { definePluginSettings } from "@api/Settings";
+import { dayKey } from "@userplugins/eDaily/store";
 import { isHiddenTarget, isLocked, settings as lockSettings } from "@userplugins/eLock/state";
 import { proxyLazy } from "@utils/lazy";
 import { OptionType } from "@utils/types";
@@ -79,9 +80,12 @@ interface InboxHook {
     setState(partial: Partial<InboxState>): void;
 }
 
-const REPORTS_KEY = "EInbox_reports";
+export const REPORTS_KEY = "EInbox_reports";
 const LAST_SEEN_KEY = "EInbox_lastSeen";
-const MAX_REPORTS = 1000;
+const MIGRATED_KEY = "migrated";
+const reportStore = proxyLazy(() => DataStore.createStore("EInboxArchive", "reports"));
+const reportKey = (id: string) => `report:${id}`;
+const sortReports = (reports: Report[]) => reports.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
 
 export const settings = definePluginSettings({
     notify: {
@@ -97,13 +101,6 @@ export const categoryOf = (report: Report): Category => report.category ?? "othe
 
 export const isUnread = (report: Report, lastSeen: LastSeen) => report.time > (lastSeen[categoryOf(report)] ?? 0);
 
-function saveReports(all: Report[]) {
-    const keep = new Set(all.filter(r => !r.starred).slice(-MAX_REPORTS));
-    const reports = all.filter(r => r.starred || keep.has(r));
-    useInbox.setState({ reports });
-    return DataStore.set(REPORTS_KEY, reports);
-}
-
 function guessCategory(text: string): Category {
     if (text.includes("etiketledi")) return "mention";
     if (text.includes("arkadaş")) return "friends";
@@ -112,25 +109,69 @@ function guessCategory(text: string): Category {
     return "other";
 }
 
+const normalizeReport = (report: Report): Report =>
+    report.category && Object.hasOwn(CATEGORIES, report.category)
+        ? report
+        : { ...report, category: guessCategory(report.text) };
+
 let loadingInbox: Promise<void> | undefined;
+let pendingReports = Promise.resolve();
 
 export function loadInbox() {
-    return loadingInbox ??= readInbox().finally(() => { loadingInbox = undefined; });
+    return loadingInbox ??= readInbox().catch(error => {
+        loadingInbox = undefined;
+        throw error;
+    });
 }
 
 async function readInbox() {
-    const [reports, lastSeen] = await DataStore.getMany([REPORTS_KEY, LAST_SEEN_KEY]);
-    const lastTimeByText = new Map<string, number>();
+    if (!await DataStore.get<boolean>(MIGRATED_KEY, reportStore)) {
+        const legacy = await DataStore.get<Report[]>(REPORTS_KEY) ?? [];
+        await DataStore.setMany([
+            ...legacy.map(report => [reportKey(report.id), normalizeReport(report)] as [string, Report]),
+            [MIGRATED_KEY, true]
+        ], reportStore);
+    }
+
+    const [records, lastSeen] = await Promise.all([
+        DataStore.entries<string, Report>(reportStore),
+        DataStore.get<LastSeen | number>(LAST_SEEN_KEY)
+    ]);
     useInbox.setState({
-        reports: (reports as Report[] | undefined)
-            ?.filter(r => {
-                const previous = lastTimeByText.get(r.text);
-                lastTimeByText.set(r.text, r.time);
-                return previous === undefined || r.time - previous >= 10_000;
-            })
-            .slice(-MAX_REPORTS)
-            .map(r => r.category ? r : { ...r, category: guessCategory(r.text) }) ?? [],
+        reports: sortReports(records.filter(([key]) => key.startsWith("report:")).map(([, report]) => normalizeReport(report))),
         lastSeen: typeof lastSeen === "number" ? Object.fromEntries(CATEGORY_KEYS.map(c => [c, lastSeen])) : lastSeen ?? {}
+    });
+}
+
+function queueReports(change: (reports: Report[]) => Promise<Report[]>) {
+    const operation = pendingReports.then(async () => {
+        await loadInbox();
+        const reports = await change(useInbox.getState().reports);
+        useInbox.setState({ reports });
+        return reports;
+    });
+    pendingReports = operation.then(() => {}, () => {});
+    return operation;
+}
+
+export async function exportReports() {
+    await loadInbox();
+    await pendingReports;
+    return useInbox.getState().reports;
+}
+
+export function importReports(incoming: Report[]) {
+    return queueReports(async reports => {
+        const known = new Set(reports.map(report => report.id));
+        const added: Report[] = [];
+        for (const report of incoming) {
+            if (known.has(report.id)) continue;
+            added.push(normalizeReport(report));
+            known.add(report.id);
+        }
+        if (!added.length) return reports;
+        await DataStore.setMany(added.map(report => [reportKey(report.id), report]), reportStore);
+        return sortReports([...reports, ...added]);
     });
 }
 
@@ -139,10 +180,13 @@ export function jumpTo(path: string) {
 }
 
 export async function addReport(report: NewReport, { silent = false } = {}) {
-    if (loadingInbox) await loadingInbox;
-    const time = Date.now();
-    const id = `${time}-${Math.random().toString(36).slice(2, 8)}`;
-    await saveReports([...useInbox.getState().reports, { ...report, id, time }]);
+    const saved = { ...report, id: crypto.randomUUID(), time: Date.now() };
+    await queueReports(async reports => {
+        await DataStore.set(reportKey(saved.id), saved, reportStore);
+        const latest = reports.at(-1);
+        const next = [...reports, saved];
+        return latest && latest.time > saved.time ? sortReports(next) : next;
+    });
 
     if (silent || !settings.store.notify || isHiddenTarget(report)) return;
     const { jump } = report;
@@ -163,18 +207,34 @@ export async function addReport(report: NewReport, { silent = false } = {}) {
 }
 
 export function toggleStar(id: string) {
-    return saveReports(useInbox.getState().reports.map(r => r.id === id ? { ...r, starred: !r.starred } : r));
+    return queueReports(async reports => {
+        const report = reports.find(entry => entry.id === id);
+        if (!report) return reports;
+        const updated = { ...report, starred: !report.starred };
+        await DataStore.set(reportKey(id), updated, reportStore);
+        return reports.map(entry => entry === report ? updated : entry);
+    });
 }
 
 export function deleteReport(id: string) {
-    return saveReports(useInbox.getState().reports.filter(r => r.id !== id));
+    return queueReports(async reports => {
+        await DataStore.del(reportKey(id), reportStore);
+        return reports.filter(report => report.id !== id);
+    });
 }
 
-export function clearReports(category: Category | null) {
-    return saveReports(useInbox.getState().reports.filter(r => r.starred || (category !== null && categoryOf(r) !== category)));
+export function clearReports(category: Category | null, date = "") {
+    return queueReports(async reports => {
+        const removed = new Set(reports.filter(report => !report.starred && !isHiddenTarget(report) &&
+            (category === null || categoryOf(report) === category) &&
+            (!date || dayKey(report.time).startsWith(date))).map(report => report.id));
+        await DataStore.delMany([...removed].map(reportKey), reportStore);
+        return reports.filter(report => !removed.has(report.id));
+    });
 }
 
-export function markSeen(categories: Category[]) {
+export async function markSeen(categories: Category[]) {
+    await loadInbox();
     const now = Date.now();
     const lastSeen = { ...useInbox.getState().lastSeen, ...Object.fromEntries(categories.map(c => [c, now])) };
     useInbox.setState({ lastSeen });

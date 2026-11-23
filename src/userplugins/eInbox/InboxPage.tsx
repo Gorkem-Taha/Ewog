@@ -4,6 +4,7 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import { TrashIcon } from "@components/Icons";
 import AwaitingView from "@userplugins/eAwaiting/AwaitingView";
 import DailyView from "@userplugins/eDaily/DailyView";
+import { dayKey, formatVoice, useDaily } from "@userplugins/eDaily/store";
 import { FileVersionsView } from "@userplugins/eDosyaTakip";
 import { TasksView } from "@userplugins/eGorev";
 import { DecisionsView } from "@userplugins/eKarar";
@@ -15,10 +16,12 @@ import { FollowUpView } from "@userplugins/eTakip";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
 import { findComponentByCodeLazy } from "@webpack";
-import { Alerts, Clickable, ContextMenuApi, Menu, moment, React, TextInput, Tooltip, useEffect, useRef, useState } from "@webpack/common";
+import { Alerts, Clickable, ContextMenuApi, Menu, moment, React, TextInput, Tooltip, useEffect, useMemo, useRef, useState } from "@webpack/common";
 import type { ComponentType, CSSProperties, SVGProps } from "react";
 
 import { parseJump, remindAbout, replyTo } from "./actions";
+import { DateFilter } from "./DateFilter";
+import { exportHistoryFile, importHistoryFile } from "./historyBackup";
 import { PaneHeader } from "./PaneHeader";
 import { CATEGORIES, Category, CATEGORY_KEYS, categoryOf, clearReports, deleteReport, isUnread, jumpTo, markSeen, Report, ROUTE, toggleStar, type Tone, TONES, useInbox } from "./store";
 import { VIEW_META } from "./viewMeta";
@@ -81,7 +84,7 @@ function dayLabel(time: number) {
     const day = moment(time);
     if (day.isSame(moment(), "day")) return "Bugün";
     if (day.isSame(moment().subtract(1, "day"), "day")) return "Dün";
-    return day.format("D MMMM YYYY");
+    return day.locale("tr").format("D MMMM YYYY");
 }
 
 function shortTime(time: number) {
@@ -89,13 +92,13 @@ function shortTime(time: number) {
     return day.isSame(moment(), "day") ? day.format("HH:mm") : dayLabel(time);
 }
 
-function confirmClear(view: Category | "all") {
+function confirmClear(view: Category | "all", date: string) {
     Alerts.show({
-        title: view === "all" ? "Tüm raporlar silinsin mi?" : `${CATEGORIES[view].name} temizlensin mi?`,
-        body: "Bu işlem geri alınamaz.",
+        title: date ? "Seçili tarihteki raporlar silinsin mi?" : view === "all" ? "Tüm raporlar silinsin mi?" : `${CATEGORIES[view].name} temizlensin mi?`,
+        body: "Görünür, yıldızsız raporlar kalıcı olarak silinir.",
         confirmText: "Sil",
         cancelText: "Vazgeç",
-        onConfirm: () => clearReports(view === "all" ? null : view)
+        onConfirm: () => clearReports(view === "all" ? null : view, date)
     });
 }
 
@@ -232,10 +235,21 @@ type Filter = "all" | "starred" | Tone;
 
 const searchText = (r: Report) => [r.title, r.text, ...r.lines ?? [], ...r.members?.map(m => m.name) ?? []].join(" ").replaceAll("**", "").toLocaleLowerCase("tr");
 
-function Conversation({ view, reports }: { view: Category | "all"; reports: Report[]; }) {
+const REPORT_PAGE = 100;
+
+function Conversation({ view, reports, date, onDate }: {
+    view: Category | "all";
+    reports: Report[];
+    date: string;
+    onDate(value: string): void;
+}) {
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState<Filter>("all");
-    const inView = view === "all" ? reports : reports.filter(r => categoryOf(r) === view);
+    const [limit, setLimit] = useState(REPORT_PAGE);
+    const days = useDaily(state => state.days);
+    const dates = useMemo(() => [...new Set([...reports.map(report => dayKey(report.time)), ...Object.keys(days)])], [reports, days]);
+    const daily = date.length === 10 ? days[date] : undefined;
+    const inView = reports.filter(report => (view === "all" || categoryOf(report) === view) && (!date || dayKey(report.time).startsWith(date)));
     const tones = [...new Set(inView.map(r => r.tone).filter((t): t is Tone => Boolean(t)))];
     const search = query.trim().toLocaleLowerCase("tr");
     const visible = inView
@@ -243,43 +257,69 @@ function Conversation({ view, reports }: { view: Category | "all"; reports: Repo
         .filter(r => !search || searchText(r).includes(search));
     const messagesRef = useRef<HTMLDivElement>(null);
 
+    const latest = inView.at(-1)?.id;
     useEffect(() => {
-        markSeen(view === "all" ? CATEGORY_KEYS : [view]);
+        if (!date) void markSeen(view === "all" ? CATEGORY_KEYS : [view]);
+    }, [view, date, latest]);
+
+    useEffect(() => {
         if (messagesRef.current) messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
-    }, [view, visible.length]);
+    }, [view, date, query, filter, latest]);
+
+    const shown = visible.slice(-limit);
 
     return (
         <div className={cl("conversation")}>
             <PaneHeader icon={viewInfo(view).icon} color={viewInfo(view).color} title={viewInfo(view).name} subtitle={visible.length ? `${visible.length} rapor` : "Rapor yok"}>
-                <Button variant="dangerSecondary" size="small" disabled={!visible.length} onClick={() => confirmClear(view)}>
-                    Sohbeti temizle
+                <Button variant="dangerSecondary" size="small" disabled={!inView.length} onClick={() => confirmClear(view, date)}>
+                    {date ? "Seçili tarihi temizle" : "Sohbeti temizle"}
                 </Button>
             </PaneHeader>
+            <div className="vc-einbox-history-controls">
+                <DateFilter dates={dates} value={date} onChange={value => { setLimit(REPORT_PAGE); onDate(value); }} />
+                {view === "all" ? <div className="vc-einbox-history-actions">
+                    <Button variant="secondary" size="small" onClick={exportHistoryFile}>Geçmişi yedekle</Button>
+                    <Button variant="secondary" size="small" onClick={importHistoryFile}>İçeri aktar</Button>
+                </div> : null}
+                {daily ? <small>{daily.messages ?? 0} gönderilen mesaj · {formatVoice(daily.voice ?? 0)} seste · {formatVoice(Object.values(daily.games ?? {}).reduce((total, time) => total + time, 0))} oyunda</small> : null}
+            </div>
             <div className={cl("toolbar")}>
                 <div className={cl("filters")}>
-                    <Clickable className={cl("filter", { selected: filter === "all" })} onClick={() => setFilter("all")}>Tümü</Clickable>
-                    <Clickable className={cl("filter", { selected: filter === "starred" })} onClick={() => setFilter("starred")}>★ Yıldızlı</Clickable>
+                    <Clickable className={cl("filter", { selected: filter === "all" })} onClick={() => { setLimit(REPORT_PAGE); setFilter("all"); }}>Tümü</Clickable>
+                    <Clickable className={cl("filter", { selected: filter === "starred" })} onClick={() => { setLimit(REPORT_PAGE); setFilter("starred"); }}>★ Yıldızlı</Clickable>
                     {tones.map(t => (
-                        <Clickable key={t} className={cl("filter", { selected: filter === t })} style={{ "--einbox-tone": TONES[t] } as CSSProperties} onClick={() => setFilter(t)}>
+                        <Clickable key={t} className={cl("filter", { selected: filter === t })} style={{ "--einbox-tone": TONES[t] } as CSSProperties} onClick={() => { setLimit(REPORT_PAGE); setFilter(t); }}>
                             <span className={cl("dot")} />{TONE_NAMES[t]}
                         </Clickable>
                     ))}
                 </div>
                 <div className={cl("search")}>
-                    <TextInput value={query} onChange={setQuery} placeholder="Raporlarda ara" />
+                    <TextInput value={query} onChange={value => { setLimit(REPORT_PAGE); setQuery(value); }} placeholder="Raporlarda ara" />
                 </div>
             </div>
             <div ref={messagesRef} className={cl("messages")}>
-                {visible.length
-                    ? visible.map((report, i) => (
+                {visible.length > shown.length ? (
+                    <div className="vc-einbox-history-older">
+                        <Button variant="secondary" size="small" onClick={() => {
+                            const previousHeight = messagesRef.current?.scrollHeight ?? 0;
+                            const previousTop = messagesRef.current?.scrollTop ?? 0;
+                            setLimit(limit + REPORT_PAGE);
+                            requestAnimationFrame(() => {
+                                if (messagesRef.current) messagesRef.current.scrollTop = previousTop + messagesRef.current.scrollHeight - previousHeight;
+                            });
+                        }}>Daha eski raporları göster</Button>
+                    </div>
+                ) : null}
+                {shown.length
+                    ? shown.map((report, i) => (
                         <React.Fragment key={report.id}>
-                            {i === 0 || dayLabel(visible[i - 1].time) !== dayLabel(report.time)
+                            {i === 0 || dayLabel(shown[i - 1].time) !== dayLabel(report.time)
                                 ? <div className={cl("day")}><span>{dayLabel(report.time)}</span></div>
                                 : null}
                             <ReportRow report={report} showCategory={view === "all"} />
                         </React.Fragment>
                     ))
-                    : <div className={cl("empty")}>{inView.length ? "Bu filtreye uyan rapor yok." : "Bu sohbette henüz rapor yok."}</div>}
+                    : <div className={cl("empty")}>{inView.length ? "Bu filtreye uyan rapor yok." : date ? "Seçili tarihte rapor yok." : "Bu sohbette henüz rapor yok."}</div>}
             </div>
             <div className={cl("footer")}>Bu sohbete sadece Ewog yazabilir.</div>
         </div>
@@ -288,6 +328,7 @@ function Conversation({ view, reports }: { view: Category | "all"; reports: Repo
 
 function InboxPage() {
     const [view, setView] = useState<View>("all");
+    const [date, setDate] = useState("");
     const reports = useVisibleReports();
     const specials = SPECIAL_KEYS.filter(v => isPluginEnabled(SPECIAL_VIEWS[v].plugin));
     const Special = isSpecial(view) && specials.includes(view) ? SPECIAL_VIEWS[view].Component : null;
@@ -318,7 +359,7 @@ function InboxPage() {
                 </div>
             </aside>
             <section key={view} className={cl("pane")}>
-                {Special ? <Special /> : <Conversation view={isSpecial(view) ? "all" : view} reports={reports} />}
+                {Special ? <Special /> : <Conversation view={isSpecial(view) ? "all" : view} reports={reports} date={date} onDate={setDate} />}
             </section>
         </div>
     );
