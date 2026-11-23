@@ -1,0 +1,81 @@
+.vc-esunucu-haritasi {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    color: var(--text-default, var(--text-normal));
+}
+
+html.vc-eyayin-active .vc-esunucu-haritasi {
+    display: none;
+}
+
+.vc-esunucu-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.vc-esunucu-controls label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.vc-esunucu-controls select {
+    max-width: 220px;
+    padding: 6px 8px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    color: var(--text-default, var(--text-normal));
+    background: var(--background-base-low, var(--background-secondary));
+}
+
+.vc-esunucu-search {
+    flex: 1 1 200px;
+}
+
+.vc-esunucu-section {
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+}
+
+.vc-esunucu-section-title,
+.vc-esunucu-channel {
+    width: 100%;
+    justify-content: flex-start;
+    column-gap: 10px;
+    height: auto;
+    min-height: 34px;
+    padding: 6px 10px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+}
+
+.vc-esunucu-section-title small,
+.vc-esunucu-channel span + small {
+    margin-inline-start: auto;
+}
+
+.vc-esunucu-section-title:disabled {
+    opacity: 1;
+}
+
+.vc-esunucu-channel[aria-current="location"] {
+    background: var(--background-mod-subtle, var(--background-modifier-selected));
+}
+
+.vc-esunucu-section ul {
+    padding: 4px;
+    list-style: none;
+}
+
+.vc-esunucu-section p {
+    padding: 8px 10px;
+}
+
+.vc-esunucu-haritasi small {
+    color: var(--text-muted);
+}
