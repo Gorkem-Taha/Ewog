@@ -1,6 +1,6 @@
 import { definePluginSettings } from "@api/Settings";
 import { ChannelType } from "@ewog/discord-types/enums";
-import { isProtocolText } from "@userplugins/eEncrypt/crypto";
+import { isProtocolText, isRevealedMessage } from "@userplugins/eEncrypt/crypto";
 import { addReport } from "@userplugins/eInbox";
 import { snippet } from "@userplugins/eMention";
 import { EwogDevs } from "@utils/constants";
@@ -8,7 +8,7 @@ import definePlugin, { OptionType } from "@utils/types";
 import { ChannelStore, FluxDispatcher, MessageStore, moment, SnowflakeUtils, UserStore } from "@webpack/common";
 
 const settings = definePluginSettings({
-    deleted: { type: OptionType.BOOLEAN, description: "DM'de silinen mesajları raporla.", default: true },
+    deleted: { type: OptionType.BOOLEAN, description: "DM'de silinen mesajları raporla ve tam metnini arşivle.", default: true },
     edited: { type: OptionType.BOOLEAN, description: "DM'de düzenlenen mesajları eski ve yeni haliyle raporla.", default: true },
     groups: { type: OptionType.BOOLEAN, description: "Grup sohbetlerini de takip et.", default: true }
 });
@@ -62,37 +62,44 @@ function placeOf(channelId: string) {
 }
 
 const quote = (text: string) => `“${snippet(text)}”`;
-const sentAt = (messageId: string) => moment(SnowflakeUtils.extractTimestamp(messageId)).format("D MMMM HH:mm");
-
 function reportChange(kind: "deleted" | "edited", messageId: string, before: Cached, after?: string) {
     const user = UserStore.getUser(before.authorId);
     const name = user ? user.globalName ?? user.username : "Bilinmeyen kullanıcı";
     const files = before.attachments ? [`${before.attachments} ek dosya vardı.`] : [];
+    const deletedDm = kind === "deleted"
+        ? { text: before.content, sentAt: SnowflakeUtils.extractTimestamp(messageId), attachments: before.attachments }
+        : undefined;
 
     void addReport({
         title: kind === "deleted" ? `${name} bir mesajını sildi` : `${name} mesajını düzenledi`,
         tone: kind === "deleted" ? "warning" : "info",
         text: placeOf(before.channelId),
-        lines: kind === "deleted"
-            ? [before.content ? quote(before.content) : "(metin yoktu)", ...files, `Gönderildi: ${sentAt(messageId)} · Silindi: ${moment().format("HH:mm")}`]
+        lines: deletedDm
+            ? [before.content ? quote(before.content) : "(metin yoktu)", ...files, `Gönderildi: ${moment(deletedDm.sentAt).format("D MMMM HH:mm")} · Silindi: ${moment().format("HH:mm")}`]
             : [`Önce: ${quote(before.content)}`, `Sonra: ${quote(after ?? "")}`],
         category: "dms",
         userId: before.authorId,
+        channelId: before.channelId,
         messageId,
+        deletedDm,
         avatarUrl: user?.getAvatarURL(undefined, 64, false),
         jump: kind === "deleted" ? `/channels/@me/${before.channelId}` : `/channels/@me/${before.channelId}/${messageId}`
     });
 }
 
+function canReport(messageId: string, before: Cached) {
+    return before.authorId !== UserStore.getCurrentUser().id && !isRevealedMessage(messageId) && !isProtocolText(before.content);
+}
+
 function interceptor(action: FluxAction) {
     if (action.type === "MESSAGE_DELETE" && settings.store.deleted && action.id && action.channelId && tracked(action.channelId)) {
         const before = lookup(action.channelId, action.id);
-        if (before && before.authorId !== UserStore.getCurrentUser().id && !isProtocolText(before.content)) reportChange("deleted", action.id, before);
+        if (before && canReport(action.id, before)) reportChange("deleted", action.id, before);
         cache.delete(action.id);
     } else if (action.type === "MESSAGE_UPDATE" && settings.store.edited && action.message?.content !== undefined && tracked(action.message.channel_id)) {
         const { id, channel_id, content } = action.message;
         const before = lookup(channel_id, id);
-        if (before && before.authorId !== UserStore.getCurrentUser().id && before.content !== content && !isProtocolText(content) && !isProtocolText(before.content)) {
+        if (before && canReport(id, before) && before.content !== content && !isProtocolText(content)) {
             reportChange("edited", id, before, content);
         }
         if (before) cache.set(id, { ...before, content });

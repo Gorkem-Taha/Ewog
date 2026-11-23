@@ -71,6 +71,7 @@ export interface Report {
     roleIds?: string[];
     avatarUrl?: string;
     jump?: string;
+    deletedDm?: { text: string; sentAt: number; attachments: number; };
 }
 
 export type NewReport = Omit<Report, "id" | "time">;

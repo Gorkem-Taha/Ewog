@@ -29,7 +29,7 @@ export function reportSearch(query: string): (report: Report) => boolean {
             ...report.roleIds ?? [], ...report.members?.map(member => member.id) ?? []];
         let text: string | undefined;
         const getText = () => text ??= lower([
-            report.title, report.text, report.category && CATEGORIES[categoryOf(report)].name,
+            report.title, report.text, report.deletedDm?.text, report.category && CATEGORIES[categoryOf(report)].name,
             ...report.lines ?? [], ...report.members?.flatMap(member => [member.name, member.detail]) ?? []
         ].join(" ").replaceAll("**", ""));
         const hasId = (queryId: string) => ids.some(id => id && lower(id) === queryId);

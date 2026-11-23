@@ -6,6 +6,10 @@ export const KEY_PREFIX = "🔑EWOG-E2E1:";
 export const MSG_PREFIX = "🔒EWOG-E2E1:";
 export const isProtocolText = (text: string) => text.startsWith(KEY_PREFIX) || text.startsWith(MSG_PREFIX);
 
+const revealedMessages = new Set<string>();
+export const markRevealedMessage = (id: string) => revealedMessages.add(id);
+export const isRevealedMessage = (id: string) => revealedMessages.has(id);
+
 interface Identity {
     keys: CryptoKeyPair;
     publicKey: string;

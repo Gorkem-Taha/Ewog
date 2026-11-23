@@ -19,7 +19,7 @@ import definePlugin, { OptionType, type PluginNative } from "@utils/types";
 import { saveFile } from "@utils/web";
 import { Alerts, ChannelStore, FluxDispatcher, Menu, showToast, useEffect, UserStore, useState } from "@webpack/common";
 
-import { acceptPeer, decryptFileFrom, decryptFrom, ENCRYPTED_FILE_EXT, encryptFileFor, encryptFor, forgetPeer, isProtocolText, KEY_PREFIX, keyMessage, loadKeys, MSG_PREFIX, myPublicKey, parseKeyMessage, resetIdentity, safetyCode, useE2E } from "./crypto";
+import { acceptPeer, decryptFileFrom, decryptFrom, ENCRYPTED_FILE_EXT, encryptFileFor, encryptFor, forgetPeer, isProtocolText, KEY_PREFIX, keyMessage, loadKeys, markRevealedMessage, MSG_PREFIX, myPublicKey, parseKeyMessage, resetIdentity, safetyCode, useE2E } from "./crypto";
 
 const cl = classNameFactory("vc-eencrypt-");
 const Native = EwogNative.pluginHelpers.EEncrypt as PluginNative<typeof import("./native")>;
@@ -96,6 +96,7 @@ async function reveal(message: RawMessage) {
     const plain = cached ?? await decryptFrom(peer, content);
     if (plain === undefined) return;
     decrypted.set(id, plain);
+    markRevealedMessage(id);
     updateMessage(channel_id, id, { content: plain });
 }
 

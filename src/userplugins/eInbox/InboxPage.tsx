@@ -26,6 +26,7 @@ import type { ComponentType, CSSProperties, SVGProps } from "react";
 
 import { parseJump, remindAbout, replyTo } from "./actions";
 import { DateFilter } from "./DateFilter";
+import { DeletedDmView } from "./DeletedDmView";
 import { exportHistoryFile, importHistoryFile } from "./historyBackup";
 import { PaneHeader } from "./PaneHeader";
 import { reportSearch } from "./search";
@@ -39,6 +40,7 @@ const SPECIAL_VIEWS = {
     health: { plugin: "EDurum", name: "Ewog durumu", icon: "◉", color: "#487d76", preview: "Yedek, bildirim ve eklenti hataları", Component: StatusPane },
     userDetails: { plugin: "EKullaniciOzeti", name: "Kullanıcı özeti", icon: "◎", color: "#8566a2", preview: "Kullanıcı kimliğine göre geçmiş", Component: UserSummaryPane },
     unifiedSearch: { plugin: "EBirlesikArama", name: "Birleşik arama", icon: "⌕", color: "#476eaa", preview: "Rapor, karar, görev ve dosyalar", Component: UnifiedSearchView },
+    deletedDms: { plugin: "EInbox", name: "Silinen DM mesajları", icon: "⌫", color: "#a65c5c", preview: "Özel ve grup sohbeti arşivi", Component: DeletedDmView },
     awaiting: { ...VIEW_META.awaiting, Component: AwaitingView },
     waitingForReply: { plugin: "ETakip", name: "Cevap beklediklerin", icon: "↪", color: "#d16539", preview: "Gönderdiğin ve yanıt beklediğin mesajlar", Component: FollowUpView },
     tasks: { plugin: "EGorev", name: "Görevler", icon: "✓", color: "#278369", preview: "Bugünün işleri ve son tarihler", Component: TasksView },
