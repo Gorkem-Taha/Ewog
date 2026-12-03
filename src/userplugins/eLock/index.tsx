@@ -7,7 +7,7 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import type { Channel, Guild, User } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import definePlugin, { type PluginNative } from "@utils/types";
-import { ChannelStore, createRoot, FluxDispatcher, Menu, NavigationRouter, RelationshipStore, UserStore } from "@webpack/common";
+import { ChannelStore, createRoot, FluxDispatcher, Menu, NavigationRouter, RelationshipStore, useMemo, UserStore } from "@webpack/common";
 import type { Root } from "react-dom/client";
 
 import { closeAll, hiddenVersion, lock, openKind, PrivateChannelReadStateStore, PrivateChannelSortStore, requestPin, type SecretKind, toggleChannel, toggleGuild, toggleKind } from "./actions";
@@ -98,6 +98,7 @@ function interceptor(action: FluxAction) {
 }
 
 function onActivity() {
+    if (!settings.store.idleMinutes || useLock.getState().locked) return;
     lastActivity = Date.now();
 }
 
@@ -137,11 +138,11 @@ function checkIdle() {
 
 const HIDDEN_KEYS: ["hiddenGuilds"] = ["hiddenGuilds"];
 
-function filterGuildNodes(nodes: GuildNode[], hidden: string[]): GuildNode[] {
+function filterGuildNodes(nodes: GuildNode[], hidden: Set<string>): GuildNode[] {
     return nodes.flatMap(node => {
-        if (node.type === "guild" && hidden.includes(String(node.id))) return [];
+        if (node.type === "guild" && hidden.has(String(node.id))) return [];
         if (node.type !== "folder") return [node];
-        const children = node.children.filter(child => !hidden.includes(String(child.id)));
+        const children = node.children.filter(child => !hidden.has(String(child.id)));
         return children.length ? [{ ...node, children }] : [];
     });
 }
@@ -191,7 +192,7 @@ const LIST_KEYS: ["hiddenGuilds", "hiddenChannels"] = ["hiddenGuilds", "hiddenCh
 const AppLockButton = ErrorBoundary.wrap(() => {
     const hasPin = useLock(s => s.hasPin);
     if (!hasPin) return null;
-    return <HeaderBarButton icon={() => <LockIcon />} tooltip="Ewog'u kilitle" onClick={lock} />;
+    return <HeaderBarButton icon={LockIcon} tooltip="Ewog'u kilitle" onClick={lock} />;
 }, { noop: true });
 
 const KindLockButton = ErrorBoundary.wrap(({ kind }: { kind: SecretKind; }) => {
@@ -275,7 +276,10 @@ export default definePlugin({
     useVisibleGuildNodes(nodes: GuildNode[]) {
         const hidden = useLock(s => s.hasPin && !s.guildsOpen);
         const { hiddenGuilds } = settings.use(HIDDEN_KEYS);
-        return hidden && hiddenGuilds.length ? filterGuildNodes(nodes, hiddenGuilds) : nodes;
+        return useMemo(
+            () => hidden && hiddenGuilds.length ? filterGuildNodes(nodes, new Set(hiddenGuilds)) : nodes,
+            [nodes, hidden, hiddenGuilds]
+        );
     },
 
     filterSwitcherResults(results: QuickSwitcherResult[]) {

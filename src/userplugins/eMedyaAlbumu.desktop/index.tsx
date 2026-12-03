@@ -29,23 +29,27 @@ function showInFolder(albumId: string, itemId?: string) {
     }).catch(() => failure("Dosya klasörde gösterilemedi."));
 }
 
-let pointer: { x: number; y: number; } | undefined;
+let hasPointer = false;
+let pointerX = 0;
+let pointerY = 0;
 let saving = false;
 
 function updatePointer(event: PointerEvent) {
-    pointer = { x: event.clientX, y: event.clientY };
+    hasPointer = true;
+    pointerX = event.clientX;
+    pointerY = event.clientY;
 }
 
 function clearPointer() {
-    pointer = undefined;
+    hasPointer = false;
 }
 
 function saveShortcut(event: KeyboardEvent) {
-    if (!pointer || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || event.code !== "KeyX" || event.isComposing) return;
+    if (!hasPointer || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || event.code !== "KeyX" || event.isComposing) return;
     const active = document.activeElement;
     if (window.getSelection()?.type === "Range" ||
         ((active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) && active.selectionStart !== active.selectionEnd)) return;
-    const url = hoveredMedia(document.elementFromPoint(pointer.x, pointer.y));
+    const url = hoveredMedia(document.elementFromPoint(pointerX, pointerY));
     if (!url) return;
     event.preventDefault();
     event.stopPropagation();

@@ -42,7 +42,17 @@ const gamesOf = new Map<string, string[]>();
 const statusOf = new Map<string, string>();
 const lastReport = new Map<string, number>();
 
-const isWatched = (id: string) => settings.store.users.includes(id);
+const isWatched = (id: string) => watchedSet().has(id);
+let watchedRef: string[] | undefined;
+let watchedCache = new Set<string>();
+function watchedSet() {
+    const { users } = settings.store;
+    if (users !== watchedRef) {
+        watchedRef = users;
+        watchedCache = new Set(users);
+    }
+    return watchedCache;
+}
 const gameNames = (activities: Activity[] | undefined) => activities?.filter(a => a.type === PLAYING).map(a => a.name) ?? [];
 
 function joinTime(userId: string) {
@@ -184,8 +194,10 @@ export default definePlugin({
 
     flux: {
         async VOICE_STATE_UPDATES({ voiceStates }: { voiceStates: RawVoiceState[]; }) {
+            const watched = watchedSet();
+            if (!watched.size) return;
             for (const { userId, guildId, channelId, selfStream } of voiceStates) {
-                if (!isWatched(userId)) continue;
+                if (!watched.has(userId)) continue;
                 const prev = voiceOf.get(userId) ?? { stream: false };
                 const stream = Boolean(selfStream);
                 const moved = channelId !== prev.channelId;
@@ -229,8 +241,10 @@ export default definePlugin({
         },
 
         async PRESENCE_UPDATES({ updates }: { updates: PresenceUpdate[]; }) {
+            const watched = watchedSet();
+            if (!watched.size) return;
             for (const { user: { id }, status, activities } of updates) {
-                if (!isWatched(id)) continue;
+                if (!watched.has(id)) continue;
                 const games = gameNames(activities);
                 const prevGames = gamesOf.get(id) ?? [];
                 const prevStatus = statusOf.get(id);

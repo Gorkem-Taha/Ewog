@@ -61,7 +61,6 @@ export default definePlugin({
     name: "BadgeAPI",
     description: "API to add badges to users",
     authors: [Devs.Megu, Devs.Ven, Devs.TheSun, Devs.kaxtusik],
-    required: true,
     patches: [
         {
             find: "#{intl::PROFILE_USER_BADGES}",

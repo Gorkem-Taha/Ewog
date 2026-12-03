@@ -86,20 +86,33 @@ function saveLastId(id: string) {
 
 const lower = (text: string) => text.toLocaleLowerCase("tr");
 
+const WORD_CHAR_RE = /[\p{L}\p{N}]/u;
+let cachedKeywordsRaw = "";
+let cachedKeywords: { raw: string; lower: string; }[] = [];
+
+function parsedKeywords() {
+    const raw = settings.store.keywords;
+    if (raw !== cachedKeywordsRaw) {
+        cachedKeywordsRaw = raw;
+        cachedKeywords = raw.split("\n").map(k => k.trim()).filter(Boolean).map(k => ({ raw: k, lower: lower(k) }));
+    }
+    return cachedKeywords;
+}
+
 function findKeyword(content: string) {
+    const keywords = parsedKeywords();
+    if (!keywords.length || !content) return undefined;
     const text = lower(content);
-    return settings.store.keywords.split("\n").map(k => k.trim()).find(keyword => {
-        if (!keyword) return false;
-        const word = lower(keyword);
+    for (const { raw, lower: word } of keywords) {
         let index = text.indexOf(word);
         while (index !== -1) {
             const before = text[index - 1] ?? " ";
             const after = text[index + word.length] ?? " ";
-            if (!/[\p{L}\p{N}]/u.test(before) && !/[\p{L}\p{N}]/u.test(after)) return true;
+            if (!WORD_CHAR_RE.test(before) && !WORD_CHAR_RE.test(after)) return raw;
             index = text.indexOf(word, index + 1);
         }
-        return false;
-    });
+    }
+    return undefined;
 }
 
 function titleFor(name: string, reason: Reason) {
@@ -221,11 +234,15 @@ export default definePlugin({
             const me = UserStore.getCurrentUser()?.id;
             if (!me || optimistic || message.author.id === me) return;
             if (RelationshipStore.isBlocked(message.author.id)) return;
-            const reason = mentionReason(message, message.guild_id ?? guildId ?? sourceGuild(message), me);
-            if (reason) return report(message, false, reason);
+            const mayMention = Boolean(message.mentions?.length || message.mention_roles?.length || message.mention_everyone || message.content.includes("<@"));
+            if (mayMention) {
+                const reason = mentionReason(message, message.guild_id ?? guildId ?? sourceGuild(message), me);
+                if (reason) return report(message, false, reason);
+            }
 
+            if (message.author.bot || !parsedKeywords().length) return;
             const channel = ChannelStore.getChannel(message.channel_id);
-            if (message.author.bot || !settings.store.keywords || channel?.type === ChannelType.DM) return;
+            if (channel?.type === ChannelType.DM) return;
             const keyword = findKeyword(message.content);
             if (keyword) await report(message, false, { kind: "keyword", keyword });
         }

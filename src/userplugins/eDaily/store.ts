@@ -1,6 +1,6 @@
 import * as DataStore from "@api/DataStore";
 import { proxyLazy } from "@utils/lazy";
-import { moment, zustandCreate } from "@webpack/common";
+import { zustandCreate } from "@webpack/common";
 
 export interface Day {
     voice: number;
@@ -30,7 +30,10 @@ export const DAYS_KEY = "EDaily_days";
 
 export const useDaily: DailyHook = proxyLazy(() => zustandCreate(() => ({ days: {} })));
 
-export const dayKey = (time = Date.now()) => moment(time).format("YYYY-MM-DD");
+export const dayKey = (time = Date.now()) => {
+    const d = new Date(time);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 export const emptyDay = (): Day => ({
     voice: 0,

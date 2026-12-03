@@ -35,10 +35,19 @@ const settings = definePluginSettings({
 });
 
 const MAX_LENGTH = 2000;
+const MAX_DECRYPTED_CACHE = 2000;
 const OFF_KEY: ["off"] = ["off"];
 const decrypted = new Map<string, string>();
 const encryptedUploads = new WeakMap<CloudUpload, File>();
 let loadingKeys: Promise<void> | undefined;
+
+function rememberDecrypted(id: string, plain: string) {
+    if (decrypted.size >= MAX_DECRYPTED_CACHE && !decrypted.has(id)) {
+        const oldest = decrypted.keys().next().value;
+        if (oldest !== undefined) decrypted.delete(oldest);
+    }
+    decrypted.set(id, plain);
+}
 
 function ensureKeys() {
     return loadingKeys ??= loadKeys().catch(error => {
@@ -95,13 +104,15 @@ async function reveal(message: RawMessage) {
     const cached = decrypted.get(id);
     const plain = cached ?? await decryptFrom(peer, content);
     if (plain === undefined) return;
-    decrypted.set(id, plain);
+    rememberDecrypted(id, plain);
     markRevealedMessage(id);
     updateMessage(channel_id, id, { content: plain });
 }
 
 const revealAll = (messages: RawMessage[]) => {
-    for (const m of messages) void reveal(m).catch(e => logger.warn("Mesaj çözülemedi.", e));
+    for (const m of messages) {
+        if (m.content?.startsWith(MSG_PREFIX)) void reveal(m).catch(e => logger.warn("Mesaj çözülemedi.", e));
+    }
 };
 
 function KeyCard({ message }: { message: Message; }) {
@@ -194,8 +205,8 @@ function EncryptedAttachment({ attachment, peerId }: { attachment: AttachmentLik
 
 const Accessory = ErrorBoundary.wrap(({ message }: { message: Message; }) => {
     const peerId = peerOf(message.channel_id);
-    const peers = useE2E(s => s.peers);
-    const encryptedFiles = peerId && peers[peerId] ? message.attachments.filter(a => a.filename.endsWith(ENCRYPTED_FILE_EXT)) : [];
+    const hasPeer = useE2E(s => Boolean(peerId && s.peers[peerId]));
+    const encryptedFiles = hasPeer && message.attachments.length ? message.attachments.filter(a => a.filename.endsWith(ENCRYPTED_FILE_EXT)) : undefined;
 
     const text = message.content.startsWith(KEY_PREFIX)
         ? <KeyCard message={message} />
@@ -205,11 +216,11 @@ const Accessory = ErrorBoundary.wrap(({ message }: { message: Message; }) => {
                 ? <div className={cl("badge", "locked")}>🔒 Bu mesaj şifreli. Okumak için bu kişiyle EEncrypt anahtarı değiştirmen gerekiyor.</div>
                 : null;
 
-    if (!text && !encryptedFiles.length) return null;
+    if (!text && !encryptedFiles?.length) return null;
     return (
         <>
             {text}
-            {peerId ? encryptedFiles.map(a => <EncryptedAttachment key={a.id} attachment={a} peerId={peerId} />) : null}
+            {peerId && encryptedFiles ? encryptedFiles.map(a => <EncryptedAttachment key={a.id} attachment={a} peerId={peerId} />) : null}
         </>
     );
 }, { noop: true });

@@ -9,7 +9,7 @@ import { Logger } from "@utils/Logger";
 import definePlugin, { OptionType } from "@utils/types";
 import { ChannelStore, moment, UserStore, VoiceStateStore } from "@webpack/common";
 
-import { addTo, type Day, dayKey, formatVoice, fullDay, loadDays, markActive, updateDays, updateToday, useDaily } from "./store";
+import { addTo, type Day, dayKey, formatVoice, fullDay, loadDays, markActive, updateDays, useDaily } from "./store";
 
 const settings = definePluginSettings({
     summary: {
@@ -30,6 +30,8 @@ const IGNORED_SOCKETS = ["CustomRPC"];
 let voice: { channelId: string; since: number; } | undefined;
 const games = new Map<string, { name: string; since: number; }>();
 let ticker: ReturnType<typeof setInterval> | undefined;
+let messageFlushTimer: ReturnType<typeof setTimeout> | undefined;
+const pendingMessages = new Map<string, { count: number; hours: number[]; people: Record<string, number>; first: number; last: number; }>();
 
 const logger = new Logger("EDaily");
 let activity = Promise.resolve();
@@ -38,6 +40,36 @@ function queueActivity(work: (time: number) => Promise<void>) {
     const time = Date.now();
     activity = activity.then(() => work(time)).catch(error => logger.warn("Etkinlik kaydedilemedi.", error));
     return activity;
+}
+
+function applyPendingMessages(updates: Map<string, (day: Day) => void>) {
+    clearTimeout(messageFlushTimer);
+    messageFlushTimer = undefined;
+    if (!pendingMessages.size) return;
+    const batch = new Map(pendingMessages);
+    pendingMessages.clear();
+    for (const [key, item] of batch) {
+        const existing = updates.get(key);
+        updates.set(key, day => {
+            existing?.(day);
+            day.messages += item.count;
+            for (let hour = 0; hour < 24; hour++) if (item.hours[hour]) day.hours[hour] += item.hours[hour];
+            for (const [target, count] of Object.entries(item.people)) addTo(day.people, target, count);
+            markActive(day, item.first);
+            markActive(day, item.last);
+        });
+    }
+}
+
+function flushMessagesNow() {
+    const updates = new Map<string, (day: Day) => void>();
+    applyPendingMessages(updates);
+    if (!updates.size) return;
+    return queueActivity(() => updateDays(updates));
+}
+
+function scheduleMessageFlush() {
+    messageFlushTimer ??= setTimeout(() => void flushMessagesNow(), 5000);
 }
 
 interface Bucket {
@@ -64,7 +96,6 @@ async function flush(now: number) {
     const byDay = new Map<string, Bucket[]>();
     if (voice) addSegments(byDay, voice.since, now, { channelId: voice.channelId });
     for (const game of games.values()) addSegments(byDay, game.since, now, { game: game.name });
-    if (!byDay.size) return;
 
     const updates = new Map<string, (day: Day) => void>();
     for (const [key, buckets] of byDay) {
@@ -82,6 +113,8 @@ async function flush(now: number) {
             }
         });
     }
+    applyPendingMessages(updates);
+    if (!updates.size) return;
     await updateDays(updates);
     if (voice) voice.since = now;
     for (const game of games.values()) game.since = now;
@@ -144,13 +177,24 @@ export default definePlugin({
                 ? `g:${message.guild_id}`
                 : channel?.type === ChannelType.DM ? `u:${channel.getRecipientId()}` : `c:${message.channel_id}`;
             const now = Date.now();
+            const key = dayKey(now);
+            const hour = new Date(now).getHours();
 
-            return updateToday(day => {
-                day.messages++;
-                day.hours[moment(now).hour()]++;
-                addTo(day.people, target, 1);
-                markActive(day, now);
-            }, now);
+            const entry = pendingMessages.get(key) ?? { count: 0, hours: Array<number>(24).fill(0), people: {}, first: now, last: now };
+            entry.count++;
+            entry.hours[hour]++;
+            addTo(entry.people, target, 1);
+            entry.last = now;
+            pendingMessages.set(key, entry);
+
+            const { days } = useDaily.getState();
+            const day = fullDay(days[key]);
+            day.messages++;
+            day.hours[hour]++;
+            addTo(day.people, target, 1);
+            markActive(day, now);
+            useDaily.setState({ days: { ...days, [key]: day } });
+            scheduleMessageFlush();
         },
 
         async LOCAL_ACTIVITY_UPDATE({ activity, socketId }: { activity: LocalActivity | null; socketId: string; }) {
@@ -170,12 +214,15 @@ export default definePlugin({
         const me = UserStore.getCurrentUser();
         if (me) await setVoice(VoiceStateStore.getVoiceStateForUser(me.id)?.channelId);
         ticker = setInterval(() => queueActivity(flush), 60_000);
+        window.addEventListener("pagehide", flushMessagesNow);
         await sendSummary();
     },
 
     async stop() {
         clearInterval(ticker);
         ticker = undefined;
+        window.removeEventListener("pagehide", flushMessagesNow);
+        await flushMessagesNow();
         await queueActivity(async time => {
             try {
                 await flush(time);

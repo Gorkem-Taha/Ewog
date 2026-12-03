@@ -1,4 +1,4 @@
-import { readdirSync, writeFileSync } from "fs";
+import { existsSync, readdirSync, writeFileSync } from "fs";
 
 import { getEntryPoint, isPluginFile, parseDevs, parseEwogDevs, parseFile, PluginData } from "./utils";
 
@@ -26,7 +26,7 @@ import { getEntryPoint, isPluginFile, parseDevs, parseEwogDevs, parseFile, Plugi
     const plugins = [] as PluginData[];
 
     await Promise.all(
-        dirs.flatMap(dir =>
+        dirs.filter(existsSync).flatMap(dir =>
             readdirSync(dir, { withFileTypes: true })
                 .filter(isPluginFile)
                 .map(async dirent => {

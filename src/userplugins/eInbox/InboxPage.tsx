@@ -65,8 +65,14 @@ function InboxIcon(props: SVGProps<SVGSVGElement>) {
 
 function useVisibleReports() {
     const reports = useInbox(s => s.reports);
-    useConcealKey();
-    return reports.filter(r => !isHiddenTarget(r));
+    const concealKey = useConcealKey();
+    return useMemo(() => reports.filter(r => !isHiddenTarget(r)), [reports, concealKey]);
+}
+
+function countUnread(reports: Report[], lastSeen: Partial<Record<Category, number>>) {
+    let count = 0;
+    for (const report of reports) if (isUnread(report, lastSeen)) count++;
+    return count;
 }
 
 const plain = (text: string) => text.replaceAll("**", "");
@@ -122,7 +128,7 @@ function SpecialItem({ view, selected, onSelect }: { view: SpecialView; selected
 function ChatItem({ view, reports, selected, onSelect }: { view: Category | "all"; reports: Report[]; selected: boolean; onSelect(): void; }) {
     const lastSeen = useInbox(s => s.lastSeen);
     const last = reports.at(-1);
-    const unread = reports.filter(r => isUnread(r, lastSeen)).length;
+    const unread = useMemo(() => countUnread(reports, lastSeen), [reports, lastSeen]);
 
     return (
         <Clickable className={cl("chat", { selected })} onClick={onSelect}>
@@ -233,16 +239,19 @@ function Conversation({ view, reports, date, onDate }: {
     const dates = useMemo(() => [...new Set([...reports.map(report => dayKey(reportTime(report))), ...Object.keys(days)])], [reports, days]);
     const day = date.length === 10 ? days[date] : undefined;
     const daily = day ? fullDay(day) : undefined;
-    const inView = reports.filter(report => (view === "all" || categoryOf(report) === view) && (!date || dayKey(reportTime(report)).startsWith(date)));
-    const tones = [...new Set(inView.map(r => r.tone).filter((t): t is Tone => Boolean(t)))];
-    const matches = reportSearch(query);
-    const visible = inView
-        .filter(r => filter === "all" || (filter === "starred" ? r.starred : r.tone === filter))
-        .filter(matches);
+    const inView = useMemo(
+        () => reports.filter(report => (view === "all" || categoryOf(report) === view) && (!date || dayKey(reportTime(report)).startsWith(date))),
+        [reports, view, date]
+    );
+    const tones = useMemo(() => [...new Set(inView.map(r => r.tone).filter((t): t is Tone => Boolean(t)))], [inView]);
+    const visible = useMemo(() => {
+        const matches = reportSearch(query);
+        return inView.filter(r => (filter === "all" || (filter === "starred" ? r.starred : r.tone === filter)) && matches(r));
+    }, [inView, filter, query]);
     const messagesRef = useRef<HTMLDivElement>(null);
 
     const latest = inView.at(-1)?.id;
-    const lastReceived = inView.reduce((latest, report) => Math.max(latest, report.time), 0);
+    const lastReceived = useMemo(() => inView.reduce((max, report) => Math.max(max, report.time), 0), [inView]);
     useEffect(() => {
         if (!date) void markSeen(view === "all" ? CATEGORY_KEYS : [view]);
     }, [view, date, lastReceived]);
@@ -320,7 +329,20 @@ function InboxPage() {
     const Special = isSpecial(view) && specials.includes(view) ? SPECIAL_VIEWS[view].Component : null;
 
     const lastSeen = useInbox(s => s.lastSeen);
-    const unread = reports.filter(r => isUnread(r, lastSeen)).length;
+    const unread = useMemo(() => countUnread(reports, lastSeen), [reports, lastSeen]);
+    const byCategory = useMemo(() => {
+        const map = new Map<Category, Report[]>();
+        for (const report of reports) {
+            const category = categoryOf(report);
+            let list = map.get(category);
+            if (!list) {
+                list = [];
+                map.set(category, list);
+            }
+            list.push(report);
+        }
+        return map;
+    }, [reports]);
 
     return (
         <div className={cl("page")}>
@@ -337,7 +359,7 @@ function InboxPage() {
                         <ChatItem
                             key={v}
                             view={v}
-                            reports={v === "all" ? reports : reports.filter(r => categoryOf(r) === v)}
+                            reports={v === "all" ? reports : byCategory.get(v) ?? EMPTY_REPORTS}
                             selected={view === v}
                             onSelect={() => setView(v)}
                         />
@@ -353,10 +375,12 @@ function InboxPage() {
     );
 }
 
+const EMPTY_REPORTS: Report[] = [];
+
 function InboxLink() {
     const reports = useVisibleReports();
     const lastSeen = useInbox(s => s.lastSeen);
-    const unread = reports.filter(r => isUnread(r, lastSeen)).length;
+    const unread = useMemo(() => countUnread(reports, lastSeen), [reports, lastSeen]);
 
     return (
         <NavLink selected={location.pathname === ROUTE} route={ROUTE} icon={InboxIcon} text="Ewog Raporları">

@@ -80,19 +80,33 @@ async function compare() {
     if (!UserStore.getCurrentUser()) return;
     const offline = !snapshot;
     snapshot ??= await DataStore.get<Record<string, Snap>>(snapshotKey());
-    const now = currentFriends();
 
     if (!snapshot) {
-        snapshot = now;
-        await DataStore.set(snapshotKey(), now);
+        snapshot = currentFriends();
+        await DataStore.set(snapshotKey(), snapshot);
         return;
     }
 
     const time = Date.now();
     const found: [string, Change][] = [];
-    for (const [id, next] of Object.entries(now)) {
+    const updated: Record<string, Snap> = {};
+    let hasUpdates = false;
+
+    for (const id of RelationshipStore.getFriendIDs()) {
+        const user = UserStore.getUser(id);
+        if (!user) continue;
+        const globalName = user.globalName ?? null;
+        const avatar = user.avatar ?? null;
         const prev = snapshot[id];
-        if (!prev) continue;
+        if (!prev) {
+            updated[id] = { username: user.username, globalName, avatar, avatarUrl: user.getAvatarURL(undefined, 40, false) };
+            hasUpdates = true;
+            continue;
+        }
+        if (prev.username === user.username && prev.globalName === globalName && prev.avatar === avatar) continue;
+        const next: Snap = { username: user.username, globalName, avatar, avatarUrl: user.getAvatarURL(undefined, 40, false) };
+        updated[id] = next;
+        hasUpdates = true;
         for (const field of FIELDS) {
             if (prev[field] === next[field]) continue;
             const [from, to] = field === "avatar" ? [prev.avatarUrl, next.avatarUrl] : [prev[field], next[field]];
@@ -100,9 +114,8 @@ async function compare() {
         }
     }
 
-    const old = snapshot;
-    if (!found.length && Object.keys(now).every(id => id in old)) return;
-    snapshot = { ...old, ...now };
+    if (!hasUpdates) return;
+    snapshot = { ...snapshot, ...updated };
     await DataStore.set(snapshotKey(), snapshot);
     if (!found.length) return;
 

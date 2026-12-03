@@ -109,28 +109,54 @@ export const useLock: LockHook = proxyLazy(() => zustandCreate(() => ({ hasPin: 
 
 const active = () => isPluginEnabled("ELock") && useLock.getState().hasPin;
 
+let guildsRef: string[] | undefined;
+let guildsSet = new Set<string>();
+function hiddenGuildSet() {
+    const list = settings.store.hiddenGuilds;
+    if (list !== guildsRef) {
+        guildsRef = list;
+        guildsSet = new Set(list);
+    }
+    return guildsSet;
+}
+
+let channelsRef: string[] | undefined;
+let channelsSet = new Set<string>();
+function hiddenChannelSet() {
+    const list = settings.store.hiddenChannels;
+    if (list !== channelsRef) {
+        channelsRef = list;
+        channelsSet = new Set(list);
+    }
+    return channelsSet;
+}
+
 export const isLocked = () => active() && useLock.getState().locked;
 export const guildsLocked = () => active() && !useLock.getState().guildsOpen;
 export const dmsLocked = () => active() && !useLock.getState().dmsOpen;
 export const useConcealKey = () => useLock(s => `${s.hasPin}:${s.guildsOpen}:${s.dmsOpen}`);
 
-export const isListedGuild = (id: string | null | undefined) => Boolean(id) && settings.store.hiddenGuilds.includes(id as string);
-export const isListedChannel = (id: string | null | undefined) => Boolean(id) && settings.store.hiddenChannels.includes(id as string);
+export const isListedGuild = (id: string | null | undefined) => Boolean(id) && hiddenGuildSet().has(id as string);
+export const isListedChannel = (id: string | null | undefined) => Boolean(id) && hiddenChannelSet().has(id as string);
 
-export const isHiddenGuild = (id: string | null | undefined) => guildsLocked() && isListedGuild(id);
+export const isHiddenGuild = (id: string | null | undefined) => Boolean(id) && guildsLocked() && hiddenGuildSet().has(id as string);
 
 export function isHiddenChannel(id: string | null | undefined) {
-    if (!id) return false;
-    if (dmsLocked() && isListedChannel(id)) return true;
-    return isHiddenGuild(ChannelStore.getChannel(id)?.guild_id);
+    if (!id || !active()) return false;
+    if (dmsLocked() && hiddenChannelSet().has(id)) return true;
+    return guildsLocked() && hiddenGuildSet().size > 0 && isHiddenGuild(ChannelStore.getChannel(id)?.guild_id);
 }
 
 export function isHiddenUser(id: string | null | undefined) {
-    return Boolean(id) && dmsLocked() && isListedChannel(ChannelStore.getDMFromUserId(id as string));
+    return Boolean(id) && dmsLocked() && hiddenChannelSet().size > 0 && hiddenChannelSet().has(ChannelStore.getDMFromUserId(id as string) ?? "");
 }
 
+const CHANNEL_PATH_RE = /^\/channels\/(@me|\d+)\/(\d+)/;
+const TARGET_PATH_RE = /^\/channels\/(@me|\d+)(?:\/(\d+))?/;
+
 export function isHiddenPath(path: string | undefined) {
-    const match = /^\/channels\/(@me|\d+)\/(\d+)/.exec(path ?? "");
+    if (!path || !active() || (!guildsLocked() && !dmsLocked())) return false;
+    const match = CHANNEL_PATH_RE.exec(path);
     if (!match) return false;
     return (match[1] !== "@me" && isHiddenGuild(match[1])) || isHiddenChannel(match[2]);
 }
@@ -142,17 +168,19 @@ interface Target {
     jump?: string;
 }
 
-export const isProtectedDm = (id: string | null | undefined) => active() && isListedChannel(id);
+export const isProtectedDm = (id: string | null | undefined) => Boolean(id) && active() && hiddenChannelSet().has(id as string);
 
 export function isProtectedTarget({ guildId, channelId, userId, jump }: Target) {
-    if (!active()) return false;
-    const path = /^\/channels\/(@me|\d+)(?:\/(\d+))?/.exec(jump ?? "");
+    if (!active() || (hiddenGuildSet().size === 0 && hiddenChannelSet().size === 0)) return false;
+    const path = jump ? TARGET_PATH_RE.exec(jump) : null;
     const channel = channelId ?? path?.[2];
-    const guild = guildId ?? (path?.[1] !== "@me" ? path?.[1] : undefined) ?? (channel ? ChannelStore.getChannel(channel)?.guild_id : undefined);
+    const guild = guildId ?? (path?.[1] !== "@me" ? path?.[1] : undefined) ?? (channel && hiddenGuildSet().size > 0 ? ChannelStore.getChannel(channel)?.guild_id : undefined);
     return isListedGuild(guild) || isListedChannel(channel) ||
-        Boolean(userId && isListedChannel(ChannelStore.getDMFromUserId(userId)));
+        Boolean(userId && hiddenChannelSet().size > 0 && hiddenChannelSet().has(ChannelStore.getDMFromUserId(userId) ?? ""));
 }
 
 export function isHiddenTarget({ guildId, channelId, userId, jump }: Target) {
+    if (!active() || (!guildsLocked() && !dmsLocked())) return false;
+    if (hiddenGuildSet().size === 0 && hiddenChannelSet().size === 0) return false;
     return isHiddenGuild(guildId) || isHiddenChannel(channelId) || isHiddenUser(userId) || isHiddenPath(jump);
 }

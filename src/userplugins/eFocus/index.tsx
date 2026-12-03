@@ -212,8 +212,9 @@ export default definePlugin({
     flux: {
         MESSAGE_CREATE({ message, optimistic }: { message: RawMessage; optimistic: boolean; }) {
             const { session } = useFocus.getState();
-            const me = UserStore.getCurrentUser().id;
-            if (!session || optimistic || message.author.id === me || RelationshipStore.isBlocked(message.author.id) ||
+            if (!session || optimistic) return;
+            const me = UserStore.getCurrentUser()?.id;
+            if (!me || message.author.id === me || RelationshipStore.isBlocked(message.author.id) ||
                 isProtectedTarget({ channelId: message.channel_id, guildId: message.guild_id })) return;
 
             if (message.guild_id) {
