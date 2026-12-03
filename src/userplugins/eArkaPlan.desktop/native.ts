@@ -1,4 +1,4 @@
-import { isAllowedBackgroundFile, setBackgroundMediaPath } from "@main/backgroundMedia";
+import { getBackgroundMediaUrl, isAllowedBackgroundFile, setBackgroundMediaPath } from "@main/backgroundMedia";
 import { execFile } from "child_process";
 import { BrowserWindow, dialog, type IpcMainInvokeEvent } from "electron";
 import { readdir, readFile, realpath, stat } from "fs/promises";
@@ -103,13 +103,14 @@ async function resolveAndActivate(candidate: string, source: string): Promise<Ba
         if (!setBackgroundMediaPath(resolved)) return null;
 
         const mtimeMs = Math.floor(info.mtimeMs);
+        const url = await getBackgroundMediaUrl(`${mtimeMs}-${hashPath(resolved)}`);
         return {
             ok: true,
             source,
             path: resolved,
             name: basename(resolved),
             kind,
-            url: `ewog:///background?v=${mtimeMs}-${hashPath(resolved)}`,
+            url,
             mtimeMs
         };
     } catch {

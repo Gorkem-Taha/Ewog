@@ -163,6 +163,9 @@ const patchCsp = (headers: PolicyMap) => {
         for (const directive of ["style-src", "connect-src", "img-src", "font-src", "media-src", "worker-src"]) {
             pushDirective(directive, "blob:", "data:", "ewog:", "vesktop:", "ewogdesktop:");
         }
+        for (const directive of ["img-src", "media-src", "connect-src"]) {
+            pushDirective(directive, "http://127.0.0.1:*");
+        }
 
         for (const [host, directives] of Object.entries(NativeSettings.store.customCspRules)) {
             for (const directive of directives) {

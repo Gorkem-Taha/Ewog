@@ -10,7 +10,7 @@ import { dayKey, formatVoice, fullDay, useDaily } from "@userplugins/eDaily/stor
 import { UserSummaryPane } from "@userplugins/eKullaniciOzeti";
 import { isHiddenTarget, useConcealKey } from "@userplugins/eLock/state";
 import { MediaAlbumView, saveUrlToAlbum } from "@userplugins/eMedyaAlbumu.desktop";
-import FilesView from "@userplugins/eMetadata/FilesView";
+import { CapturesView } from "@userplugins/eSesKayit.desktop";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
 import { findComponentByCodeLazy } from "@webpack";
@@ -31,8 +31,8 @@ const SPECIAL_VIEWS = {
     userDetails: { plugin: "EKullaniciOzeti", name: "Kullanıcı özeti", icon: "◎", color: "#8566a2", preview: "Kullanıcı kimliğine göre geçmiş", Component: UserSummaryPane },
     unifiedSearch: { plugin: "EBirlesikArama", name: "Birleşik arama", icon: "⌕", color: "#476eaa", preview: "Raporlar ve gönderilen dosyalar", Component: UnifiedSearchView },
     mediaAlbums: { plugin: "EMedyaAlbumu", name: "Medya albümleri", icon: "▧", color: "#7064b2", preview: "Kaydettiğin fotoğraf ve videolar", Component: MediaAlbumView },
-    daily: { ...VIEW_META.daily, Component: DailyView },
-    files: { ...VIEW_META.files, Component: FilesView }
+    captures: { ...VIEW_META.captures, Component: CapturesView },
+    daily: { ...VIEW_META.daily, Component: DailyView }
 };
 
 type SpecialView = keyof typeof SPECIAL_VIEWS;
@@ -625,7 +625,7 @@ function InboxPage() {
     const [date, setDate] = useState("");
     const reports = useVisibleReports();
     useSettings(SPECIAL_SETTING_PATHS);
-    const specials = SPECIAL_KEYS.filter(v => (!IS_WEB || v !== "mediaAlbums") && isPluginEnabled(SPECIAL_VIEWS[v].plugin));
+    const specials = SPECIAL_KEYS.filter(v => (!IS_WEB || (v !== "mediaAlbums" && v !== "captures")) && isPluginEnabled(SPECIAL_VIEWS[v].plugin));
     const Special = isSpecial(view) && specials.includes(view) ? SPECIAL_VIEWS[view].Component : null;
 
     const lastSeen = useInbox(s => s.lastSeen);

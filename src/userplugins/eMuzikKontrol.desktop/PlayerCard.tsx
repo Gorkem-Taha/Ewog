@@ -319,8 +319,10 @@ export function MusicPlayerCard({
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [brokenArtUrl, setBrokenArtUrl] = useState<string>("");
 
-    // Interactive popouts (only one open at a time)
-    const [openPopout, setOpenPopout] = useState<"none" | "playlists" | "volume" | "players" | "lyrics">("none");
+    // Temporary interactive popouts (only one open at a time, close on outside click / Esc)
+    const [openPopout, setOpenPopout] = useState<"none" | "playlists" | "volume" | "players">("none");
+    // Persistent lyrics panel (stays open across outside clicks & Esc until explicitly closed)
+    const [lyricsOpen, setLyricsOpen] = useState(false);
 
     // Lyrics state + local in-memory cache so toggling closed/open never refetches
     const [lyricsEntry, setLyricsEntry] = useState<LyricsEntry | null>(null);
@@ -515,13 +517,17 @@ export function MusicPlayerCard({
     }, [active?.trackKey, active?.positionMs, active?.isPlaying, draggingPosMs]);
 
     // Smooth local seek interpolation while playing (zero D-Bus calls!)
-    // Uses 300ms ticks ONLY while lyrics panel is open & playing for snappy karaoke sync; 1000ms otherwise.
-    const isLyricsOpen = openPopout === "lyrics" && showLyrics;
+    // Uses 300ms ticks ONLY while lyrics panel is visibly open & playing for snappy karaoke sync; 1000ms otherwise.
+    const hasTempPopout = (openPopout === "players" && sources.length > 1)
+        || (openPopout === "volume" && showVolume && Boolean(active && active.volumePct >= 0))
+        || (openPopout === "playlists" && showPlaylists);
+    const isLyricsEnabled = lyricsOpen && showLyrics;
+    const isLyricsVisible = isLyricsEnabled && !hasTempPopout;
     useEffect(() => {
         if (!active || !active.isPlaying || draggingPosMs !== null) return;
-        if (active.durationMs <= 0 && !isLyricsOpen) return;
+        if (active.durationMs <= 0 && !isLyricsVisible) return;
 
-        const tickMs = isLyricsOpen ? 300 : 1000;
+        const tickMs = isLyricsVisible ? 300 : 1000;
         let lastTick = Date.now();
         const id = setInterval(() => {
             const now = Date.now();
@@ -533,7 +539,7 @@ export function MusicPlayerCard({
             });
         }, tickMs);
         return () => clearInterval(id);
-    }, [active?.id, active?.isPlaying, active?.durationMs, draggingPosMs, isLyricsOpen]);
+    }, [active?.id, active?.isPlaying, active?.durationMs, draggingPosMs, isLyricsVisible]);
 
     // Track key for deduplicated lyrics fetching & caching
     const lyricsTrackKey = active && (active.title || active.artist)
@@ -550,7 +556,7 @@ export function MusicPlayerCard({
 
     // Automatically fetch lyrics when lyrics panel is open (debounced & cached in memory)
     useEffect(() => {
-        if (!isLyricsOpen || !active || !lyricsTrackKey) return;
+        if (!isLyricsEnabled || !active || !lyricsTrackKey) return;
 
         const forceRefresh = forceLyricsRefreshRef.current;
         forceLyricsRefreshRef.current = false;
@@ -622,20 +628,20 @@ export function MusicPlayerCard({
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [isLyricsOpen, lyricsTrackKey, lyricsRefreshTick]);
+    }, [isLyricsEnabled, lyricsTrackKey, lyricsRefreshTick]);
 
     const displayedPosMs = draggingPosMs ?? localPosMs;
     const syncedLines = lyricsEntry?.mode === "synced" ? lyricsEntry.syncedLines : EMPTY_LYRIC_LINES;
     const activeLyricIdx = useMemo(
-        () => (isLyricsOpen && syncedLines.length > 0 ? findActiveLyricIndex(syncedLines, displayedPosMs) : -1),
-        [isLyricsOpen, syncedLines, displayedPosMs]
+        () => (isLyricsVisible && syncedLines.length > 0 ? findActiveLyricIndex(syncedLines, displayedPosMs) : -1),
+        [isLyricsVisible, syncedLines, displayedPosMs]
     );
 
     // Auto-scroll active lyric line smoothly into center view ONLY when activeLyricIdx changes
     useEffect(() => {
-        if (!isLyricsOpen || activeLyricIdx < 0) return;
+        if (!isLyricsVisible || activeLyricIdx < 0) return;
         activeLyricRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
-    }, [activeLyricIdx, isLyricsOpen, lyricsTrackKey, lyricsEntry]);
+    }, [activeLyricIdx, isLyricsVisible, lyricsTrackKey, lyricsEntry]);
 
     // Remember last non-zero volume for mute toggle
     useEffect(() => {
@@ -644,7 +650,7 @@ export function MusicPlayerCard({
         }
     }, [active?.volumePct]);
 
-    // Close popouts on outside click or Escape key
+    // Close temporary popouts on outside click or Escape key (never closes persistent lyrics panel)
     useEffect(() => {
         if (openPopout === "none") return;
 
@@ -995,8 +1001,8 @@ export function MusicPlayerCard({
                 </div>
             )}
 
-            {/* Lyrics Popout */}
-            {isLyricsOpen && (
+            {/* Lyrics Popout (persistent until explicitly closed; hidden while a temporary popout is open) */}
+            {isLyricsVisible && (
                 <div className="ewog-mk-lyrics-popout" role="dialog" aria-label="Şarkı Sözleri">
                     <div className="ewog-mk-lyrics-head">
                         <div className="ewog-mk-lyrics-meta">
@@ -1031,7 +1037,7 @@ export function MusicPlayerCard({
                                 type="button"
                                 className="ewog-mk-icon-btn"
                                 title="Kapat"
-                                onClick={() => setOpenPopout("none")}
+                                onClick={() => setLyricsOpen(false)}
                             >
                                 <IconClose />
                             </button>
@@ -1440,9 +1446,18 @@ export function MusicPlayerCard({
                     {showLyrics && (
                         <button
                             type="button"
-                            className={`ewog-mk-icon-btn${isLyricsOpen ? " is-active" : ""}`}
-                            title="Şarkı Sözleri"
-                            onClick={() => setOpenPopout(prev => (prev === "lyrics" ? "none" : "lyrics"))}
+                            className={`ewog-mk-icon-btn${isLyricsEnabled ? " is-active" : ""}`}
+                            title={isLyricsVisible ? "Şarkı Sözlerini Kapat" : "Şarkı Sözleri"}
+                            aria-pressed={isLyricsEnabled}
+                            onClick={() => {
+                                if (hasTempPopout) {
+                                    setOpenPopout("none");
+                                    setLyricsOpen(true);
+                                } else {
+                                    setOpenPopout("none");
+                                    setLyricsOpen(prev => !prev);
+                                }
+                            }}
                         >
                             <IconLyrics />
                         </button>

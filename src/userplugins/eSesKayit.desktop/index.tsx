@@ -13,17 +13,19 @@ import {
     Tooltip,
     useEffect,
     useLayoutEffect,
+    useMemo,
     useRef,
     useState,
     useStateFromStores
 } from "@webpack/common";
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 
+import { CapturesViewContent } from "./CapturesView";
 import type { CaptureSource } from "./native";
 
 const cl = classNameFactory("vc-eseskayit-");
 const logger = new Logger("ESesKayit");
-const Native = EwogNative.pluginHelpers.ESesKayit as PluginNative<typeof import("./native")>;
+const getNative = () => EwogNative.pluginHelpers.ESesKayit as PluginNative<typeof import("./native")>;
 
 const SELECTED_SOURCE_STORAGE_KEY = "ESesKayit_selectedSourceId";
 const HEADER_SETTING_KEYS: ("onlyInVoice" | "screenshotShortcut" | "recordShortcut")[] = [
@@ -86,7 +88,7 @@ interface ParsedShortcut {
     key: string;
 }
 
-interface CaptureStateSnapshot {
+export interface CaptureStateSnapshot {
     isRecording: boolean;
     isFinalizing: boolean;
     isCapturingScreenshot: boolean;
@@ -98,6 +100,7 @@ interface CaptureStateSnapshot {
     lastCapturePath: string | null;
     lastCaptureName: string | null;
     activeRecordingSourceName: string | null;
+    capturesRevision: number;
 }
 
 let pluginRunning = false;
@@ -113,6 +116,7 @@ let sourcesError: string | null = null;
 let lastCapturePath: string | null = null;
 let lastCaptureName: string | null = null;
 let activeRecordingSourceName: string | null = null;
+let capturesRevision = 0;
 
 let activeRecorder: MediaRecorder | null = null;
 let activeStreams: MediaStream[] = [];
@@ -138,7 +142,8 @@ function getStateSnapshot(): CaptureStateSnapshot {
         sourcesError,
         lastCapturePath,
         lastCaptureName,
-        activeRecordingSourceName
+        activeRecordingSourceName,
+        capturesRevision
     };
 }
 
@@ -222,7 +227,7 @@ async function refreshSources(silent = false): Promise<CaptureSource[]> {
     notifyState();
 
     try {
-        const result = await Native.listSources();
+        const result = await getNative().listSources();
         if (!result.ok) {
             sourcesError = result.error;
             cachedSources = [];
@@ -402,7 +407,7 @@ export async function takeScreenshot(sourceId?: string): Promise<void> {
 
         const pngBytes = await canvasToPngBytes(canvas);
         const copyRequested = Boolean(settings.store.copyScreenshot);
-        const saved = await Native.saveScreenshot(pngBytes, copyRequested);
+        const saved = await getNative().saveScreenshot(pngBytes, copyRequested);
 
         if (!saved.ok) {
             showToast({ text: saved.error, variant: "critical" });
@@ -411,6 +416,7 @@ export async function takeScreenshot(sourceId?: string): Promise<void> {
 
         lastCapturePath = saved.filePath;
         lastCaptureName = saved.filename;
+        capturesRevision += 1;
         notifyState();
 
         const toastText = copyRequested && saved.copied
@@ -464,7 +470,7 @@ async function finalizeRecordedChunks(chunks: Blob[], mimeType: string, silent: 
         }
 
         const bytes = new Uint8Array(await blob.arrayBuffer());
-        const saved = await Native.saveRecording(bytes);
+        const saved = await getNative().saveRecording(bytes);
         if (!saved.ok) {
             if (!silent) showToast({ text: saved.error, variant: "critical" });
             return;
@@ -472,6 +478,7 @@ async function finalizeRecordedChunks(chunks: Blob[], mimeType: string, silent: 
 
         lastCapturePath = saved.filePath;
         lastCaptureName = saved.filename;
+        capturesRevision += 1;
         notifyState();
 
         if (!silent) {
@@ -776,7 +783,7 @@ function onBeforeUnload() {
     }
 }
 
-function useCaptureState(): CaptureStateSnapshot {
+export function useCaptureSnapshot(): CaptureStateSnapshot {
     const [, setTick] = useState(0);
 
     useEffect(() => {
@@ -788,6 +795,20 @@ function useCaptureState(): CaptureStateSnapshot {
     }, []);
 
     return getStateSnapshot();
+}
+
+export function CapturesView() {
+    const snapshot = useCaptureSnapshot();
+    const native = useMemo(() => getNative(), []);
+
+    return (
+        <CapturesViewContent
+            snapshot={snapshot}
+            native={native}
+            onTakeScreenshot={takeScreenshot}
+            onToggleRecording={toggleRecording}
+        />
+    );
 }
 
 function CaptureIcon({ width = 18, height = 18 }: { width?: number; height?: number; }) {
@@ -990,7 +1011,7 @@ function CapturePopover({ anchorRect, inVoice, state, onClose }: CapturePopoverP
     }
 
     async function handleOpenFolder(kind: "pictures" | "videos") {
-        const res = await Native.openCapturesFolder(kind);
+        const res = await getNative().openCapturesFolder(kind);
         if (!res.ok) {
             showToast({ text: res.error, variant: "critical" });
             return;
@@ -1000,7 +1021,7 @@ function CapturePopover({ anchorRect, inVoice, state, onClose }: CapturePopoverP
 
     async function handleRevealLastCapture() {
         if (!state.lastCapturePath) return;
-        const res = await Native.revealFile(state.lastCapturePath);
+        const res = await getNative().revealFile(state.lastCapturePath);
         if (!res.ok) {
             showToast({ text: res.error, variant: "critical" });
             return;
@@ -1238,7 +1259,7 @@ function RecordingPillButton({ startedAt, sourceName }: { startedAt: number | nu
 }
 
 function CaptureHeaderButton() {
-    const state = useCaptureState();
+    const state = useCaptureSnapshot();
     const inVoice = useStateFromStores([RTCConnectionStore], () => isVoiceConnected());
     const { onlyInVoice, screenshotShortcut, recordShortcut } = settings.use(HEADER_SETTING_KEYS);
     const [open, setOpen] = useState(false);

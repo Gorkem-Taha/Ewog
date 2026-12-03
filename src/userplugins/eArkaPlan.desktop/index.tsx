@@ -890,11 +890,13 @@ function BackgroundLayer() {
                     key={media.url}
                     className={cl("media")}
                     src={media.url}
+                    crossOrigin={media.url.startsWith("http://127.0.0.1:") ? "anonymous" : undefined}
                     style={mediaStyle}
+                    autoPlay={!shouldPauseVideo}
                     muted
                     playsInline
                     loop={config.videoLoop}
-                    preload="metadata"
+                    preload="auto"
                     disablePictureInPicture
                     disableRemotePlayback
                     onLoadedData={handleVideoLoadedData}
@@ -908,6 +910,7 @@ function BackgroundLayer() {
                     key={media.url}
                     className={cl("media")}
                     src={media.url}
+                    crossOrigin={media.url.startsWith("http://127.0.0.1:") ? "anonymous" : undefined}
                     alt=""
                     decoding="async"
                     draggable={false}

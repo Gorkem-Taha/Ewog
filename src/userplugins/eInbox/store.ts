@@ -16,7 +16,7 @@ export const CATEGORIES = {
     friends: { name: "Arkadaşlık", icon: "👥", color: "#00a884" },
     watch: { name: "İzleme listesi", icon: "👀", color: "#9b59b6" },
     profiles: { name: "Profil değişiklikleri", icon: "🪪", color: "#1abc9c" },
-    servers: { name: "Sunucular ve gruplar", icon: "🏠", color: "#e67e22" },
+    roles: { name: "Rol değişimleri", icon: "🏷️", color: "#2ecc71" },
     moderation: { name: "Susturma ve zaman aşımı", icon: "🔇", color: "#ed4245" },
     focus: { name: "Odak oturumları", icon: "🎯", color: "#3498db" },
     userSummary: { name: "Kullanıcı özetleri", icon: "◎", color: "#8566a2" },
@@ -110,7 +110,6 @@ export const isUnread = (report: Report, lastSeen: LastSeen) => report.time > (l
 function guessCategory(text: string): Category {
     if (text.includes("etiketledi")) return "mention";
     if (text.includes("arkadaş")) return "friends";
-    if (text.includes("grubundan") || text.includes("sunucusundan")) return "servers";
     if (text.includes("sustur") || text.includes("sağırlaştır") || text.includes("zaman aşımı")) return "moderation";
     return "other";
 }
@@ -227,8 +226,9 @@ export async function addReport(report: NewReport, { silent = false } = {}) {
         ...lines,
         members.length ? `Seste ${members.length} kişi: ${members.slice(0, 6).map(m => m.name).join(", ")}${members.length > 6 ? "…" : ""}` : ""
     ].filter(Boolean).join("\n");
+    const cat = CATEGORIES[categoryOf(saved)];
     showNotification({
-        title: hideContent ? "Ewog" : title ? `${CATEGORIES[report.category ?? "other"].icon} ${title}` : `Ewog · ${CATEGORIES[report.category ?? "other"].name}`,
+        title: hideContent ? "Ewog" : title ? `${cat.icon} ${title}` : `Ewog · ${cat.name}`,
         body: hideContent ? "Yeni bir rapor var." : body,
         icon: hideContent ? undefined : report.avatarUrl,
         color: report.tone && !hideContent ? TONES[report.tone] : undefined,
