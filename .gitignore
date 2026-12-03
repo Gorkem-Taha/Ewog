@@ -40,3 +40,6 @@ misc/bundle
 
 # intl scripts
 misc/scripts
+
+# staged installer embed payload
+installer/payload/

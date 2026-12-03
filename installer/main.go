@@ -1,0 +1,736 @@
+package main
+
+import (
+	"bufio"
+	"embed"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+//go:embed all:payload
+var payloadFS embed.FS
+
+var Version = "dev"
+
+type DiscordInstall struct {
+	Branch       string
+	BaseDir      string
+	ResourcesDir string
+	ExePath      string
+	ProcessName  string
+	Patched      bool
+}
+
+const (
+	colorReset  = "\033[0m"
+	colorBold   = "\033[1m"
+	colorPurple = "\033[35m"
+	colorCyan   = "\033[36m"
+	colorGreen  = "\033[32m"
+	colorYellow = "\033[33m"
+	colorRed    = "\033[31m"
+	colorDim    = "\033[90m"
+)
+
+var reader = bufio.NewReader(os.Stdin)
+
+func main() {
+	flagVersion := flag.Bool("version", false, "Show installer version")
+	flagInstall := flag.Bool("install", false, "Install/update non-interactively")
+	flagUninstall := flag.Bool("uninstall", false, "Uninstall non-interactively")
+	flagResources := flag.String("resources", "", "Explicit Discord resources directory path")
+	flagDataDir := flag.String("data-dir", "", "Override Ewog data directory (for testing)")
+	flagNoLaunch := flag.Bool("no-launch", false, "Do not launch Discord after install")
+	flag.Parse()
+
+	if *flagVersion {
+		fmt.Printf("EwogSetup %s (%s/%s)\n", Version, runtime.GOOS, runtime.GOARCH)
+		return
+	}
+
+	if *flagInstall || *flagUninstall {
+		if err := runNonInteractive(*flagInstall, *flagUninstall, *flagResources, *flagDataDir, *flagNoLaunch); err != nil {
+			fmt.Fprintf(os.Stderr, "HATA: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	runInteractive()
+}
+
+func runNonInteractive(doInstall, doUninstall bool, explicitResources, dataDirOverride string, noLaunch bool) error {
+	var target *DiscordInstall
+	if explicitResources != "" {
+		abs, err := filepath.Abs(explicitResources)
+		if err != nil {
+			return err
+		}
+		target = &DiscordInstall{
+			Branch:       "Özel",
+			BaseDir:      filepath.Dir(abs),
+			ResourcesDir: abs,
+			Patched:      isAlreadyPatched(abs),
+		}
+	} else {
+		installs := discoverDiscordInstalls()
+		if len(installs) == 0 {
+			return errors.New("kurulu Discord bulunamadı; --resources ile yol verebilirsiniz")
+		}
+		target = &installs[0]
+	}
+
+	if doUninstall {
+		if err := unpatchResourcesDir(target.ResourcesDir); err != nil {
+			return err
+		}
+		fmt.Printf("Ewog kaldırıldı: %s\n", target.ResourcesDir)
+		return nil
+	}
+
+	if doInstall {
+		dataDir := dataDirOverride
+		if dataDir == "" {
+			var err error
+			dataDir, err = defaultEwogDataDir()
+			if err != nil {
+				return err
+			}
+		}
+		patcherPath, err := extractPayload(dataDir)
+		if err != nil {
+			return err
+		}
+		if err := enableThemeInSettings(dataDir); err != nil {
+			fmt.Fprintf(os.Stderr, "Uyarı: Tema ayarı otomatik yazılamadı: %v\n", err)
+		}
+		if err := patchResourcesDir(target.ResourcesDir, patcherPath); err != nil {
+			return err
+		}
+		fmt.Printf("Ewog kuruldu: %s -> %s\n", target.ResourcesDir, patcherPath)
+		if !noLaunch {
+			launchDiscord(*target)
+		}
+	}
+	return nil
+}
+
+func runInteractive() {
+	printBanner()
+
+	for {
+		installs := discoverDiscordInstalls()
+		dataDir, err := defaultEwogDataDir()
+		if err != nil {
+			printErr(fmt.Sprintf("Ewog veri klasörü belirlenemedi: %v", err))
+			pauseBeforeExit()
+			return
+		}
+
+		fmt.Printf("%sEwog klasörü:%s %s\n\n", colorDim, colorReset, dataDir)
+		if len(installs) == 0 {
+			printWarn("Sistemde otomatik Discord kurulumu bulunamadı.")
+			fmt.Println("  Discord kuruluysa [4] ile klasör yolunu elle girebilirsin.")
+		} else {
+			fmt.Printf("%sBulunan Discord kurulumları:%s\n", colorBold, colorReset)
+			for i, inst := range installs {
+				status := colorDim + "(Orijinal)" + colorReset
+				if inst.Patched {
+					status = colorGreen + "(Ewog Kurulu)" + colorReset
+				}
+				fmt.Printf("  %s%d.%s %-12s %s\n     %s%s%s\n",
+					colorCyan, i+1, colorReset, inst.Branch, status, colorDim, inst.ResourcesDir, colorReset)
+			}
+		}
+
+		fmt.Println()
+		fmt.Printf("%sNe yapmak istersin?%s\n", colorBold, colorReset)
+		fmt.Printf("  %s[1]%s Ewog + Tüm Eklentiler + OWog Temasını Kur / Güncelle\n", colorGreen, colorReset)
+		fmt.Printf("  %s[2]%s Ewog'u Kaldır (Orijinal Discord'a Dön)\n", colorYellow, colorReset)
+		fmt.Printf("  %s[3]%s Yalnızca Ewog & Tema Dosyalarını Çıkar (Enjekte Etmeden)\n", colorCyan, colorReset)
+		fmt.Printf("  %s[4]%s Özel Discord Klasörüne Kur\n", colorPurple, colorReset)
+		fmt.Printf("  %s[0]%s Çıkış\n", colorDim, colorReset)
+
+		choice := prompt("\nSeçimin (varsayılan 1): ")
+		if choice == "" {
+			choice = "1"
+		}
+
+		switch choice {
+		case "0", "q", "Q":
+			return
+
+		case "1":
+			target, ok := pickInstall(installs)
+			if !ok {
+				continue
+			}
+			doFullInstall(target, dataDir)
+
+		case "2":
+			target, ok := pickInstall(installs)
+			if !ok {
+				continue
+			}
+			doUninstall(target)
+
+		case "3":
+			fmt.Println()
+			patcherPath, err := extractPayload(dataDir)
+			if err != nil {
+				printErr(fmt.Sprintf("Dosyalar çıkarılamadı: %v", err))
+			} else {
+				_ = enableThemeInSettings(dataDir)
+				printOk("Ewog ve OWog teması başarıyla çıkarıldı!")
+				fmt.Printf("  • Derleme : %s\n", filepath.Dir(patcherPath))
+				fmt.Printf("  • Tema    : %s\n", filepath.Join(dataDir, "themes"))
+			}
+
+		case "4":
+			raw := prompt("Discord kurulum veya 'resources' klasör yolunu yapıştır: ")
+			raw = strings.Trim(strings.TrimSpace(raw), `"'`)
+			if raw == "" {
+				continue
+			}
+			resDir := resolveResourcesInput(raw)
+			if resDir == "" {
+				printErr("Verilen klasörde 'app.asar' veya '_app.asar' bulunamadı.")
+				continue
+			}
+			custom := DiscordInstall{
+				Branch:       "Özel",
+				BaseDir:      filepath.Dir(resDir),
+				ResourcesDir: resDir,
+				Patched:      isAlreadyPatched(resDir),
+			}
+			doFullInstall(custom, dataDir)
+
+		default:
+			printWarn("Geçersiz seçim.")
+		}
+
+		fmt.Println()
+		again := strings.ToLower(prompt("Başka bir işlem yapmak ister misin? (e/H): "))
+		if again != "e" && again != "evet" && again != "y" {
+			return
+		}
+		fmt.Println()
+	}
+}
+
+func doFullInstall(target DiscordInstall, dataDir string) {
+	fmt.Println()
+	fmt.Printf("%s==>%s %s (%s) hazırlanıyor...\n", colorCyan, colorReset, target.Branch, target.ResourcesDir)
+
+	if target.ProcessName != "" {
+		fmt.Printf("%s==>%s Çalışan %s kapatılıyor...\n", colorCyan, colorReset, target.ProcessName)
+		stopDiscordProcess(target.ProcessName)
+	}
+
+	fmt.Printf("%s==>%s Ewog, 49 eklenti ve OWog teması çıkarılıyor...\n", colorCyan, colorReset)
+	patcherPath, err := extractPayload(dataDir)
+	if err != nil {
+		printErr(fmt.Sprintf("Dosyalar çıkarılamadı: %v", err))
+		return
+	}
+
+	if err := enableThemeInSettings(dataDir); err != nil {
+		printWarn(fmt.Sprintf("OWog.css ayarlara otomatik eklenemedi (Ayarlar -> Temalar'dan açabilirsin): %v", err))
+	} else {
+		printOk("OWog.css teması otomatik olarak etkinleştirildi.")
+	}
+
+	fmt.Printf("%s==>%s Discord'a enjekte ediliyor...\n", colorCyan, colorReset)
+	if err := patchResourcesDir(target.ResourcesDir, patcherPath); err != nil {
+		printErr(fmt.Sprintf("Enjeksiyon başarısız: %v", err))
+		if runtime.GOOS == "linux" && errors.Is(err, os.ErrPermission) {
+			fmt.Println("  İpucu: Sistem klasöründeki Discord için 'sudo ./ewog-setup-linux' ile çalıştırabilirsin.")
+		} else if runtime.GOOS == "windows" {
+			fmt.Println("  İpucu: Discord'un sistem tepsisinden tamamen kapalı olduğundan emin ol ve tekrar dene.")
+		}
+		return
+	}
+
+	fmt.Println()
+	printOk("KURULUM TAMAMLANDI!")
+	fmt.Printf("  • Hedef   : %s (%s)\n", target.Branch, target.ResourcesDir)
+	fmt.Printf("  • Ewog    : %s\n", filepath.Dir(patcherPath))
+	fmt.Printf("  • Tema    : %s (OWog.css + ewog-home.png)\n", filepath.Join(dataDir, "themes"))
+	fmt.Println("  • Tüm Ewog arayüz, müzik, duvar kağıdı, ses, kayıt ve rapor eklentileri hazır!")
+
+	if target.ExePath != "" {
+		ans := strings.ToLower(prompt("\nDiscord şimdi başlatılsın mı? (E/h): "))
+		if ans == "" || ans == "e" || ans == "evet" || ans == "y" {
+			launchDiscord(target)
+			printOk("Discord başlatıldı!")
+		}
+	}
+}
+
+func doUninstall(target DiscordInstall) {
+	fmt.Println()
+	if !isAlreadyPatched(target.ResourcesDir) {
+		printWarn("Bu Discord kurulumunda zaten Ewog kurulu görünmüyor.")
+		return
+	}
+	if target.ProcessName != "" {
+		fmt.Printf("%s==>%s Çalışan %s kapatılıyor...\n", colorCyan, colorReset, target.ProcessName)
+		stopDiscordProcess(target.ProcessName)
+	}
+	if err := unpatchResourcesDir(target.ResourcesDir); err != nil {
+		printErr(fmt.Sprintf("Kaldırma başarısız: %v", err))
+		return
+	}
+	printOk("Ewog başarıyla kaldırıldı; orijinal Discord geri yüklendi.")
+}
+
+func pickInstall(installs []DiscordInstall) (DiscordInstall, bool) {
+	if len(installs) == 0 {
+		printErr("Otomatik Discord kurulumu bulunamadı. [4] ile klasör yolunu elle girebilirsin.")
+		return DiscordInstall{}, false
+	}
+	if len(installs) == 1 {
+		return installs[0], true
+	}
+	raw := prompt(fmt.Sprintf("Hangi Discord sürümü seçilsin? (1-%d, varsayılan 1): ", len(installs)))
+	if raw == "" {
+		return installs[0], true
+	}
+	idx, err := strconv.Atoi(raw)
+	if err != nil || idx < 1 || idx > len(installs) {
+		printWarn("Geçersiz numara.")
+		return DiscordInstall{}, false
+	}
+	return installs[idx-1], true
+}
+
+func printBanner() {
+	fmt.Println()
+	fmt.Printf("%s%s=====================================================%s\n", colorBold, colorPurple, colorReset)
+	fmt.Printf("%s%s   EWOG KURULUM ARACI  %s(%s · %s/%s)%s\n", colorBold, colorPurple, colorDim, Version, runtime.GOOS, runtime.GOARCH, colorReset)
+	fmt.Printf("%s%s=====================================================%s\n", colorBold, colorPurple, colorReset)
+	fmt.Println("  Ewog + 49 Eklenti + OWog Teması · Tek Dosya Kurucu")
+	fmt.Println()
+}
+
+func printOk(msg string)   { fmt.Printf("%s[✓]%s %s\n", colorGreen, colorReset, msg) }
+func printWarn(msg string) { fmt.Printf("%s[!]%s %s\n", colorYellow, colorReset, msg) }
+func printErr(msg string)  { fmt.Printf("%s[✗]%s %s\n", colorRed, colorReset, msg) }
+
+func prompt(label string) string {
+	fmt.Print(label)
+	line, _ := reader.ReadString('\n')
+	return strings.TrimSpace(line)
+}
+
+func pauseBeforeExit() {
+	prompt("\nKapatmak için Enter tuşuna bas...")
+}
+
+func defaultEwogDataDir() (string, error) {
+	if env := os.Getenv("EWOG_USER_DATA_DIR"); env != "" {
+		return env, nil
+	}
+	if runtime.GOOS == "windows" {
+		if appData := os.Getenv("APPDATA"); appData != "" {
+			return filepath.Join(appData, "Ewog"), nil
+		}
+		cfg, err := os.UserConfigDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(cfg, "Ewog"), nil
+	}
+	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
+		return filepath.Join(xdg, "Ewog"), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".config", "Ewog"), nil
+}
+
+func extractPayload(dataDir string) (string, error) {
+	distDir := filepath.Join(dataDir, "dist")
+	themesDir := filepath.Join(dataDir, "themes")
+
+	if err := os.MkdirAll(distDir, 0o755); err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(themesDir, 0o755); err != nil {
+		return "", err
+	}
+
+	desktopFiles := []string{"patcher.js", "renderer.js", "renderer.css", "preload.js"}
+	for _, name := range desktopFiles {
+		data, err := payloadFS.ReadFile("payload/desktop/" + name)
+		if err != nil {
+			return "", fmt.Errorf("gömülü dosya okunamadı (%s): %w", name, err)
+		}
+		if err := os.WriteFile(filepath.Join(distDir, name), data, 0o644); err != nil {
+			return "", err
+		}
+	}
+
+	themeEntries, err := fs.ReadDir(payloadFS, "payload/themes")
+	if err == nil {
+		extraThemeDirs := []string{themesDir}
+		if runtime.GOOS == "linux" {
+			if home, hErr := os.UserHomeDir(); hErr == nil {
+				extraThemeDirs = append(extraThemeDirs, filepath.Join(home, ".config", "ewog", "themes"))
+			}
+		} else if runtime.GOOS == "windows" {
+			if appData := os.Getenv("APPDATA"); appData != "" {
+				edThemes := filepath.Join(appData, "EwogDesktop", "themes")
+				if _, statErr := os.Stat(filepath.Join(appData, "EwogDesktop")); statErr == nil {
+					extraThemeDirs = append(extraThemeDirs, edThemes)
+				}
+			}
+		}
+
+		for _, dir := range extraThemeDirs {
+			_ = os.MkdirAll(dir, 0o755)
+			for _, entry := range themeEntries {
+				if entry.IsDir() {
+					continue
+				}
+				data, rErr := payloadFS.ReadFile("payload/themes/" + entry.Name())
+				if rErr != nil {
+					continue
+				}
+				_ = os.WriteFile(filepath.Join(dir, entry.Name()), data, 0o644)
+			}
+		}
+	}
+
+	return filepath.Join(distDir, "patcher.js"), nil
+}
+
+func enableThemeInSettings(dataDir string) error {
+	settingsDir := filepath.Join(dataDir, "settings")
+	if err := os.MkdirAll(settingsDir, 0o755); err != nil {
+		return err
+	}
+	settingsPath := filepath.Join(settingsDir, "settings.json")
+
+	doc := map[string]any{}
+	if existing, err := os.ReadFile(settingsPath); err == nil && len(strings.TrimSpace(string(existing))) > 0 {
+		if jErr := json.Unmarshal(existing, &doc); jErr != nil {
+			return fmt.Errorf("mevcut settings.json ayrıştırılamadı: %w", jErr)
+		}
+	}
+
+	var enabledThemes []string
+	if raw, ok := doc["enabledThemes"].([]any); ok {
+		for _, v := range raw {
+			if s, ok := v.(string); ok {
+				enabledThemes = append(enabledThemes, s)
+			}
+		}
+	}
+	hasOWog := false
+	for _, t := range enabledThemes {
+		if strings.EqualFold(t, "OWog.css") {
+			hasOWog = true
+			break
+		}
+	}
+	if !hasOWog {
+		enabledThemes = append(enabledThemes, "OWog.css")
+	}
+	doc["enabledThemes"] = enabledThemes
+	if _, exists := doc["useQuickCss"]; !exists {
+		doc["useQuickCss"] = true
+	}
+	if _, exists := doc["enableOnlineThemes"]; !exists {
+		doc["enableOnlineThemes"] = true
+	}
+
+	encoded, err := json.MarshalIndent(doc, "", "    ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(settingsPath, encoded, 0o644)
+}
+
+func isAlreadyPatched(resources string) bool {
+	_, err := os.Stat(filepath.Join(resources, "_app.asar"))
+	return err == nil
+}
+
+func patchResourcesDir(resources, patcherJsPath string) error {
+	appPath := filepath.Join(resources, "app.asar")
+	backupPath := filepath.Join(resources, "_app.asar")
+
+	patchedAlready := isAlreadyPatched(resources)
+	renamed := false
+
+	if !patchedAlready {
+		info, err := os.Lstat(appPath)
+		if err != nil {
+			return fmt.Errorf("app.asar bulunamadı (%s): %w", appPath, err)
+		}
+		if info.IsDir() {
+			return fmt.Errorf("%s zaten bir klasör ancak _app.asar bulunamadı", appPath)
+		}
+		if err := os.Rename(appPath, backupPath); err != nil {
+			return fmt.Errorf("app.asar yeniden adlandırılamadı (Discord açık olabilir): %w", err)
+		}
+		renamed = true
+	}
+
+	rollback := func() {
+		if renamed {
+			_ = os.RemoveAll(appPath)
+			_ = os.Rename(backupPath, appPath)
+		}
+	}
+
+	if err := os.MkdirAll(appPath, 0o755); err != nil {
+		rollback()
+		return err
+	}
+
+	pkgJSON := `{"name":"discord","main":"index.js"}`
+	if err := os.WriteFile(filepath.Join(appPath, "package.json"), []byte(pkgJSON), 0o644); err != nil {
+		rollback()
+		return err
+	}
+
+	quotedPath, err := json.Marshal(patcherJsPath)
+	if err != nil {
+		rollback()
+		return err
+	}
+	indexJS := fmt.Sprintf("require(%s);\n", string(quotedPath))
+	if err := os.WriteFile(filepath.Join(appPath, "index.js"), []byte(indexJS), 0o644); err != nil {
+		rollback()
+		return err
+	}
+
+	return nil
+}
+
+func unpatchResourcesDir(resources string) error {
+	appPath := filepath.Join(resources, "app.asar")
+	backupPath := filepath.Join(resources, "_app.asar")
+
+	if _, err := os.Stat(backupPath); err != nil {
+		return errors.New("_app.asar yedeği bulunamadı")
+	}
+
+	if info, err := os.Lstat(appPath); err == nil {
+		if info.IsDir() {
+			if err := os.RemoveAll(appPath); err != nil {
+				return fmt.Errorf("ewog şablon klasörü silinemedi (Discord açık olabilir): %w", err)
+			}
+		} else {
+			return errors.New("app.asar bir dosya; zaten orijinal olabilir")
+		}
+	}
+
+	if err := os.Rename(backupPath, appPath); err != nil {
+		return fmt.Errorf("_app.asar geri yüklenemedi: %w", err)
+	}
+	return nil
+}
+
+func resolveResourcesInput(input string) string {
+	candidates := []string{
+		input,
+		filepath.Join(input, "resources"),
+	}
+	if latest := findLatestAppDir(input); latest != "" {
+		candidates = append(candidates, filepath.Join(latest, "resources"))
+	}
+	for _, c := range candidates {
+		if hasAsar(c) {
+			return c
+		}
+	}
+	return ""
+}
+
+func hasAsar(resources string) bool {
+	if _, err := os.Stat(filepath.Join(resources, "app.asar")); err == nil {
+		return true
+	}
+	if _, err := os.Stat(filepath.Join(resources, "_app.asar")); err == nil {
+		return true
+	}
+	return false
+}
+
+func discoverDiscordInstalls() []DiscordInstall {
+	var found []DiscordInstall
+	seen := map[string]bool{}
+
+	add := func(inst DiscordInstall) {
+		key := inst.ResourcesDir
+		if runtime.GOOS == "windows" {
+			key = strings.ToLower(key)
+		}
+		if seen[key] || !hasAsar(inst.ResourcesDir) {
+			return
+		}
+		seen[key] = true
+		inst.Patched = isAlreadyPatched(inst.ResourcesDir)
+		found = append(found, inst)
+	}
+
+	if runtime.GOOS == "windows" {
+		localAppData := os.Getenv("LOCALAPPDATA")
+		if localAppData == "" {
+			if home, err := os.UserHomeDir(); err == nil {
+				localAppData = filepath.Join(home, "AppData", "Local")
+			}
+		}
+		branches := []struct {
+			name string
+			dir  string
+			exe  string
+		}{
+			{"Stable", "Discord", "Discord.exe"},
+			{"PTB", "DiscordPTB", "DiscordPTB.exe"},
+			{"Canary", "DiscordCanary", "DiscordCanary.exe"},
+			{"Development", "DiscordDevelopment", "DiscordDevelopment.exe"},
+		}
+		for _, b := range branches {
+			base := filepath.Join(localAppData, b.dir)
+			appDir := findLatestAppDir(base)
+			if appDir == "" {
+				continue
+			}
+			exe := filepath.Join(base, "Update.exe")
+			if _, err := os.Stat(exe); err != nil {
+				exe = filepath.Join(appDir, b.exe)
+			}
+			add(DiscordInstall{
+				Branch:       b.name,
+				BaseDir:      base,
+				ResourcesDir: filepath.Join(appDir, "resources"),
+				ExePath:      exe,
+				ProcessName:  b.exe,
+			})
+		}
+		return found
+	}
+
+	if runtime.GOOS == "linux" {
+		home, _ := os.UserHomeDir()
+		candidates := []struct {
+			branch string
+			base   string
+			exe    string
+			proc   string
+		}{
+			{"Stable", "/usr/share/discord", "discord", "Discord"},
+			{"Stable", "/opt/discord", "discord", "Discord"},
+			{"Stable", "/usr/lib/discord", "discord", "Discord"},
+			{"Stable", "/usr/lib64/discord", "discord", "Discord"},
+			{"PTB", "/usr/share/discord-ptb", "discord-ptb", "DiscordPTB"},
+			{"PTB", "/opt/discord-ptb", "discord-ptb", "DiscordPTB"},
+			{"Canary", "/usr/share/discord-canary", "discord-canary", "DiscordCanary"},
+			{"Canary", "/opt/discord-canary", "discord-canary", "DiscordCanary"},
+			{"Flatpak", filepath.Join(home, ".local/share/flatpak/app/com.discordapp.Discord/current/active/files/discord"), "", "Discord"},
+			{"Flatpak", "/var/lib/flatpak/app/com.discordapp.Discord/current/active/files/discord", "", "Discord"},
+		}
+		for _, c := range candidates {
+			add(DiscordInstall{
+				Branch:       c.branch,
+				BaseDir:      c.base,
+				ResourcesDir: filepath.Join(c.base, "resources"),
+				ExePath:      c.exe,
+				ProcessName:  c.proc,
+			})
+		}
+	}
+
+	return found
+}
+
+func findLatestAppDir(base string) string {
+	entries, err := os.ReadDir(base)
+	if err != nil {
+		return ""
+	}
+	var appDirs []string
+	for _, e := range entries {
+		if e.IsDir() && strings.HasPrefix(e.Name(), "app-") {
+			appDirs = append(appDirs, e.Name())
+		}
+	}
+	if len(appDirs) == 0 {
+		return ""
+	}
+	sort.Slice(appDirs, func(i, j int) bool {
+		return compareVersion(appDirs[i], appDirs[j]) > 0
+	})
+	return filepath.Join(base, appDirs[0])
+}
+
+func compareVersion(a, b string) int {
+	pa := strings.Split(strings.TrimPrefix(a, "app-"), ".")
+	pb := strings.Split(strings.TrimPrefix(b, "app-"), ".")
+	n := len(pa)
+	if len(pb) > n {
+		n = len(pb)
+	}
+	for i := 0; i < n; i++ {
+		var va, vb int
+		if i < len(pa) {
+			va, _ = strconv.Atoi(pa[i])
+		}
+		if i < len(pb) {
+			vb, _ = strconv.Atoi(pb[i])
+		}
+		if va != vb {
+			if va > vb {
+				return 1
+			}
+			return -1
+		}
+	}
+	return 0
+}
+
+func stopDiscordProcess(procName string) {
+	if runtime.GOOS == "windows" {
+		_ = exec.Command("taskkill", "/F", "/IM", procName).Run()
+		time.Sleep(1200 * time.Millisecond)
+		return
+	}
+	if runtime.GOOS == "linux" {
+		_ = exec.Command("pkill", "-x", procName).Run()
+		time.Sleep(900 * time.Millisecond)
+	}
+}
+
+func launchDiscord(inst DiscordInstall) {
+	if inst.ExePath == "" {
+		return
+	}
+	if runtime.GOOS == "windows" {
+		if strings.EqualFold(filepath.Base(inst.ExePath), "Update.exe") && inst.ProcessName != "" {
+			_ = exec.Command(inst.ExePath, "--processStart", inst.ProcessName).Start()
+			return
+		}
+		_ = exec.Command(inst.ExePath).Start()
+		return
+	}
+	if runtime.GOOS == "linux" {
+		_ = exec.Command(inst.ExePath).Start()
+	}
+}

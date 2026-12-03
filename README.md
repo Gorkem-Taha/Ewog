@@ -6,7 +6,27 @@ Hem **Windows 10/11** hem **Linux** üzerinde sorunsuz çalışır.
 
 ---
 
-## 1. Gereksinimler
+## En Kolay Kurulum — Tek Dosya Kurucu (`.exe` / Linux) ⭐
+
+**Git, Node.js, pnpm veya komut yazmaya gerek yok!** Ewog + 49 eklenti + `OWog.css` teması tek dosyanın içine gömülüdür:
+
+1. Bu reponun **[Releases](https://github.com/Gorkem-Taha/Ewog/releases/latest)** sayfasına git:
+   - **Windows:** `EwogSetup.exe` dosyasını indir ve çift tıkla. *(Windows SmartScreen çıkarsa "Ek bilgi → Yine de çalıştır" de.)*
+   - **Linux:** `ewog-setup-linux` dosyasını indir, çalıştırılabilir yap ve çalıştır:
+     ```bash
+     chmod +x ewog-setup-linux && ./ewog-setup-linux
+     ```
+2. Açılan menüde **`1`** (Enter) tuşuna bas.
+3. Kurucu otomatik olarak:
+   - Kurulu Discord sürümünü bulur ve kapatır,
+   - Ewog'u, tüm 49 eklentiyi ve **`OWog.css`** temasını kurar,
+   - `OWog.css` temasını ayarlarda **otomatik etkinleştirir**,
+   - İstersen Discord'u hemen başlatır.
+4. İstediğin zaman aynı `.exe` içinden **`2`** ile Ewog'u kaldırıp orijinal Discord'a dönebilir, ya da Discord güncellenirse **`1`** ile saniyeler içinde onarabilirsin.
+
+---
+
+## 1. Kaynak Koddan Kurulum Gereksinimleri (İsteğe Bağlı)
 
 Kuruluma başlamadan önce bilgisayarında şu 3 aracın kurulu olması gerekir:
 
