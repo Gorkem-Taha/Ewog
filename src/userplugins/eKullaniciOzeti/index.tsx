@@ -16,7 +16,7 @@ import { Logger } from "@utils/Logger";
 import definePlugin from "@utils/types";
 import { ChannelStore, moment, showToast, TextInput, useEffect, UserStore, useState } from "@webpack/common";
 
-import { dateLabel, responseLabel, SummaryPanels } from "./panels";
+import { dateLabel, SummaryPanels } from "./panels";
 import { buildUserSummary, parseUserId, type SummaryRequest, type UserSummary } from "./summary";
 
 const logger = new Logger("EKullaniciOzeti");
@@ -32,8 +32,6 @@ function periodLabel(request: SummaryRequest) {
 }
 
 function summaryLines(summary: UserSummary) {
-    const open = summary.tasks.filter(entry => entry.state !== "done").length;
-    const late = summary.tasks.filter(entry => entry.state === "overdue").length;
     const first = summary.activityDays[0];
     const last = summary.activityDays.at(-1);
     const { dm } = summary;
@@ -44,10 +42,6 @@ function summaryLines(summary: UserSummary) {
         ...(first && last ? [`Kayıtlı etkinlik · ${dateLabel(first)} – ${dateLabel(last)}, ${summary.activityDays.length} gün`] : []),
         `İlgili rapor · ${summary.reports.length}`,
         ...summary.reportGroups.map(group => `${group.name} · ${group.count}`),
-        `Cevap takibi · ${summary.awaiting} bekliyor, ${summary.overdue} süresi geçmiş, ${summary.answered} yanıt alındı`,
-        ...(summary.responseCount ? [`Yanıt süresi · Ortalama ${responseLabel(summary.averageResponse)}, ortanca ${responseLabel(summary.medianResponse)} (${summary.responseCount} yanıt)`] : []),
-        `Görevler · ${open} açık, ${late} gecikmiş, ${summary.tasks.length - open} tamamlanmış`,
-        `Karar ve hatırlatıcı · ${summary.decisions.length} karar, ${summary.reminders.length} bekleyen hatırlatıcı`,
         `Gönderilen dosya · ${summary.files.length} dosya, ${formatSize(summary.fileBytes)}`
     ];
 }
@@ -73,7 +67,7 @@ function SummaryView() {
     const currentUserId = UserStore.getCurrentUser()?.id;
     const note = selected ? noteStore.find(item => item.ownerId === currentUserId && item.userId === selected.userId) : undefined;
     const dmChannel = selected ? ChannelStore.getDMFromUserId(selected.userId) : undefined;
-    const summary = selected ? buildUserSummary(data, selected, dmChannel, note?.links ?? []) : undefined;
+    const summary = selected ? buildUserSummary(data, selected, dmChannel) : undefined;
     const label = selected ? periodLabel(selected) : "";
 
     function generate() {
@@ -147,7 +141,7 @@ export const UserSummaryPane = ErrorBoundary.wrap(SummaryView);
 
 export default definePlugin({
     name: "EKullaniciOzeti",
-    description: "Bir Discord kullanıcı kimliği için DM istatistiklerini, cevap sürelerini, raporları ve ilgili işleri ayrıntılı özetler.",
+    description: "Bir Discord kullanıcı kimliği için DM istatistiklerini, raporları ve gönderilen dosyaları özetler.",
     authors: [EwogDevs.OWog],
     tags: ["Utility", "Friends"],
     dependencies: ["EInbox"]

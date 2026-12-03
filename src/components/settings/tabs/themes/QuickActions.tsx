@@ -1,12 +1,8 @@
-import { Settings } from "@api/Settings";
-import { FolderIcon, PaintbrushIcon, PencilIcon, PlusIcon, RestartIcon } from "@components/Icons";
+import { FolderIcon, PaintbrushIcon, PlusIcon, RestartIcon } from "@components/Icons";
 import { QuickAction, QuickActionCard } from "@components/settings";
-import { openPluginModal } from "@components/settings/tabs/plugins/PluginModal";
 import { findLazy } from "@webpack";
 import { React } from "@webpack/common";
 import type { ComponentType, Ref, SyntheticEvent } from "react";
-
-import Plugins from "~plugins";
 
 type FileInputType = ComponentType<{
     ref: Ref<HTMLInputElement>;
@@ -58,13 +54,6 @@ export function QuickActionsSection({ fileInputRef, onFileUpload, refreshLocalTh
                 action={() => EwogNative.quickCss.openEditor()}
                 Icon={PaintbrushIcon}
             />
-            {Settings.plugins.ClientTheme.enabled && (
-                <QuickAction
-                    text="Edit ClientTheme"
-                    action={() => openPluginModal(Plugins.ClientTheme)}
-                    Icon={PencilIcon}
-                />
-            )}
         </QuickActionCard>
     );
 }

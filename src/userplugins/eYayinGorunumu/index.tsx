@@ -4,7 +4,6 @@ import { HeaderBarButton } from "@api/HeaderBar";
 import { setNotificationPreviewsHidden } from "@api/Notifications";
 import { Button } from "@components/Button";
 import { EyeSlashIcon } from "@components/Icons";
-import { teardownNotifications } from "@ewogplugins/toastNotifications/components/Notifications";
 import { isHiddenGuild } from "@userplugins/eLock/state";
 import { EwogDevs } from "@utils/constants";
 import { proxyLazy } from "@utils/lazy";
@@ -95,7 +94,6 @@ function setBroadcast(active: boolean) {
     setNotificationPreviewsHidden(active);
     if (active) {
         document.documentElement.classList.add(PRIVATE, ACTIVE);
-        teardownNotifications();
         container = document.createElement("div");
         container.className = "vc-eyayin-ui";
         document.body.append(container);

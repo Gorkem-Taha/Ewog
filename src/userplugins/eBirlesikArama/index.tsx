@@ -71,7 +71,6 @@ function Search() {
                         <option value="new">Yeniden eskiye</option>
                         <option value="old">Eskiden yeniye</option>
                     </select></label>
-                    <small>Görevlerde tarih olarak son tarih kullanılır.</small>
                 </div>
                 <div className="vc-einbox-detail-bar" aria-label="Kayıt türü">
                     <Button size="small" variant={kind === "all" ? "primary" : "secondary"} aria-pressed={kind === "all"}
@@ -115,7 +114,7 @@ export const UnifiedSearchView = ErrorBoundary.wrap(Search);
 
 export default definePlugin({
     name: "EBirlesikArama",
-    description: "Raporları, kararları, görevleri ve dosya sürümlerini tek ekranda arar ve filtreler.",
+    description: "Raporları ve gönderilen dosyaları tek ekranda arar ve filtreler.",
     authors: [EwogDevs.OWog],
     tags: ["Utility"],
     dependencies: ["EInbox"]

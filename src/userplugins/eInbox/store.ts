@@ -18,13 +18,8 @@ export const CATEGORIES = {
     profiles: { name: "Profil değişiklikleri", icon: "🪪", color: "#1abc9c" },
     servers: { name: "Sunucular ve gruplar", icon: "🏠", color: "#e67e22" },
     moderation: { name: "Susturma ve zaman aşımı", icon: "🔇", color: "#ed4245" },
-    reminder: { name: "Hatırlatıcılar", icon: "⏰", color: "#f1c40f" },
     focus: { name: "Odak oturumları", icon: "🎯", color: "#3498db" },
-    privacy: { name: "Gizlilik", icon: "🛡️", color: "#16a085" },
-    dms: { name: "DM değişiklikleri", icon: "✏️", color: "#e91e63" },
-    followup: { name: "Cevap takibi", icon: "↪", color: "#d16539" },
     userSummary: { name: "Kullanıcı özetleri", icon: "◎", color: "#8566a2" },
-    digest: { name: "Sabah özetleri", icon: "☀️", color: "#f39c12" },
     other: { name: "Diğer", icon: "E", color: "#9214c4" }
 } as const;
 
@@ -71,7 +66,6 @@ export interface Report {
     roleIds?: string[];
     avatarUrl?: string;
     jump?: string;
-    deletedDm?: { text: string; sentAt: number; attachments: number; };
 }
 
 export type NewReport = Omit<Report, "id" | "time">;
@@ -107,7 +101,7 @@ export const settings = definePluginSettings({
 
 export const useInbox: InboxHook = proxyLazy(() => zustandCreate(() => ({ reports: [], lastSeen: {} })));
 
-export const categoryOf = (report: Report): Category => report.category ?? "other";
+export const categoryOf = (report: Report): Category => report.category && Object.hasOwn(CATEGORIES, report.category) ? report.category : "other";
 
 export const isUnread = (report: Report, lastSeen: LastSeen) => report.time > (lastSeen[categoryOf(report)] ?? 0);
 

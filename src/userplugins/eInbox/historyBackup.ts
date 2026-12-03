@@ -14,13 +14,9 @@ const optionalString = (value: unknown) => value === undefined || typeof value =
 
 function validReport(value: unknown): value is Report {
     if (!isRecord(value)) return false;
-    const { deletedDm } = value;
     return typeof value.id === "string" && Boolean(value.id) && isCount(value.time) &&
         Number.isFinite(new Date(value.time).getTime()) && typeof value.text === "string" &&
         (value.occurredAt === undefined || (isCount(value.occurredAt) && Number.isFinite(new Date(value.occurredAt).getTime()))) &&
-        (deletedDm === undefined || (isRecord(deletedDm) && typeof deletedDm.text === "string" &&
-            isCount(deletedDm.sentAt) && Number.isFinite(new Date(deletedDm.sentAt).getTime()) &&
-            isCount(deletedDm.attachments) && Number.isInteger(deletedDm.attachments))) &&
         [value.title, value.category, value.tone, value.userId, value.guildId, value.channelId, value.messageId, value.avatarUrl].every(optionalString) &&
         (value.jump === undefined || value.jump === ROUTE || (typeof value.jump === "string" && /^\/channels\/(@me|\d+)\/\d+(?:\/\d+)?$/.test(value.jump))) &&
         (value.roleIds === undefined || (Array.isArray(value.roleIds) && value.roleIds.every(id => typeof id === "string"))) &&

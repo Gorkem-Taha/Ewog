@@ -19,9 +19,9 @@ import { exportWorkflows, prepareWorkflows } from "./workflows";
 const logger = new Logger("EBackup");
 
 const PLUGINS = [
-    "EInbox", "EMention", "ERadar", "EVoiceTime", "EReminder", "EFocus", "EProfileHistory", "EDaily",
-    "EWatchlist", "ETurkish", "EBackup", "ETakip", "EGorev", "EKarar", "ESablon", "EDosyaTakip", "EMetadata", "EGonderim",
-    "ETakvim", "EBirlesikArama", "EBildirimKurallari", "EKisiNotlari", "EIzinOnizleme", "EOtomatikYedek", "EDurum", "EKullaniciOzeti"
+    "EInbox", "EMention", "ERadar", "EVoiceTime", "EFocus", "EProfileHistory", "EDaily",
+    "EWatchlist", "ETurkish", "EBackup", "ESablon", "EMetadata", "EGonderim",
+    "EBirlesikArama", "EBildirimKurallari", "EKisiNotlari", "EIzinOnizleme", "EOtomatikYedek", "EKullaniciOzeti"
 ];
 const isHistoryKey = (key: IDBValidKey) => key === REPORTS_KEY || key === DAYS_KEY || key === ARCHIVE_KEY;
 const ownsKey = (key: IDBValidKey) => typeof key === "string" && PLUGINS.some(name => key.startsWith(`${name}_`));
@@ -121,7 +121,7 @@ function BackupPanel() {
 
 export default definePlugin({
     name: "EBackup",
-    description: "Ewog eklentilerinin raporlarını, hatırlatıcılarını, istatistiklerini ve ayarlarını tek bir dosyaya yedekler ve geri yükler.",
+    description: "Ewog eklentilerinin raporlarını, istatistiklerini ve ayarlarını tek bir dosyaya yedekler ve geri yükler.",
     tags: ["Utility"],
     authors: [EwogDevs.OWog],
     settingsAboutComponent: BackupPanel

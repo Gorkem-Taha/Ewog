@@ -3,32 +3,21 @@ import { useSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { TrashIcon } from "@components/Icons";
-import AwaitingView from "@userplugins/eAwaiting/AwaitingView";
 import { UnifiedSearchView } from "@userplugins/eBirlesikArama";
-import { WorkspacesView } from "@userplugins/eCalismaAlanlari";
 import DailyView from "@userplugins/eDaily/DailyView";
 import { dayKey, formatVoice, fullDay, useDaily } from "@userplugins/eDaily/store";
-import { FileVersionsView } from "@userplugins/eDosyaTakip";
-import { StatusPane } from "@userplugins/eDurum";
-import { TasksView } from "@userplugins/eGorev";
-import { DecisionsView } from "@userplugins/eKarar";
 import { UserSummaryPane } from "@userplugins/eKullaniciOzeti";
 import { isHiddenTarget, useConcealKey } from "@userplugins/eLock/state";
 import { MediaAlbumView } from "@userplugins/eMedyaAlbumu.desktop";
 import FilesView from "@userplugins/eMetadata/FilesView";
-import PrivacyView from "@userplugins/ePrivacyAudit/PrivacyView";
-import { PRESETS } from "@userplugins/eReminder";
-import { FollowUpView } from "@userplugins/eTakip";
-import { CalendarView } from "@userplugins/eTakvim";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
 import { findComponentByCodeLazy } from "@webpack";
-import { Alerts, Clickable, ContextMenuApi, Menu, moment, React, TextInput, Tooltip, useEffect, useMemo, useRef, useState } from "@webpack/common";
+import { Alerts, Clickable, moment, React, TextInput, Tooltip, useEffect, useMemo, useRef, useState } from "@webpack/common";
 import type { ComponentType, CSSProperties, SVGProps } from "react";
 
-import { parseJump, remindAbout, replyTo } from "./actions";
+import { parseJump, replyTo } from "./actions";
 import { DateFilter } from "./DateFilter";
-import { DeletedDmView } from "./DeletedDmView";
 import { exportHistoryFile, importHistoryFile } from "./historyBackup";
 import { PaneHeader } from "./PaneHeader";
 import { reportSearch } from "./search";
@@ -38,21 +27,11 @@ import { VIEW_META } from "./viewMeta";
 const cl = classNameFactory("vc-einbox-");
 
 const SPECIAL_VIEWS = {
-    workspaces: { plugin: "ECalismaAlanlari", name: "Çalışma alanları", icon: "▣", color: "#4d769e", preview: "Sabit sohbetler, sunucular ve sekmeler", Component: WorkspacesView },
-    calendar: { plugin: "ETakvim", name: "Takvim", icon: "▦", color: "#5966c7", preview: "İşler ve etkinlikler", Component: CalendarView },
-    health: { plugin: "EDurum", name: "Ewog durumu", icon: "◉", color: "#487d76", preview: "Yedek, bildirim ve eklenti hataları", Component: StatusPane },
     userDetails: { plugin: "EKullaniciOzeti", name: "Kullanıcı özeti", icon: "◎", color: "#8566a2", preview: "Kullanıcı kimliğine göre geçmiş", Component: UserSummaryPane },
-    unifiedSearch: { plugin: "EBirlesikArama", name: "Birleşik arama", icon: "⌕", color: "#476eaa", preview: "Rapor, karar, görev ve dosyalar", Component: UnifiedSearchView },
-    deletedDms: { plugin: "EInbox", name: "Silinen DM mesajları", icon: "⌫", color: "#a65c5c", preview: "Özel ve grup sohbeti arşivi", Component: DeletedDmView },
+    unifiedSearch: { plugin: "EBirlesikArama", name: "Birleşik arama", icon: "⌕", color: "#476eaa", preview: "Raporlar ve gönderilen dosyalar", Component: UnifiedSearchView },
     mediaAlbums: { plugin: "EMedyaAlbumu", name: "Medya albümleri", icon: "▧", color: "#7064b2", preview: "Kaydettiğin fotoğraf ve videolar", Component: MediaAlbumView },
-    awaiting: { ...VIEW_META.awaiting, Component: AwaitingView },
-    waitingForReply: { plugin: "ETakip", name: "Cevap beklediklerin", icon: "↪", color: "#d16539", preview: "Gönderdiğin ve yanıt beklediğin mesajlar", Component: FollowUpView },
-    tasks: { plugin: "EGorev", name: "Görevler", icon: "✓", color: "#278369", preview: "Bugünün işleri ve son tarihler", Component: TasksView },
-    decisions: { plugin: "EKarar", name: "Karar defteri", icon: "§", color: "#5d6fc2", preview: "Mesajlardan kaydettiğin kararlar", Component: DecisionsView },
     daily: { ...VIEW_META.daily, Component: DailyView },
-    audit: { ...VIEW_META.audit, Component: PrivacyView },
-    files: { ...VIEW_META.files, Component: FilesView },
-    fileVersions: { plugin: "EDosyaTakip", name: "Dosya sürümleri", icon: "▤", color: "#b06b2d", preview: "Hangi sürümü kime gönderdiğin", Component: FileVersionsView }
+    files: { ...VIEW_META.files, Component: FilesView }
 };
 
 type SpecialView = keyof typeof SPECIAL_VIEWS;
@@ -175,16 +154,6 @@ const TONE_NAMES: Record<Tone, string> = {
     neutral: "Diğer"
 };
 
-function openRemindMenu(event: React.MouseEvent, report: Report) {
-    ContextMenuApi.openContextMenu(event, () => (
-        <Menu.Menu navId="vc-einbox-remind" onClose={ContextMenuApi.closeContextMenu}>
-            {PRESETS.filter(p => p.show?.() ?? true).map(p => (
-                <Menu.MenuItem key={p.id} id={`vc-einbox-remind-${p.id}`} label={p.label} action={() => remindAbout(report, p.due())} />
-            ))}
-        </Menu.Menu>
-    ));
-}
-
 function ReportRow({ report, showCategory }: { report: Report; showCategory: boolean; }) {
     const { userId, avatarUrl, jump } = report;
     const messageLink = parseJump(jump) ? jump : undefined;
@@ -222,7 +191,6 @@ function ReportRow({ report, showCategory }: { report: Report; showCategory: boo
                     ? (
                         <div className={cl("actions")}>
                             <Clickable className={cl("action")} onClick={() => void replyTo(messageLink)}>↩ Yanıtla</Clickable>
-                            {isPluginEnabled("EReminder") ? <Clickable className={cl("action")} onClick={e => openRemindMenu(e, report)}>⏰ Sonra hatırlat</Clickable> : null}
                         </div>
                     )
                     : null}

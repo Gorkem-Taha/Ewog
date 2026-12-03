@@ -97,7 +97,7 @@ async function flush() {
                 title: "Bildirim özeti",
                 text: `${count} biriken bildirim`,
                 lines: [...ordered.slice(0, 10).map(group => `${group.name} · ${group.count}`), ...(ordered.length > 10 ? [`Diğer ${ordered.length - 10} sohbet`] : [])],
-                category: "digest",
+                category: "other",
                 tone: "info",
                 jump: ROUTE
             });

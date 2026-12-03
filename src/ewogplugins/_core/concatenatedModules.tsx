@@ -1,7 +1,8 @@
-import { IconsDef } from "@ewogplugins/iconViewer/types";
+import type { Icon } from "@ewog/discord-types";
 import { Devs } from "@utils/constants";
 import definePlugin from "@utils/types";
 
+export type IconsDef = Record<string, Icon>;
 export let iconsModule: IconsDef;
 
 export default definePlugin({

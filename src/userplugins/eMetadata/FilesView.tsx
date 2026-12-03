@@ -1,6 +1,4 @@
-import { isPluginEnabled } from "@api/PluginManager";
 import { Button } from "@components/Button";
-import { editFileVersion } from "@userplugins/eDosyaTakip";
 import { PaneHeader } from "@userplugins/eInbox/PaneHeader";
 import { VIEW_META } from "@userplugins/eInbox/viewMeta";
 import { isHiddenTarget, useConcealKey } from "@userplugins/eLock/state";
@@ -72,7 +70,6 @@ function FileCard({ file }: { file: SentFile; }) {
                 {file.note ? <span className={cl("badge", "warn")}>⚠️ {file.note}</span> : null}
                 <div className={cl("actions")}>
                     <Clickable className={cl("action")} onClick={() => copyWithToast(file.url, "Dosya linki kopyalandı.")}>Linki kopyala</Clickable>
-                    {isPluginEnabled("EDosyaTakip") ? <Clickable className={cl("action")} onClick={() => editFileVersion(file)}>Sürümü kaydet</Clickable> : null}
                     <Clickable className={cl("action")} onClick={() => removeFile(file)}>Arşivden kaldır</Clickable>
                 </div>
             </div>

@@ -7,24 +7,16 @@ import { copyWithToast } from "@utils/discord";
 import { moment, useState } from "@webpack/common";
 import type { ReactNode } from "react";
 
-import { type DmPeriod, type FollowUpStatus, groupDmDays, type UserSummary } from "./summary";
+import { type DmPeriod, groupDmDays, type UserSummary } from "./summary";
 
 const PAGE = 20;
 const FILES = { image: "Görsel", video: "Video", audio: "Ses", file: "Diğer dosya" } as const;
 const FILE_KINDS = Object.keys(FILES) as FileKind[];
-const TRACKING: Record<FollowUpStatus, string> = {
-    awaiting: "Yanıt bekleniyor",
-    overdue: "Süresi geçti",
-    answered: "Yanıt alındı",
-    closed: "Elle kapatıldı"
-};
 
 const TABS = {
     overview: "Genel bakış",
     dm: "DM etkinliği",
     reports: "Raporlar",
-    tracking: "Cevap takibi",
-    work: "Görev ve kararlar",
     files: "Dosyalar"
 } as const;
 type Tab = keyof typeof TABS;
@@ -35,16 +27,6 @@ export function dateLabel(day: string | undefined) {
 
 function timeLabel(time: number | undefined) {
     return time === undefined || !time ? "—" : moment(time).locale("tr").format("D MMM YYYY HH:mm");
-}
-
-export function responseLabel(value: number | undefined) {
-    if (value === undefined) return "—";
-    const seconds = Math.floor(value / 1000);
-    if (seconds < 60) return seconds < 1 ? "1 sn’den az" : `${seconds} sn`;
-    const minutes = Math.floor(seconds / 60);
-    const days = Math.floor(minutes / 1440);
-    const hours = Math.floor(minutes / 60) % 24;
-    return [days ? `${days} gün` : "", hours ? `${hours} sa` : "", minutes % 60 ? `${minutes % 60} dk` : ""].filter(Boolean).join(" ");
 }
 
 function Metrics({ items }: { items: { label: string; value: ReactNode; hint?: string; }[]; }) {
@@ -64,7 +46,7 @@ function RecordCard({ record, association }: { record: WorkspaceRecord; associat
     const messageId = recordMessageId(record);
     const title = (report.title ?? report.text).replaceAll("**", "");
     const details = [...report.lines ?? [], ...report.members?.map(member => member.name) ?? []];
-    const stamp = record.time ? record.kind === "task" ? dateLabel(moment(record.time).format("YYYY-MM-DD")) : timeLabel(record.time) : "Son tarih yok";
+    const stamp = timeLabel(record.time);
 
     return (
         <WorkRow title={title} meta={[record.label, stamp, association].filter(Boolean).join(" · ")}
@@ -81,15 +63,11 @@ function RecordCard({ record, association }: { record: WorkspaceRecord; associat
 }
 
 function Overview({ summary, note }: { summary: UserSummary; note?: string; }) {
-    const open = summary.tasks.filter(entry => entry.state !== "done").length;
     return (
         <>
             <Metrics items={[
                 { label: "Gönderilen DM", value: summary.dm.total, hint: `${summary.dm.days.length} etkin DM günü` },
                 { label: "İlgili rapor", value: summary.reports.length, hint: `${summary.reports.filter(entry => entry.record.report.starred).length} yıldızlı` },
-                { label: "Açık görev", value: open, hint: `${summary.tasks.filter(entry => entry.state === "overdue").length} gecikmiş` },
-                { label: "Bekleyen takip", value: summary.awaiting, hint: `${summary.overdue} süresi geçmiş` },
-                { label: "Karar", value: summary.decisions.length },
                 { label: "Gönderilen dosya", value: summary.files.length, hint: formatSize(summary.fileBytes) }
             ]} />
             <WorkRow title="Kayıtların zaman aralığı"
@@ -185,83 +163,6 @@ function ReportsPanel({ summary }: { summary: UserSummary; }) {
     );
 }
 
-function TrackingPanel({ summary }: { summary: UserSummary; }) {
-    const [filter, setFilter] = useState<FollowUpStatus | "all">("all");
-    const [limit, setLimit] = useState(PAGE);
-    const visible = summary.tracking.filter(entry => filter === "all" || entry.state === filter);
-    return (
-        <>
-            <Metrics items={[
-                { label: "Bekleyen", value: summary.awaiting, hint: `${summary.overdue} süresi geçmiş` },
-                { label: "Dönemde alınan yanıt", value: summary.answered },
-                { label: "Ortalama yanıt süresi", value: responseLabel(summary.averageResponse), hint: `${summary.responseCount} ölçülebilen yanıt` },
-                { label: "Ortanca yanıt süresi", value: responseLabel(summary.medianResponse) }
-            ]} />
-            <small className="vc-ekozeti-muted">Takip durumları dönem sonuna, dönem sürüyorsa bugüne göre gösterilir. Süre, takibe alma ile doğrudan yanıt arasındadır.</small>
-            <label className="vc-einbox-detail-field">Takip durumu<select value={filter} onChange={event => {
-                const selected = (Object.keys(TRACKING) as FollowUpStatus[]).find(key => key === event.target.value);
-                setFilter(selected ?? "all");
-                setLimit(PAGE);
-            }}>
-                <option value="all">Tüm takipler</option>
-                {(Object.keys(TRACKING) as FollowUpStatus[]).map(status => <option key={status} value={status}>{TRACKING[status]}</option>)}
-            </select></label>
-            {visible.length ? visible.slice(0, limit).map(({ item, state }) => {
-                const completed = state === "answered" || state === "closed";
-                const duration = state === "answered" && item.closed !== undefined && item.closed >= item.created
-                    ? ` · ${responseLabel(item.closed - item.created)}` : "";
-                return <WorkRow key={item.messageId} title={item.place} meta={`${TRACKING[state]}${duration}`}
-                    actions={<>
-                        <Button size="small" variant="secondary" onClick={() => jumpTo(item.jump)}>Asıl mesaj</Button>
-                        {completed && item.reply ? <Button size="small" variant="secondary" onClick={() => item.reply && jumpTo(item.reply)}>Yanıta git</Button> : null}
-                    </>}>
-                    <small>Takibe alındı {timeLabel(item.created)} · Hatırlatma {timeLabel(item.due)}{completed ? ` · Kapandı ${timeLabel(item.closed)}` : ""}</small>
-                </WorkRow>;
-            }) : <p>Seçilen filtrelerde takip yok.</p>}
-            <More count={visible.length} limit={limit} setLimit={setLimit} />
-        </>
-    );
-}
-
-function WorkPanel({ summary }: { summary: UserSummary; }) {
-    const [limit, setLimit] = useState(PAGE);
-    const [onlyOpen, setOnlyOpen] = useState(false);
-    const tasks = summary.tasks.filter(entry => !onlyOpen || entry.state !== "done");
-    return (
-        <>
-            <Metrics items={[
-                { label: "Açık görev", value: summary.tasks.filter(entry => entry.state !== "done").length },
-                { label: "Tamamlandı", value: summary.tasks.filter(entry => entry.state === "done").length },
-                { label: "Karar", value: summary.decisions.length },
-                { label: "Bekleyen hatırlatıcı", value: summary.reminders.length }
-            ]} />
-            <section className="vc-einbox-detail-section">
-                <div className="vc-einbox-detail-bar">
-                    <h3>Görevler</h3>
-                    <Button size="small" variant={onlyOpen ? "primary" : "secondary"} aria-pressed={onlyOpen} onClick={() => { setOnlyOpen(!onlyOpen); setLimit(PAGE); }}>Yalnızca açıklar</Button>
-                </div>
-                <small className="vc-ekozeti-muted">Görev tarih filtresi son tarihe göre çalışır. Tarihsiz görevler ve görevlerin bugünkü durumu ayrıca gösterilir.</small>
-                {tasks.length ? tasks.slice(0, limit).map(({ record, state, pinned }) =>
-                    <RecordCard key={record.key} record={record} association={[state === "overdue" ? "Gecikti" : "", pinned ? "Kişi notuna bağlı" : ""].filter(Boolean).join(" · ")} />)
-                    : <p>Bu kapsamda görev yok.</p>}
-            </section>
-            <section className="vc-einbox-detail-section">
-                <h3>Kararlar</h3>
-                {summary.decisions.length ? summary.decisions.slice(0, limit).map(({ record, pinned }) =>
-                    <RecordCard key={record.key} record={record} association={pinned ? "Kişi notuna bağlı" : undefined} />) : <p>Bu aralıkta karar yok.</p>}
-            </section>
-            <section className="vc-einbox-detail-section">
-                <h3>Bekleyen hatırlatıcılar</h3>
-                {summary.reminders.length ? summary.reminders.slice(0, limit).map(item => (
-                    <WorkRow key={item.id} title={item.snippet} meta={`${timeLabel(item.due)} · ${item.place}`}
-                        actions={<Button size="small" variant="secondary" onClick={() => jumpTo(item.jump)}>Mesaja git</Button>} />
-                )) : <p>Bu aralıkta kayıtlı hatırlatıcı yok.</p>}
-            </section>
-            <More count={Math.max(tasks.length, summary.decisions.length, summary.reminders.length)} limit={limit} setLimit={setLimit} />
-        </>
-    );
-}
-
 function FilesPanel({ summary }: { summary: UserSummary; }) {
     const [kind, setKind] = useState<FileKind | "all">("all");
     const [limit, setLimit] = useState(PAGE);
@@ -271,7 +172,6 @@ function FilesPanel({ summary }: { summary: UserSummary; }) {
             <Metrics items={[
                 { label: "Dosya", value: summary.files.length },
                 { label: "Toplam boyut", value: formatSize(summary.fileBytes) },
-                { label: "Sürüm kaydı olan", value: summary.files.filter(item => item.version).length },
                 { label: "Meta verisi temizlenen", value: summary.files.filter(item => item.file.removed?.length).length }
             ]} />
             <label className="vc-einbox-detail-field">Dosya türü<select value={kind} onChange={event => {
@@ -290,7 +190,7 @@ function FilesPanel({ summary }: { summary: UserSummary; }) {
 
 export function SummaryPanels({ summary, note }: { summary: UserSummary; note?: string; }) {
     const [tab, setTab] = useState<Tab>("overview");
-    const counts = { dm: summary.dm.total, reports: summary.reports.length, tracking: summary.tracking.length, work: summary.tasks.length + summary.decisions.length + summary.reminders.length, files: summary.files.length };
+    const counts = { dm: summary.dm.total, reports: summary.reports.length, files: summary.files.length };
 
     return (
         <>
@@ -301,8 +201,6 @@ export function SummaryPanels({ summary, note }: { summary: UserSummary; note?: 
             {tab === "overview" ? <Overview summary={summary} note={note} /> : null}
             {tab === "dm" ? <DmPanel summary={summary} /> : null}
             {tab === "reports" ? <ReportsPanel summary={summary} /> : null}
-            {tab === "tracking" ? <TrackingPanel summary={summary} /> : null}
-            {tab === "work" ? <WorkPanel summary={summary} /> : null}
             {tab === "files" ? <FilesPanel summary={summary} /> : null}
         </>
     );

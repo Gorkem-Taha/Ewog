@@ -2,9 +2,7 @@ import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import type { RenderModalProps, User } from "@ewog/discord-types";
 import { createLocalList } from "@userplugins/eInbox/localList";
-import { jumpTo } from "@userplugins/eInbox/store";
-import { WorkRow, WorkSearch } from "@userplugins/eInbox/WorkPane";
-import { useWorkspace } from "@userplugins/eInbox/workspace";
+import { WorkRow } from "@userplugins/eInbox/WorkPane";
 import { isHiddenUser, useConcealKey } from "@userplugins/eLock/state";
 import { EwogDevs } from "@utils/constants";
 import { Logger } from "@utils/Logger";
@@ -15,28 +13,16 @@ export interface PersonNote {
     ownerId: string;
     userId: string;
     note: string;
-    links: { type: "task" | "decision"; messageId: string; }[];
+    links?: { type: string; messageId: string; }[];
 }
 
 const logger = new Logger("EKisiNotlari");
 export const personNotes = createLocalList<PersonNote>("EKisiNotlari");
 export const noteKey = (entry: PersonNote) => `${entry.ownerId}/${entry.userId}`;
-const linkKey = (link: PersonNote["links"][number]) => `${link.type}/${link.messageId}`;
 
 function NoteEditor({ entry, ...props }: RenderModalProps & { entry: PersonNote; }) {
     const [note, setNote] = useState(entry.note);
-    const [links, setLinks] = useState(entry.links);
-    const [query, setQuery] = useState("");
     const [saving, setSaving] = useState(false);
-    const { tasks, decisions } = useWorkspace();
-    const records = [
-        ...tasks.map(task => ({ ...task, type: "task" as const, label: task.title })),
-        ...decisions.map(decision => ({ ...decision, type: "decision" as const, label: decision.note }))
-    ];
-    const marked = new Set(links.map(linkKey));
-    const needle = query.trim().toLocaleLowerCase("tr");
-    const current = records.filter(record => marked.has(linkKey(record)));
-    const matches = records.filter(record => !marked.has(linkKey(record)) && (!needle || record.label.toLocaleLowerCase("tr").includes(needle))).slice(0, 20);
     const name = UserStore.getUser(entry.userId)?.globalName ?? UserStore.getUser(entry.userId)?.username ?? "Discord kullanıcısı";
 
     async function save() {
@@ -45,7 +31,7 @@ function NoteEditor({ entry, ...props }: RenderModalProps & { entry: PersonNote;
         try {
             await personNotes.update(items => {
                 const others = items.filter(item => noteKey(item) !== noteKey(entry));
-                return note.trim() || links.length ? [...others, { ...entry, note: note.trim(), links }] : others;
+                return note.trim() ? [...others, { ...entry, note: note.trim(), links: [] }] : others;
             });
             props.onClose();
         } catch (error) {
@@ -65,19 +51,6 @@ function NoteEditor({ entry, ...props }: RenderModalProps & { entry: PersonNote;
             <div className="vc-einbox-work-row">
                 <label htmlFor="vc-ekisinotlari-content">Not</label>
                 <TextArea id="vc-ekisinotlari-content" autoFocus value={note} onChange={setNote} rows={3} maxLength={1000} />
-                <WorkSearch value={query} onChange={setQuery} placeholder="Bağlamak için görev veya karar ara" />
-                {current.length ? <strong>Bağlı kayıtlar</strong> : null}
-                {current.map(record => (
-                    <WorkRow key={linkKey(record)} title={record.label} meta={record.type === "task" ? "Görev" : "Karar"} actions={<>
-                        <Button size="small" onClick={() => { props.onClose(); jumpTo(record.jump); }}>Kaynağa git</Button>
-                        <Button size="small" variant="secondary" onClick={() => setLinks(items => items.filter(link => linkKey(link) !== linkKey(record)))}>Bağı kaldır</Button>
-                    </>} />
-                ))}
-                {matches.map(record => (
-                    <Button key={linkKey(record)} size="small" variant="secondary" onClick={() => setLinks(items => [...items, { type: record.type, messageId: record.messageId }])}>
-                        {record.type === "task" ? "Görev" : "Karar"} · {record.label.slice(0, 80)}
-                    </Button>
-                ))}
             </div>
         </Modal>
     );
@@ -108,7 +81,7 @@ const ProfileNote = ErrorBoundary.wrap(({ userId }: { userId: string; }) => {
 
 export default definePlugin({
     name: "EKisiNotlari",
-    description: "Kullanıcı profiline cihazda saklanan özel notlar ve görev veya karar bağlantıları ekler.",
+    description: "Kullanıcı profiline cihazda saklanan özel notlar ekler.",
     authors: [EwogDevs.OWog],
     tags: ["Friends", "Utility"],
     renderProfileSection: { render: ProfileNote, priority: 0 },
