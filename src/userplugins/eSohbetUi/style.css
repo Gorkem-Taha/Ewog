@@ -1,0 +1,104 @@
+/* Clean message hover depth */
+html[data-esohbet-ui="true"] [class*="message_"] {
+    border-radius: 10px;
+    transition: background-color 0.14s ease;
+}
+
+html[data-esohbet-ui="true"] [class*="message_"]:hover {
+    background: color-mix(
+        in srgb,
+        var(--ewog-bubble, var(--background-message-hover, rgba(255, 255, 255, 0.05))) 78%,
+        transparent
+    );
+}
+
+/* Floating frosted-glass pill chat composer */
+html[data-esohbet-composer="true"] [class*="channelTextArea_"] {
+    background: transparent !important;
+}
+
+html[data-esohbet-composer="true"] [class*="channelTextArea_"] [class*="scrollableContainer_"] {
+    border-radius: 16px !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    background: color-mix(
+        in srgb,
+        var(--ewog-bar, var(--channeltextarea-background, #1a1c24)) 92%,
+        transparent
+    ) !important;
+    box-shadow:
+        0 8px 20px rgba(0, 0, 0, 0.24),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    transition:
+        border-color 0.16s ease,
+        box-shadow 0.18s ease,
+        background-color 0.16s ease;
+}
+
+html[data-esohbet-composer="true"]
+    [class*="channelTextArea_"]
+    [class*="scrollableContainer_"]:focus-within {
+    border-color: color-mix(
+        in srgb,
+        var(--ewog-accent, #9214c4) 68%,
+        rgba(255, 255, 255, 0.2)
+    ) !important;
+    background: color-mix(
+        in srgb,
+        var(--ewog-bar, var(--channeltextarea-background, #1a1c24)) 88%,
+        transparent
+    ) !important;
+    box-shadow:
+        0 0 0 2px color-mix(in srgb, var(--ewog-accent, #9214c4) 24%, transparent),
+        0 10px 28px rgba(0, 0, 0, 0.3),
+        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+/* Modern reply previews */
+html[data-esohbet-replies="true"] [class*="repliedMessage_"] {
+    position: relative;
+    width: fit-content;
+    max-width: min(100%, 620px);
+    padding: 3px 10px 3px 11px;
+    margin-bottom: 5px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-left: 3px solid var(--ewog-accent, #9214c4);
+    background: color-mix(
+        in srgb,
+        var(--ewog-bubble, var(--background-secondary, rgba(255, 255, 255, 0.06))) 82%,
+        transparent
+    );
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease;
+}
+
+html[data-esohbet-replies="true"] [class*="repliedMessage_"]:hover {
+    background: color-mix(
+        in srgb,
+        var(--ewog-accent, #9214c4) 16%,
+        color-mix(in srgb, var(--ewog-bubble, rgba(255, 255, 255, 0.08)) 74%, transparent)
+    );
+    border-color: color-mix(in srgb, var(--ewog-accent, #9214c4) 45%, rgba(255, 255, 255, 0.12));
+    border-left-color: var(--ewog-accent, #9214c4);
+}
+
+/* Glass code blocks */
+html[data-esohbet-codeblocks="true"] [class*="markup_"] pre {
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+html[data-esohbet-codeblocks="true"] pre code {
+    border-radius: 12px !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    background: color-mix(
+        in srgb,
+        var(--ewog-bar, var(--background-secondary, #14161d)) 92%,
+        transparent
+    ) !important;
+    padding: 12px 14px !important;
+    box-shadow:
+        0 6px 18px rgba(0, 0, 0, 0.22),
+        inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}

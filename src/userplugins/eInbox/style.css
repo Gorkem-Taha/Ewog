@@ -1,19 +1,30 @@
+/* Hide Discord's DM sidebar when viewing Ewog Raporları for a full-width view */
+[data-einbox-hide-sidebar="true"] {
+    display: none !important;
+    width: 0 !important;
+    min-width: 0 !important;
+}
+
 .vc-einbox-page {
-    --einbox-accent: var(--ewog-accent, #00a884);
-    --einbox-on-accent: var(--ewog-on-accent, #111b21);
+    --einbox-accent: var(--ewog-accent, #9214c4);
+    --einbox-on-accent: var(--ewog-on-accent, #fff);
     --einbox-brand: var(--ewog-accent, #9214c4);
-    --einbox-text: var(--ewog-text, #e9edef);
-    --einbox-muted: var(--ewog-muted, #8696a0);
+    --einbox-text: var(--ewog-text, #f0f2f6);
+    --einbox-muted: var(--ewog-muted, #949ba4);
     --einbox-link: var(--ewog-link, #53bdeb);
     --einbox-danger: var(--ewog-danger, #f15c6d);
-    --einbox-panel: var(--ewog-panel, rgb(17 27 33 / 88%));
-    --einbox-panel-2: var(--ewog-panel-2, rgb(11 20 26 / 82%));
-    --einbox-bar: var(--ewog-bar, rgb(32 44 51 / 92%));
-    --einbox-bubble: var(--ewog-bubble, #202c33);
-    --einbox-hover: var(--ewog-hover, rgb(32 44 51 / 70%));
-    --einbox-selected: var(--ewog-selected, rgb(42 57 66 / 90%));
-    --einbox-line: color-mix(in srgb, var(--einbox-muted) 18%, transparent);
-    --einbox-header-height: 48px;
+    --einbox-panel: color-mix(in srgb, var(--ewog-panel, #161820) 76%, transparent);
+    --einbox-panel-2: color-mix(in srgb, var(--ewog-panel-2, #101218) 68%, transparent);
+    --einbox-bar: color-mix(in srgb, var(--ewog-bar, #1b1d26) 84%, transparent);
+    --einbox-bubble: color-mix(in srgb, var(--ewog-bubble, #1d202a) 84%, transparent);
+    --einbox-hover: color-mix(
+        in srgb,
+        var(--ewog-hover, rgba(255, 255, 255, 0.07)) 100%,
+        transparent
+    );
+    --einbox-selected: color-mix(in srgb, var(--einbox-accent) 24%, rgba(255, 255, 255, 0.06));
+    --einbox-line: rgba(255, 255, 255, 0.08);
+    --einbox-header-height: 54px;
 
     display: flex;
     flex: 1 1 auto;
@@ -23,12 +34,13 @@
     overflow: hidden;
     color: var(--einbox-text);
     background: var(--einbox-panel-2);
+    font-family: var(--main-font, var(--font-primary));
 }
 
 .vc-einbox-sidebar {
     display: flex;
     flex-direction: column;
-    flex: 0 0 300px;
+    flex: 0 0 288px;
     min-width: 0;
     overflow: hidden;
     border-right: 1px solid var(--einbox-line);
@@ -43,28 +55,31 @@
     align-items: center;
     gap: 10px;
     height: var(--einbox-header-height);
-    padding: 0 16px;
+    padding: 0 18px;
     border-bottom: 1px solid var(--einbox-line);
     background: var(--einbox-bar);
 }
 
 .vc-einbox-sidebar-header {
     justify-content: space-between;
-    font-size: 16px;
-    font-weight: 600;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
 }
 
 .vc-einbox-chats {
     flex: 1;
     overflow-y: auto;
-    padding: 4px 8px 12px;
+    padding: 8px 10px 16px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
 
 .vc-einbox-section-label {
-    padding: 14px 8px 6px;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
+    padding: 12px 8px 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
     text-transform: uppercase;
     color: var(--einbox-muted);
 }
@@ -73,21 +88,42 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin: 1px 0;
-    padding: 7px 10px;
-    border-radius: 8px;
+    gap: 11px;
+    margin: 2px 0;
+    padding: 8px 10px;
+    border-radius: 12px;
+    border: 1px solid transparent;
     cursor: pointer;
-    transition: background-color 0.12s ease;
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        transform 0.12s ease;
 }
 
 .vc-einbox-chat:hover {
     background: var(--einbox-hover);
+    border-color: rgba(255, 255, 255, 0.07);
 }
 
 .vc-einbox-chat.vc-einbox-selected {
-    background: var(--einbox-panel-2);
-    box-shadow: inset 3px 0 0 var(--einbox-accent);
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--einbox-accent) 28%, rgba(255, 255, 255, 0.05)),
+        color-mix(in srgb, var(--einbox-accent) 12%, rgba(255, 255, 255, 0.02))
+    );
+    border-color: color-mix(in srgb, var(--einbox-accent) 55%, transparent);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+
+.vc-einbox-chat.vc-einbox-selected::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 22%;
+    bottom: 22%;
+    width: 3px;
+    border-radius: 999px;
+    background: var(--einbox-accent);
 }
 
 .vc-einbox-chat-avatar,
@@ -97,21 +133,28 @@
     place-items: center;
     width: 36px;
     height: 36px;
-    border-radius: 50%;
-    font-size: 17px;
+    border-radius: 11px;
+    font-size: 16px;
     font-weight: 700;
     color: #fff;
+    box-shadow:
+        0 3px 10px rgba(0, 0, 0, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 .vc-einbox-pane-icon {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
     font-size: 14px;
 }
 
 .vc-einbox-chat-body {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
 }
 
 .vc-einbox-chat-top,
@@ -124,27 +167,28 @@
 
 .vc-einbox-chat-name {
     overflow: hidden;
-    font-size: 15px;
-    font-weight: 500;
+    font-size: 13.5px;
+    font-weight: 600;
     white-space: nowrap;
     text-overflow: ellipsis;
 }
 
 .vc-einbox-chat-time {
     flex-shrink: 0;
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--einbox-muted);
 }
 
 .vc-einbox-chat-time.vc-einbox-unread {
-    color: var(--einbox-accent);
+    color: color-mix(in srgb, var(--einbox-accent) 75%, #fff);
+    font-weight: 600;
 }
 
 .vc-einbox-chat-preview {
     flex: 1;
     min-width: 0;
     overflow: hidden;
-    font-size: 13px;
+    font-size: 12px;
     color: var(--einbox-muted);
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -152,15 +196,16 @@
 
 .vc-einbox-chat-unread {
     flex-shrink: 0;
-    min-width: 18px;
+    min-width: 19px;
     padding: 0 6px;
-    border-radius: 9px;
-    font-size: 11.5px;
+    border-radius: 999px;
+    font-size: 11px;
     font-weight: 700;
-    line-height: 18px;
+    line-height: 19px;
     text-align: center;
     color: var(--einbox-on-accent);
     background: var(--einbox-accent);
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--einbox-accent) 45%, transparent);
 }
 
 .vc-einbox-pane {
@@ -168,13 +213,13 @@
     flex: 1;
     flex-direction: column;
     min-width: 0;
-    animation: vc-einbox-enter 0.16s ease-out;
+    animation: vc-einbox-enter 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes vc-einbox-enter {
     from {
         opacity: 0;
-        transform: translateY(4px);
+        transform: translateY(5px);
     }
 
     to {
@@ -201,8 +246,9 @@
 
 .vc-einbox-pane-title span {
     overflow: hidden;
-    font-size: 15px;
-    font-weight: 600;
+    font-size: 15.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
     text-overflow: ellipsis;
 }
 
@@ -236,82 +282,113 @@
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 6px;
+    gap: 10px;
     min-height: 0;
     overflow-y: auto;
-    padding: 16px 6%;
+    padding: 18px 5%;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
 }
 
 .vc-einbox-day {
     align-self: center;
-    margin: 10px 0 4px;
+    margin: 12px 0 4px;
 }
 
 .vc-einbox-day span {
-    padding: 4px 12px;
-    border-radius: 8px;
-    font-size: 12px;
+    padding: 4px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--einbox-line);
+    font-size: 11.5px;
+    font-weight: 600;
     color: var(--einbox-muted);
     background: var(--einbox-bar);
 }
 
 .vc-einbox-row {
     display: flex;
-    align-items: flex-end;
-    gap: 8px;
-    max-width: 75%;
+    align-items: flex-start;
+    gap: 10px;
+    max-width: min(760px, 88%);
 }
 
 .vc-einbox-avatar {
     flex-shrink: 0;
-    width: 30px;
-    height: 30px;
+    width: 34px;
+    height: 34px;
+    margin-top: 2px;
     border-radius: 50%;
     cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    transition: transform 0.14s ease;
+}
+
+.vc-einbox-avatar:hover {
+    transform: scale(1.06);
 }
 
 .vc-einbox-avatar-ewog {
     display: grid;
     place-items: center;
-    font-weight: 700;
+    font-weight: 800;
     color: #fff;
-    background: var(--einbox-brand);
+    background: linear-gradient(135deg, #a634d8, var(--einbox-brand));
     cursor: default;
 }
 
 .vc-einbox-bubble {
+    flex: 1;
     min-width: 0;
-    padding: 6px 10px 4px;
-    border-radius: 0 10px 10px;
-    font-size: 14.5px;
+    padding: 11px 14px 9px;
+    border-radius: 14px;
+    border: 1px solid var(--einbox-line);
+    font-size: 14px;
     line-height: 20px;
     overflow-wrap: anywhere;
     background: var(--einbox-bubble);
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.2);
+    transition:
+        border-color 0.14s ease,
+        transform 0.12s ease;
+}
+
+.vc-einbox-row:hover .vc-einbox-bubble {
+    border-color: rgba(255, 255, 255, 0.14);
 }
 
 .vc-einbox-bubble-category {
-    margin-bottom: 2px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--einbox-link);
+    display: inline-block;
+    margin-bottom: 4px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    color: color-mix(in srgb, var(--einbox-link) 85%, #fff);
+    background: color-mix(in srgb, var(--einbox-link) 16%, transparent);
 }
 
 .vc-einbox-bubble.vc-einbox-toned {
     border-left: 3px solid var(--einbox-tone);
-    background: linear-gradient(90deg, color-mix(in srgb, var(--einbox-tone) 10%, var(--einbox-bubble)), var(--einbox-bubble) 60%);
+    background: linear-gradient(
+        105deg,
+        color-mix(in srgb, var(--einbox-tone) 12%, var(--einbox-bubble)),
+        var(--einbox-bubble) 58%
+    );
 }
 
 .vc-einbox-bubble-title {
-    margin-bottom: 2px;
-    font-size: 15px;
+    margin-bottom: 3px;
+    font-size: 14.5px;
     font-weight: 700;
+    letter-spacing: -0.01em;
 }
 
 .vc-einbox-toned .vc-einbox-bubble-title {
-    color: var(--einbox-tone);
+    color: color-mix(in srgb, var(--einbox-tone) 82%, #fff);
 }
 
 .vc-einbox-line {
+    margin-top: 2px;
     font-size: 13px;
     color: var(--einbox-muted);
 }
@@ -319,17 +396,17 @@
 .vc-einbox-members {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    margin-top: 8px;
-    padding-top: 6px;
+    gap: 3px;
+    margin-top: 10px;
+    padding-top: 8px;
     border-top: 1px solid var(--einbox-line);
 }
 
 .vc-einbox-members-label {
     margin-bottom: 2px;
-    font-size: 11.5px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--einbox-muted);
 }
@@ -339,9 +416,10 @@
     align-items: center;
     gap: 8px;
     margin: 0 -6px;
-    padding: 3px 6px;
-    border-radius: 6px;
+    padding: 4px 8px;
+    border-radius: 8px;
     cursor: pointer;
+    transition: background-color 0.12s ease;
 }
 
 .vc-einbox-member:hover {
@@ -368,7 +446,8 @@
 .vc-einbox-member-name {
     min-width: 0;
     overflow: hidden;
-    font-size: 14px;
+    font-size: 13.5px;
+    font-weight: 500;
     white-space: nowrap;
     text-overflow: ellipsis;
 }
@@ -394,18 +473,28 @@
 }
 
 .vc-einbox-id {
-    margin-top: 2px;
+    display: inline-block;
+    margin-top: 4px;
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.05);
     font-family: var(--font-code);
     font-size: 11px;
     color: var(--einbox-muted);
     cursor: pointer;
 }
 
+.vc-einbox-id:hover {
+    color: var(--einbox-text);
+    background: rgba(255, 255, 255, 0.1);
+}
+
 .vc-einbox-meta {
     display: flex;
     justify-content: flex-end;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
+    margin-top: 6px;
     font-size: 11px;
     color: var(--einbox-muted);
 }
@@ -415,6 +504,9 @@
     opacity: 0;
     color: var(--einbox-muted);
     cursor: pointer;
+    transition:
+        opacity 0.12s ease,
+        color 0.12s ease;
 }
 
 .vc-einbox-row:hover .vc-einbox-delete {
@@ -427,15 +519,19 @@
 
 .vc-einbox-empty {
     margin: auto;
-    font-size: 14px;
+    padding: 24px;
+    border-radius: 14px;
+    border: 1px dashed var(--einbox-line);
+    font-size: 13.5px;
     color: var(--einbox-muted);
+    text-align: center;
 }
 
 .vc-einbox-footer {
     flex-shrink: 0;
-    padding: 10px 16px;
+    padding: 9px 16px;
     border-top: 1px solid var(--einbox-line);
-    font-size: 12.5px;
+    font-size: 12px;
     text-align: center;
     color: var(--einbox-muted);
     background: var(--einbox-bar);
@@ -447,36 +543,46 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 8px 16px;
+    gap: 10px;
+    padding: 10px 18px;
     border-bottom: 1px solid var(--einbox-line);
+    background: color-mix(in srgb, var(--einbox-panel) 55%, transparent);
 }
 
 .vc-einbox-filters {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 6px;
 }
 
 .vc-einbox-filter {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 3px 10px;
-    border-radius: 12px;
-    font-size: 12.5px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--einbox-line);
+    font-size: 12px;
+    font-weight: 600;
     color: var(--einbox-muted);
     background: var(--einbox-bubble);
     cursor: pointer;
+    transition:
+        background-color 0.14s ease,
+        color 0.14s ease,
+        border-color 0.14s ease;
 }
 
 .vc-einbox-filter:hover {
     color: var(--einbox-text);
+    border-color: rgba(255, 255, 255, 0.16);
 }
 
 .vc-einbox-filter.vc-einbox-selected {
     color: var(--einbox-on-accent);
     background: var(--einbox-accent);
+    border-color: transparent;
+    box-shadow: 0 2px 10px color-mix(in srgb, var(--einbox-accent) 45%, transparent);
 }
 
 .vc-einbox-dot {
@@ -487,7 +593,7 @@
 }
 
 .vc-einbox-search {
-    width: 220px;
+    width: 240px;
     max-width: 100%;
 }
 
@@ -495,28 +601,41 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    margin-top: 6px;
+    margin-top: 8px;
 }
 
 .vc-einbox-action {
-    padding: 2px 10px;
-    border-radius: 10px;
-    font-size: 12.5px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 12px;
+    font-weight: 600;
     color: var(--einbox-text);
-    background: color-mix(in srgb, var(--einbox-text) 8%, transparent);
+    background: rgba(255, 255, 255, 0.06);
     cursor: pointer;
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease;
 }
 
 .vc-einbox-action:hover {
-    background: color-mix(in srgb, var(--einbox-text) 16%, transparent);
+    background: color-mix(in srgb, var(--einbox-accent) 26%, rgba(255, 255, 255, 0.08));
+    border-color: color-mix(in srgb, var(--einbox-accent) 60%, transparent);
 }
 
 .vc-einbox-star {
-    font-size: 14px;
+    font-size: 15px;
     line-height: 1;
     color: var(--einbox-muted);
     opacity: 0;
     cursor: pointer;
+    transition:
+        opacity 0.12s ease,
+        transform 0.12s ease;
+}
+
+.vc-einbox-star:hover {
+    transform: scale(1.15);
 }
 
 .vc-einbox-row:hover .vc-einbox-star,
@@ -526,4 +645,193 @@
 
 .vc-einbox-star.vc-einbox-starred {
     color: #f0b232;
+}
+
+.vc-einbox-avatar-preview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 14px;
+    margin-top: 10px;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--einbox-line);
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.vc-einbox-avatar-stage {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.vc-einbox-avatar-old,
+.vc-einbox-avatar-new {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+}
+
+.vc-einbox-avatar-old img {
+    display: block;
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    border: 1px solid var(--einbox-line);
+    object-fit: cover;
+    opacity: 0.74;
+    transition:
+        opacity 0.14s ease,
+        transform 0.14s ease,
+        border-color 0.14s ease;
+}
+
+.vc-einbox-avatar-old:hover img {
+    opacity: 1;
+    transform: scale(1.06);
+    border-color: rgba(255, 255, 255, 0.24);
+}
+
+.vc-einbox-avatar-arrow {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--einbox-muted);
+    user-select: none;
+}
+
+.vc-einbox-avatar-frame {
+    position: relative;
+    width: 168px;
+    height: 168px;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(0, 0, 0, 0.24);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
+    transition:
+        transform 0.16s ease,
+        border-color 0.16s ease,
+        box-shadow 0.16s ease;
+}
+
+.vc-einbox-avatar-new:hover .vc-einbox-avatar-frame {
+    transform: translateY(-1px) scale(1.015);
+    border-color: color-mix(in srgb, var(--einbox-accent) 68%, rgba(255, 255, 255, 0.3));
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
+}
+
+.vc-einbox-avatar-large {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.vc-einbox-avatar-zoom-hint {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    color: #fff;
+    background: rgba(14, 16, 22, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    opacity: 0;
+    transition: opacity 0.14s ease;
+}
+
+.vc-einbox-avatar-new:hover .vc-einbox-avatar-zoom-hint {
+    opacity: 1;
+}
+
+.vc-einbox-avatar-tag {
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: var(--einbox-muted);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.vc-einbox-avatar-tag-new {
+    color: color-mix(in srgb, var(--einbox-accent) 78%, #fff);
+    background: color-mix(in srgb, var(--einbox-accent) 18%, transparent);
+}
+
+.vc-einbox-avatar-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 146px;
+}
+
+.vc-einbox-avatar-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 7px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--einbox-text);
+    background: rgba(255, 255, 255, 0.06);
+    cursor: pointer;
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        transform 0.12s ease;
+}
+
+.vc-einbox-avatar-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.22);
+    transform: translateY(-1px);
+}
+
+.vc-einbox-avatar-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.vc-einbox-avatar-btn-primary {
+    color: var(--einbox-on-accent);
+    background: var(--einbox-accent);
+    border-color: transparent;
+    box-shadow: 0 3px 12px color-mix(in srgb, var(--einbox-accent) 38%, transparent);
+}
+
+.vc-einbox-avatar-btn-primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--einbox-accent) 88%, #fff);
+    border-color: transparent;
+}
+
+.vc-einbox-lightbox {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--background-secondary-alt, rgba(0, 0, 0, 0.28));
+}
+
+.vc-einbox-lightbox-img {
+    display: block;
+    max-width: 100%;
+    max-height: 62vh;
+    width: auto;
+    height: auto;
+    border-radius: 12px;
+    object-fit: contain;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
 }

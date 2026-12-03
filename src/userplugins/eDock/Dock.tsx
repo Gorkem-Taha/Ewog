@@ -1,0 +1,1154 @@
+import { isPluginEnabled } from "@api/PluginManager";
+import ErrorBoundary from "@components/ErrorBoundary";
+import type { Guild } from "@ewog/discord-types";
+import { isUnread, ROUTE as INBOX_ROUTE, useInbox } from "@userplugins/eInbox/store";
+import { toggleGuild } from "@userplugins/eLock/actions";
+import { isHiddenChannel, isHiddenGuild, isHiddenUser, isListedGuild, settings as lockSettings, useConcealKey, useLock } from "@userplugins/eLock/state";
+import { useBroadcastActive } from "@userplugins/eYayinGorunumu";
+import { classNameFactory } from "@utils/css";
+import { copyWithToast } from "@utils/discord";
+import {
+    ActiveJoinedThreadsStore,
+    ChannelStore,
+    ContextMenuApi,
+    FluxDispatcher,
+    GuildChannelStore,
+    GuildMemberStore,
+    GuildReadStateStore,
+    GuildStore,
+    IconUtils,
+    Menu,
+    NavigationRouter,
+    ReadStateStore,
+    RelationshipStore,
+    SelectedGuildStore,
+    showToast,
+    SortedGuildStore,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    UserGuildSettingsStore,
+    UserStore,
+    useState,
+    useStateFromStores,
+    VoiceStateStore
+} from "@webpack/common";
+import type { CSSProperties, DragEvent, MouseEvent, WheelEvent } from "react";
+
+import {
+    dissolveFolder,
+    FOLDER_COLORS,
+    isFavoriteGuild,
+    mergeGuildsIntoFolder,
+    moveFavoriteGuild,
+    recolorFolder,
+    reconcileLayout,
+    removeGuildFromFolder,
+    renameFolder,
+    reorderDockNode,
+    settings,
+    toggleFavoriteGuild,
+    useDockStore
+} from "./store";
+
+const cl = classNameFactory("vc-edock-");
+
+const DOCK_SETTING_KEYS: ["iconSize", "magnify", "autoHide", "showReportsShortcut"] = [
+    "iconSize", "magnify", "autoHide", "showReportsShortcut"
+];
+const LOCK_KEYS: ["hiddenGuilds", "hiddenChannels"] = ["hiddenGuilds", "hiddenChannels"];
+const MAX_VOICE_CHANNELS = 4;
+const MAX_VOICE_MEMBERS = 6;
+const SERVER_CARD_MAX_WIDTH = 312;
+
+function initials(name: string) {
+    return name
+        .replace(/'s /g, " ")
+        .replace(/\w+/g, word => word[0])
+        .replace(/\s+/g, "")
+        .slice(0, 3) || "?";
+}
+
+interface FolderEntry {
+    id: string;
+    name: string;
+    color: string;
+    guilds: Guild[];
+}
+
+type DockEntry =
+    | { kind: "guild"; key: string; guild: Guild; }
+    | { kind: "folder"; key: string; folder: FolderEntry; };
+
+type DropHint = { targetKey: string; mode: "before" | "after" | "merge"; } | null;
+
+interface VoiceMemberEntry {
+    userId: string;
+    name: string;
+    avatarUrl: string;
+    muted: boolean;
+    deafened: boolean;
+    streaming: boolean;
+    video: boolean;
+}
+
+interface VoiceChannelGroup {
+    id: string;
+    name: string;
+    position: number;
+    members: VoiceMemberEntry[];
+}
+
+interface HoveredTarget {
+    text: string;
+    x: number;
+    cardX: number;
+    guild?: Guild;
+}
+
+function openGuildMenu(event: MouseEvent, guild: Guild, folderId?: string) {
+    event.preventDefault();
+    event.stopPropagation();
+    const favs = useDockStore.getState().guildIds;
+    const favIndex = favs.indexOf(guild.id);
+    const isFav = favIndex !== -1;
+    const hasPin = isPluginEnabled("ELock") && useLock.getState().hasPin;
+
+    ContextMenuApi.openContextMenu(event, () => (
+        <Menu.Menu navId="vc-edock-guild-menu" onClose={ContextMenuApi.closeContextMenu}>
+            <Menu.MenuItem
+                id="vc-edock-fav"
+                label={isFav ? "★ Favorilerden çıkar" : "☆ Favorilere ekle"}
+                action={() => toggleFavoriteGuild(guild.id)}
+            />
+            {isFav && favIndex > 0 ? (
+                <Menu.MenuItem
+                    id="vc-edock-move-left"
+                    label="← Sola taşı"
+                    action={() => moveFavoriteGuild(guild.id, -1)}
+                />
+            ) : null}
+            {isFav && favIndex < favs.length - 1 ? (
+                <Menu.MenuItem
+                    id="vc-edock-move-right"
+                    label="→ Sağa taşı"
+                    action={() => moveFavoriteGuild(guild.id, 1)}
+                />
+            ) : null}
+            {folderId ? (
+                <Menu.MenuItem
+                    id="vc-edock-pop-folder"
+                    label="↗ Klasörden çıkar"
+                    action={() => removeGuildFromFolder(folderId, guild.id)}
+                />
+            ) : null}
+            <Menu.MenuSeparator />
+            <Menu.MenuItem
+                id="vc-edock-copy-id"
+                label="Sunucu ID'sini kopyala"
+                action={() => copyWithToast(guild.id, "Sunucu kimliği kopyalandı.")}
+            />
+            {hasPin ? (
+                <Menu.MenuCheckboxItem
+                    id="vc-edock-elock-hide"
+                    label="Gizle (ELock)"
+                    checked={isListedGuild(guild.id)}
+                    action={() => toggleGuild(guild.id)}
+                />
+            ) : null}
+        </Menu.Menu>
+    ));
+}
+
+function openFolderMenu(event: MouseEvent, folder: FolderEntry, onOpen: () => void) {
+    event.preventDefault();
+    event.stopPropagation();
+
+    ContextMenuApi.openContextMenu(event, () => (
+        <Menu.Menu navId="vc-edock-folder-menu" onClose={ContextMenuApi.closeContextMenu}>
+            <Menu.MenuItem
+                id="vc-edock-folder-open"
+                label="Klasörü düzenle"
+                action={onOpen}
+            />
+            <Menu.MenuSeparator />
+            <Menu.MenuItem
+                id="vc-edock-folder-dissolve"
+                color="danger"
+                label="Klasörü dağıt (sunucuları ayır)"
+                action={() => dissolveFolder(folder.id)}
+            />
+        </Menu.Menu>
+    ));
+}
+
+function HomeGlyph() {
+    return (
+        <svg width={22} height={22} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 3C6.75 3 2.5 6.81 2.5 11.5c0 2.47 1.19 4.7 3.09 6.24L4.7 21l3.77-1.99c1.11.32 2.3.49 3.53.49 5.25 0 9.5-3.81 9.5-8.5S17.25 3 12 3Zm-3.25 9.75a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm3.25 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm3.25 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Z" />
+        </svg>
+    );
+}
+
+function SearchGlyph() {
+    return (
+        <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true">
+            <circle cx={11} cy={11} r={6.5} />
+            <path d="M16 16l4.5 4.5" />
+        </svg>
+    );
+}
+
+function DoubleCheckGlyph() {
+    return (
+        <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M2.5 12.5 7 17l9.5-10" />
+            <path d="m11.5 17 9.5-10" />
+        </svg>
+    );
+}
+
+function markAllServersRead(guilds: Guild[]) {
+    const channels: Array<{ channelId: string; messageId: string; readStateType: number; }> = [];
+    const seen = new Set<string>();
+    let guildCount = 0;
+
+    for (const guild of guilds) {
+        if (isHiddenGuild(guild.id)) continue;
+        const guildChannels = GuildChannelStore.getChannels(guild.id);
+        if (!guildChannels) continue;
+
+        const threadGroups = ActiveJoinedThreadsStore?.getActiveJoinedThreadsForGuild?.(guild.id);
+        const activeThreads = threadGroups
+            ? Object.values(threadGroups).flatMap(group => Object.values(group))
+            : [];
+
+        const rawEntries: Array<{ channel?: { id?: string; }; }> = [
+            ...(guildChannels.SELECTABLE ?? []),
+            ...(guildChannels.VOCAL ?? []),
+            ...activeThreads
+        ];
+
+        let guildHadUnread = false;
+        for (const entry of rawEntries) {
+            const channelId = entry?.channel?.id;
+            if (!channelId || seen.has(channelId) || isHiddenChannel(channelId)) continue;
+            seen.add(channelId);
+
+            if (!ReadStateStore.hasUnread(channelId) && ReadStateStore.getMentionCount(channelId) <= 0) continue;
+            const messageId = ReadStateStore.lastMessageId(channelId);
+            if (!messageId) continue;
+
+            channels.push({
+                channelId,
+                messageId,
+                readStateType: 0
+            });
+            guildHadUnread = true;
+        }
+
+        if (guildHadUnread) guildCount++;
+    }
+
+    if (channels.length === 0) {
+        showToast({ text: "Okunmamış sunucu bildirimi yok." });
+        return;
+    }
+
+    FluxDispatcher.dispatch({
+        type: "BULK_ACK",
+        context: "APP",
+        channels
+    });
+
+    showToast({
+        text: `${guildCount} sunucudaki ${channels.length} kanal okundu olarak işaretlendi.`,
+        variant: "success"
+    });
+}
+
+function SpeakerGlyph({ size = 12 }: { size?: number; }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M11.38 3.08A1 1 0 0 1 12 4v16a1 1 0 0 1-1.62.78L5.65 17H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h2.65l4.73-3.78a1 1 0 0 1 1-.14Zm4.24 4.19a1 1 0 0 1 1.41.05 6.97 6.97 0 0 1 0 9.36 1 1 0 1 1-1.46-1.36 4.97 4.97 0 0 0 0-6.64 1 1 0 0 1 .05-1.41Zm2.84-2.82a1 1 0 0 1 1.41.04 10.97 10.97 0 0 1 0 15.02 1 1 0 1 1-1.45-1.38 8.97 8.97 0 0 0 0-12.26 1 1 0 0 1 .04-1.42Z" />
+        </svg>
+    );
+}
+
+function MutedGlyph() {
+    return (
+        <svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" />
+            <path d="M9 9v3a3 3 0 0 0 5.12 2.12" />
+            <path d="M19 10v2a7 7 0 0 1-12 4.9" />
+            <path d="M5 10v2a7 7 0 0 0 .6 2.84" />
+            <line x1={12} y1={19} x2={12} y2={22} />
+            <line x1={3} y1={3} x2={21} y2={21} />
+        </svg>
+    );
+}
+
+function DeafenedGlyph() {
+    return (
+        <svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 14.37-7.24" />
+            <path d="M21 14v5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z" />
+            <line x1={3} y1={3} x2={21} y2={21} />
+        </svg>
+    );
+}
+
+function VideoGlyph() {
+    return (
+        <svg width={11} height={11} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M4 6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2.17l4.29 2.86A1 1 0 0 0 22 15.86V8.14a1 1 0 0 0-1.71-.83L16 10.17V8a2 2 0 0 0-2-2H4Z" />
+        </svg>
+    );
+}
+
+function Badge({ count, accent }: { count: number; accent?: boolean; }) {
+    if (count <= 0) return null;
+    return <span className={cl("badge", { accent: Boolean(accent) })}>{count > 99 ? "99+" : count}</span>;
+}
+
+function ServerVoiceHoverCard({
+    guild,
+    x,
+    cardX,
+    concealKey
+}: {
+    guild: Guild;
+    x: number;
+    cardX: number;
+    concealKey: string;
+}) {
+    const { hiddenGuilds, hiddenChannels } = lockSettings.use(LOCK_KEYS);
+    const voiceVersion = useStateFromStores([VoiceStateStore], () => VoiceStateStore.getVoiceStateVersion());
+
+    const voicePreview = useMemo(() => {
+        void voiceVersion;
+        void concealKey;
+        void hiddenGuilds;
+        void hiddenChannels;
+        if (isHiddenGuild(guild.id)) return null;
+
+        const states = VoiceStateStore.getVoiceStates(guild.id);
+        if (!states) return null;
+
+        const byChannel = new Map<string, VoiceMemberEntry[]>();
+        let totalUsers = 0;
+
+        for (const state of Object.values(states)) {
+            if (!state?.channelId) continue;
+            if (isHiddenChannel(state.channelId) || isHiddenUser(state.userId)) continue;
+
+            const user = UserStore.getUser(state.userId);
+            const nick = GuildMemberStore.getNick(guild.id, state.userId);
+            const name = nick || user?.globalName || user?.username || "Bilinmeyen";
+            const avatarUrl = user
+                ? user.getAvatarURL(guild.id, 40, false)
+                : IconUtils.getDefaultAvatarURL(state.userId);
+
+            let list = byChannel.get(state.channelId);
+            if (!list) {
+                list = [];
+                byChannel.set(state.channelId, list);
+            }
+            list.push({
+                userId: state.userId,
+                name,
+                avatarUrl,
+                muted: Boolean(state.selfMute || state.mute || state.suppress),
+                deafened: Boolean(state.selfDeaf || state.deaf),
+                streaming: Boolean(state.selfStream || state.stream),
+                video: Boolean(state.selfVideo)
+            });
+            totalUsers++;
+        }
+
+        if (totalUsers === 0) return null;
+
+        const channels: VoiceChannelGroup[] = [];
+        for (const [channelId, members] of byChannel) {
+            const channel = ChannelStore.getChannel(channelId);
+            members.sort((a, b) => a.name.localeCompare(b.name, "tr"));
+            channels.push({
+                id: channelId,
+                name: channel?.name || "Sesli Kanal",
+                position: channel?.position ?? Number.MAX_SAFE_INTEGER,
+                members
+            });
+        }
+
+        channels.sort((a, b) => (a.position - b.position) || (b.members.length - a.members.length));
+
+        return { totalUsers, channels };
+    }, [guild.id, voiceVersion, concealKey, hiddenGuilds, hiddenChannels]);
+
+    if (!voicePreview) {
+        return (
+            <div className={cl("tooltip")} style={{ left: `${x}px` }}>
+                {guild.name}
+            </div>
+        );
+    }
+
+    return (
+        <div
+            className={cl("server-card")}
+            style={{ left: `${cardX}px` }}
+            role="tooltip"
+        >
+            <div className={cl("server-card-header")}>
+                <span className={cl("server-card-title")}>{guild.name}</span>
+                <span className={cl("server-card-pill")}>
+                    <SpeakerGlyph size={11} />
+                    {voicePreview.totalUsers} kişi seste
+                </span>
+            </div>
+
+            <div className={cl("server-card-channels")}>
+                {voicePreview.channels.slice(0, MAX_VOICE_CHANNELS).map(channel => {
+                    const extraMembers = channel.members.length - MAX_VOICE_MEMBERS;
+                    return (
+                        <div key={channel.id} className={cl("voice-channel")}>
+                            <div className={cl("voice-channel-head")}>
+                                <span className={cl("voice-channel-name")}>
+                                    <SpeakerGlyph size={11} />
+                                    <span>{channel.name}</span>
+                                </span>
+                                <span className={cl("voice-channel-count")}>{channel.members.length}</span>
+                            </div>
+                            <div className={cl("voice-members")}>
+                                {channel.members.slice(0, MAX_VOICE_MEMBERS).map(member => (
+                                    <span
+                                        key={member.userId}
+                                        className={cl("voice-chip", { streaming: member.streaming })}
+                                    >
+                                        <img
+                                            className={cl("voice-avatar")}
+                                            src={member.avatarUrl}
+                                            alt=""
+                                            draggable={false}
+                                        />
+                                        <span className={cl("voice-name")}>{member.name}</span>
+                                        {member.streaming ? (
+                                            <span className={cl("voice-live")}>CANLI</span>
+                                        ) : null}
+                                        {member.video ? (
+                                            <span className={cl("voice-state", "voice-video")} aria-hidden="true">
+                                                <VideoGlyph />
+                                            </span>
+                                        ) : null}
+                                        {member.deafened ? (
+                                            <span className={cl("voice-state", "voice-muted")} aria-hidden="true">
+                                                <DeafenedGlyph />
+                                            </span>
+                                        ) : member.muted ? (
+                                            <span className={cl("voice-state", "voice-muted")} aria-hidden="true">
+                                                <MutedGlyph />
+                                            </span>
+                                        ) : null}
+                                    </span>
+                                ))}
+                                {extraMembers > 0 ? (
+                                    <span className={cl("voice-chip", "voice-more")}>
+                                        +{extraMembers}
+                                    </span>
+                                ) : null}
+                            </div>
+                        </div>
+                    );
+                })}
+                {voicePreview.channels.length > MAX_VOICE_CHANNELS ? (
+                    <div className={cl("server-card-more")}>
+                        +{voicePreview.channels.length - MAX_VOICE_CHANNELS} kanal daha
+                    </div>
+                ) : null}
+            </div>
+        </div>
+    );
+}
+
+function GuildIcon({ guild, size, hover }: { guild: Guild; size: number; hover: boolean; }) {
+    const iconUrl = guild.icon
+        ? IconUtils.getGuildIconURL({ id: guild.id, icon: guild.icon, size: Math.max(96, size * 2), canAnimate: hover })
+        : undefined;
+
+    if (iconUrl) {
+        return <img className={cl("img")} src={iconUrl} alt="" draggable={false} />;
+    }
+    return <span className={cl("acronym")}>{initials(guild.name)}</span>;
+}
+
+function FolderIcon({ folder }: { folder: FolderEntry; }) {
+    return (
+        <div
+            className={cl("folder-grid")}
+            style={{ "--edock-folder-color": folder.color } as CSSProperties}
+        >
+            {folder.guilds.slice(0, 4).map(guild => {
+                const iconUrl = guild.icon
+                    ? IconUtils.getGuildIconURL({ id: guild.id, icon: guild.icon, size: 48, canAnimate: false })
+                    : undefined;
+                return iconUrl
+                    ? <img key={guild.id} className={cl("folder-mini")} src={iconUrl} alt="" draggable={false} />
+                    : <span key={guild.id} className={cl("folder-mini", "folder-mini-text")}>{initials(guild.name).slice(0, 2)}</span>;
+            })}
+        </div>
+    );
+}
+
+function useInboxUnread() {
+    const reports = useInbox(s => s.reports);
+    const lastSeen = useInbox(s => s.lastSeen);
+    return useMemo(() => {
+        let count = 0;
+        for (const report of reports) if (isUnread(report, lastSeen)) count++;
+        return count;
+    }, [reports, lastSeen]);
+}
+
+function DockInner() {
+    const { iconSize, magnify, autoHide, showReportsShortcut } = settings.use(DOCK_SETTING_KEYS);
+    const favoriteIds = useDockStore(s => s.guildIds);
+    const savedLayout = useDockStore(s => s.layout);
+    const concealKey = useConcealKey();
+    lockSettings.use(LOCK_KEYS);
+    const broadcast = useBroadcastActive();
+    const inboxEnabled = isPluginEnabled("EInbox");
+    const inboxUnread = useInboxUnread();
+
+    const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+    const [hoveredLabel, setHoveredLabel] = useState<HoveredTarget | null>(null);
+    const [openFolder, setOpenFolder] = useState<{ id: string; x: number; } | null>(null);
+    const [editingName, setEditingName] = useState("");
+    const [draggingKey, setDraggingKey] = useState<string | null>(null);
+    const [dropHint, setDropHint] = useState<DropHint>(null);
+    const [revealed, setRevealed] = useState(false);
+    const [pathname, setPathname] = useState(() => location.pathname);
+    const [hasCustomHomeIcon, setHasCustomHomeIcon] = useState(false);
+
+    useEffect(() => {
+        const checkHomeIcon = () => {
+            const val = getComputedStyle(document.documentElement).getPropertyValue("--home-icon").trim();
+            setHasCustomHomeIcon(val.startsWith("url("));
+        };
+        checkHomeIcon();
+        const timer = setTimeout(checkHomeIcon, 1500);
+        return () => clearTimeout(timer);
+    }, []);
+
+    const dockRef = useRef<HTMLDivElement>(null);
+    const scrollRef = useRef<HTMLDivElement>(null);
+    const popoutRef = useRef<HTMLDivElement>(null);
+    const itemEls = useRef(new Map<string, HTMLButtonElement>());
+    const rafRef = useRef(0);
+    const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+    useEffect(() => {
+        const syncPath = () => setPathname(location.pathname);
+        window.addEventListener("popstate", syncPath);
+        window.navigation?.addEventListener("currententrychange", syncPath);
+        return () => {
+            window.removeEventListener("popstate", syncPath);
+            window.navigation?.removeEventListener("currententrychange", syncPath);
+        };
+    }, []);
+
+    const selectedGuildId = useStateFromStores([SelectedGuildStore], () => SelectedGuildStore.getGuildId());
+    const roots = useStateFromStores([SortedGuildStore, GuildStore], () => SortedGuildStore.getGuildsTree().getRoots());
+    const allGuildIds = useStateFromStores([SortedGuildStore, GuildStore], () => SortedGuildStore.getFlattenedGuildIds());
+    const dmMentions = useStateFromStores(
+        [GuildReadStateStore, RelationshipStore],
+        () => GuildReadStateStore.getPrivateChannelMentionCount() + RelationshipStore.getPendingCount()
+    );
+    const readSentinel = useStateFromStores(
+        [GuildReadStateStore, UserGuildSettingsStore],
+        () => GuildReadStateStore.getStoreChangeSentinel()
+    );
+
+    const { favorites, regular, folderMap, visibleGuilds } = useMemo(() => {
+        void concealKey;
+        const favSet = new Set(favoriteIds);
+        const favGuilds: Guild[] = [];
+        const regEntries: DockEntry[] = [];
+        const folders = new Map<string, FolderEntry>();
+        const allVisible: Guild[] = [];
+        const seenVisible = new Set<string>();
+        const trackVisible = (g: Guild) => {
+            if (seenVisible.has(g.id)) return;
+            seenVisible.add(g.id);
+            allVisible.push(g);
+        };
+
+        for (const id of favoriteIds) {
+            if (isHiddenGuild(id)) continue;
+            const guild = GuildStore.getGuild(id);
+            if (guild) {
+                favGuilds.push(guild);
+                trackVisible(guild);
+            }
+        }
+
+        const reconciled = reconcileLayout(savedLayout, allGuildIds, roots);
+        for (const node of reconciled) {
+            if (node.kind === "guild") {
+                if (favSet.has(node.id) || isHiddenGuild(node.id)) continue;
+                const guild = GuildStore.getGuild(node.id);
+                if (guild) {
+                    regEntries.push({ kind: "guild", key: `guild:${guild.id}`, guild });
+                    trackVisible(guild);
+                }
+            } else {
+                const guilds = node.guildIds
+                    .filter(id => !favSet.has(id) && !isHiddenGuild(id))
+                    .map(id => GuildStore.getGuild(id))
+                    .filter((g): g is Guild => Boolean(g));
+                for (const g of guilds) trackVisible(g);
+                if (guilds.length >= 2) {
+                    const folder: FolderEntry = {
+                        id: node.id,
+                        name: node.name,
+                        color: node.color,
+                        guilds
+                    };
+                    folders.set(node.id, folder);
+                    regEntries.push({ kind: "folder", key: `folder:${node.id}`, folder });
+                } else if (guilds.length === 1) {
+                    regEntries.push({ kind: "guild", key: `guild:${guilds[0].id}`, guild: guilds[0] });
+                }
+            }
+        }
+
+        return { favorites: favGuilds, regular: regEntries, folderMap: folders, visibleGuilds: allVisible };
+    }, [savedLayout, allGuildIds, roots, favoriteIds, concealKey]);
+
+    const { guildStatus, unreadGuildCount } = useMemo(() => {
+        void readSentinel;
+        const map = new Map<string, { unread: boolean; mentions: number; }>();
+        let unreadTotal = 0;
+        for (const guild of visibleGuilds) {
+            const muted = UserGuildSettingsStore.isMuted(guild.id);
+            const mentions = GuildReadStateStore.getMentionCount(guild.id);
+            const unread = !muted && GuildReadStateStore.hasUnread(guild.id);
+            map.set(guild.id, { unread, mentions });
+            if (unread || mentions > 0) unreadTotal++;
+        }
+        return { guildStatus: map, unreadGuildCount: unreadTotal };
+    }, [visibleGuilds, readSentinel]);
+
+    const activeFolder = openFolder ? folderMap.get(openFolder.id) : undefined;
+
+    useEffect(() => {
+        if (activeFolder) setEditingName(activeFolder.name);
+    }, [activeFolder?.id, activeFolder?.name]);
+
+    useEffect(() => {
+        if (!openFolder) return;
+        const onPointerDown = (event: PointerEvent) => {
+            const target = event.target as Node | null;
+            if (popoutRef.current?.contains(target) || dockRef.current?.contains(target)) return;
+            setOpenFolder(null);
+        };
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") setOpenFolder(null);
+        };
+        window.addEventListener("pointerdown", onPointerDown, true);
+        window.addEventListener("keydown", onKeyDown);
+        return () => {
+            window.removeEventListener("pointerdown", onPointerDown, true);
+            window.removeEventListener("keydown", onKeyDown);
+        };
+    }, [openFolder]);
+
+    const resetMagnify = useCallback(() => {
+        cancelAnimationFrame(rafRef.current);
+        for (const el of itemEls.current.values()) {
+            if (el.dataset.edockScaled === "1") {
+                el.style.setProperty("--edock-scale", "1");
+                el.style.setProperty("--edock-lift", "0px");
+                el.dataset.edockScaled = "0";
+            }
+        }
+    }, []);
+
+    const updateMagnify = useCallback((clientX: number) => {
+        if (!magnify || draggingKey) return;
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = requestAnimationFrame(() => {
+            const radius = iconSize * 2.4;
+            const measurements: Array<{ el: HTMLButtonElement; center: number; }> = [];
+            // Pass 1: batch all DOM geometry reads to avoid layout thrashing
+            for (const el of itemEls.current.values()) {
+                const rect = el.getBoundingClientRect();
+                measurements.push({ el, center: rect.left + rect.width / 2 });
+            }
+            // Pass 2: batch all style writes
+            for (const { el, center } of measurements) {
+                const dist = Math.abs(clientX - center);
+                if (dist >= radius) {
+                    if (el.dataset.edockScaled === "1") {
+                        el.style.setProperty("--edock-scale", "1");
+                        el.style.setProperty("--edock-lift", "0px");
+                        el.dataset.edockScaled = "0";
+                    }
+                } else {
+                    const t = Math.cos((dist / radius) * (Math.PI / 2));
+                    const curve = t * t;
+                    const scale = 1 + 0.36 * curve;
+                    const lift = -(11 * curve);
+                    el.style.setProperty("--edock-scale", scale.toFixed(3));
+                    el.style.setProperty("--edock-lift", `${lift.toFixed(1)}px`);
+                    el.dataset.edockScaled = "1";
+                }
+            }
+        });
+    }, [magnify, iconSize, draggingKey]);
+
+    useEffect(() => () => {
+        cancelAnimationFrame(rafRef.current);
+        clearTimeout(hideTimer.current);
+    }, []);
+
+    const registerItem = (key: string) => (el: HTMLButtonElement | null) => {
+        if (el) itemEls.current.set(key, el);
+        else itemEls.current.delete(key);
+    };
+
+    const showLabel = (key: string, text: string, el: HTMLElement | null, guild?: Guild) => {
+        setHoveredKey(key);
+        if (!el || !dockRef.current) return;
+        const rect = el.getBoundingClientRect();
+        const dockRect = dockRef.current.getBoundingClientRect();
+        const rawViewportX = rect.left + rect.width / 2;
+        const rawX = rawViewportX - dockRect.left;
+
+        const margin = 12;
+        const halfCard = Math.min(SERVER_CARD_MAX_WIDTH / 2, Math.max(0, (window.innerWidth - margin * 2) / 2));
+        const minViewportX = margin + halfCard;
+        const maxViewportX = window.innerWidth - margin - halfCard;
+        const clampedViewportX = minViewportX <= maxViewportX
+            ? Math.max(minViewportX, Math.min(maxViewportX, rawViewportX))
+            : window.innerWidth / 2;
+        const cardX = clampedViewportX - dockRect.left;
+
+        setHoveredLabel({ text, x: rawX, cardX, guild });
+    };
+
+    const clearHover = () => {
+        setHoveredKey(null);
+        setHoveredLabel(null);
+        resetMagnify();
+        if (autoHide && !openFolder) {
+            clearTimeout(hideTimer.current);
+            hideTimer.current = setTimeout(() => setRevealed(false), 320);
+        }
+    };
+
+    const enterDock = () => {
+        clearTimeout(hideTimer.current);
+        if (autoHide) setRevealed(true);
+    };
+
+    const onWheel = (event: WheelEvent<HTMLDivElement>) => {
+        const scroller = scrollRef.current;
+        if (!scroller || scroller.scrollWidth <= scroller.clientWidth) return;
+        if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+            scroller.scrollLeft += event.deltaY;
+            event.preventDefault();
+        }
+    };
+
+    const startDrag = (key: string) => (event: DragEvent<HTMLElement>) => {
+        event.dataTransfer.setData("text/plain", key);
+        event.dataTransfer.effectAllowed = "move";
+        setDraggingKey(key);
+        setHoveredLabel(null);
+        resetMagnify();
+    };
+
+    const endDrag = () => {
+        setDraggingKey(null);
+        setDropHint(null);
+    };
+
+    const handleDragOver = (targetKey: string, allowMerge: boolean) => (event: DragEvent<HTMLElement>) => {
+        if (!draggingKey || draggingKey === targetKey) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        const rect = event.currentTarget.getBoundingClientRect();
+        const ratio = (event.clientX - rect.left) / Math.max(1, rect.width);
+        const sourceIsGuild = draggingKey.startsWith("guild:");
+        const mode: "before" | "after" | "merge" =
+            allowMerge && sourceIsGuild && ratio > 0.22 && ratio < 0.78
+                ? "merge"
+                : ratio < 0.5 ? "before" : "after";
+        setDropHint(prev => prev?.targetKey === targetKey && prev.mode === mode ? prev : { targetKey, mode });
+    };
+
+    const handleDrop = (targetKey: string) => (event: DragEvent<HTMLElement>) => {
+        event.preventDefault();
+        const sourceKey = draggingKey || event.dataTransfer.getData("text/plain");
+        const mode = dropHint?.targetKey === targetKey ? dropHint.mode : "after";
+        endDrag();
+        if (!sourceKey || sourceKey === targetKey) return;
+
+        if (mode === "merge" && sourceKey.startsWith("guild:")) {
+            mergeGuildsIntoFolder(sourceKey.slice("guild:".length), targetKey);
+            setOpenFolder(null);
+        } else {
+            reorderDockNode(sourceKey, targetKey, mode === "before" ? "before" : "after");
+        }
+    };
+
+    const onInbox = pathname === INBOX_ROUTE;
+    const onHome = !selectedGuildId && !onInbox;
+    const dockStyle = { "--edock-icon": `${iconSize}px` } as CSSProperties;
+
+    const renderGuildButton = (guild: Guild, key: string, favorite: boolean) => {
+        const active = selectedGuildId === guild.id;
+        const status = guildStatus.get(guild.id);
+        const mentions = status?.mentions ?? 0;
+        const unread = Boolean(status?.unread);
+        const isHovered = hoveredKey === key;
+        const isDropTarget = dropHint?.targetKey === key;
+
+        return (
+            <button
+                key={key}
+                ref={registerItem(key)}
+                type="button"
+                draggable={!favorite}
+                className={cl("item", {
+                    active,
+                    unread: unread && !active,
+                    favorite,
+                    dragging: draggingKey === key,
+                    "drop-merge": isDropTarget && dropHint?.mode === "merge",
+                    "drop-before": isDropTarget && dropHint?.mode === "before",
+                    "drop-after": isDropTarget && dropHint?.mode === "after"
+                })}
+                aria-label={guild.name}
+                onClick={() => {
+                    setOpenFolder(null);
+                    NavigationRouter.transitionToGuild(guild.id);
+                }}
+                onContextMenu={event => openGuildMenu(event, guild)}
+                onDragStart={!favorite ? startDrag(key) : undefined}
+                onDragEnd={!favorite ? endDrag : undefined}
+                onDragOver={!favorite ? handleDragOver(key, true) : undefined}
+                onDrop={!favorite ? handleDrop(key) : undefined}
+                onMouseEnter={event => showLabel(key, guild.name, event.currentTarget, guild)}
+                onFocus={event => showLabel(key, guild.name, event.currentTarget, guild)}
+                onBlur={() => setHoveredLabel(null)}
+            >
+                <span className={cl("icon-box")}>
+                    <GuildIcon guild={guild} size={iconSize} hover={isHovered} />
+                </span>
+                {favorite ? <span className={cl("star-pip")} aria-hidden="true">★</span> : null}
+                <Badge count={mentions} />
+                <span className={cl("dot", { active, unread: unread && !active })} aria-hidden="true" />
+            </button>
+        );
+    };
+
+    return (
+        <>
+            {autoHide ? (
+                <div
+                    className={cl("hotzone")}
+                    onMouseEnter={enterDock}
+                    aria-hidden="true"
+                />
+            ) : null}
+
+            <div
+                ref={dockRef}
+                className={cl("wrap", { autohide: autoHide, revealed: !autoHide || revealed || Boolean(openFolder) })}
+                style={dockStyle}
+                onMouseEnter={enterDock}
+                onPointerMove={event => updateMagnify(event.clientX)}
+                onMouseLeave={clearHover}
+            >
+                {hoveredLabel && !openFolder && !draggingKey ? (
+                    hoveredLabel.guild && !broadcast ? (
+                        <ServerVoiceHoverCard
+                            guild={hoveredLabel.guild}
+                            x={hoveredLabel.x}
+                            cardX={hoveredLabel.cardX}
+                            concealKey={concealKey}
+                        />
+                    ) : (
+                        <div className={cl("tooltip")} style={{ left: `${hoveredLabel.x}px` }}>
+                            {hoveredLabel.text}
+                        </div>
+                    )
+                ) : null}
+
+                {draggingKey ? (
+                    <div className={cl("drag-hint")}>
+                        Klasör yapmak için sunucunun ortasına bırak · Sıralamak için kenarına bırak
+                    </div>
+                ) : null}
+
+                {activeFolder && openFolder ? (
+                    <div
+                        ref={popoutRef}
+                        className={cl("popout")}
+                        style={{ left: `${openFolder.x}px` }}
+                        role="dialog"
+                        aria-label={activeFolder.name}
+                    >
+                        <div className={cl("popout-header")}>
+                            <span className={cl("popout-dot")} style={{ backgroundColor: activeFolder.color }} />
+                            <input
+                                className={cl("popout-name-input")}
+                                value={editingName}
+                                maxLength={32}
+                                aria-label="Klasör adı"
+                                onChange={event => setEditingName(event.target.value)}
+                                onBlur={() => renameFolder(activeFolder.id, editingName)}
+                                onKeyDown={event => {
+                                    if (event.key === "Enter") {
+                                        renameFolder(activeFolder.id, editingName);
+                                        event.currentTarget.blur();
+                                    }
+                                }}
+                            />
+                            <span className={cl("popout-count")}>{activeFolder.guilds.length}</span>
+                        </div>
+
+                        <div className={cl("popout-colors")}>
+                            {FOLDER_COLORS.map(color => (
+                                <button
+                                    key={color}
+                                    type="button"
+                                    className={cl("color-dot", { active: activeFolder.color === color })}
+                                    style={{ backgroundColor: color }}
+                                    aria-label="Klasör rengi"
+                                    onClick={() => recolorFolder(activeFolder.id, color)}
+                                />
+                            ))}
+                        </div>
+
+                        <div className={cl("popout-grid")}>
+                            {activeFolder.guilds.map(guild => {
+                                const active = selectedGuildId === guild.id;
+                                const status = guildStatus.get(guild.id);
+                                const isFav = isFavoriteGuild(guild.id);
+                                return (
+                                    <div key={guild.id} className={cl("popout-guild-wrap")}>
+                                        <button
+                                            type="button"
+                                            className={cl("popout-guild", { active })}
+                                            onClick={() => {
+                                                setOpenFolder(null);
+                                                NavigationRouter.transitionToGuild(guild.id);
+                                            }}
+                                            onContextMenu={event => openGuildMenu(event, guild, activeFolder.id)}
+                                        >
+                                            <span className={cl("popout-icon")}>
+                                                <GuildIcon guild={guild} size={44} hover={false} />
+                                                {isFav ? <span className={cl("star-pip")} aria-hidden="true">★</span> : null}
+                                                <Badge count={status?.mentions ?? 0} />
+                                            </span>
+                                            <span className={cl("popout-name")}>{guild.name}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={cl("popout-eject")}
+                                            title="Klasörden çıkar"
+                                            aria-label="Klasörden çıkar"
+                                            onClick={event => {
+                                                event.stopPropagation();
+                                                removeGuildFromFolder(activeFolder.id, guild.id);
+                                                if (activeFolder.guilds.length <= 2) setOpenFolder(null);
+                                            }}
+                                        >
+                                            ↗
+                                        </button>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                ) : null}
+
+                <nav className={cl("dock")} aria-label="Ewog Sunucu Dock">
+                    <button
+                        ref={registerItem("home")}
+                        type="button"
+                        className={cl("item", "home", { active: onHome })}
+                        aria-label="Direkt Mesajlar"
+                        onClick={() => {
+                            setOpenFolder(null);
+                            NavigationRouter.transitionTo("/channels/@me");
+                        }}
+                        onMouseEnter={event => showLabel("home", "Direkt Mesajlar", event.currentTarget)}
+                        onFocus={event => showLabel("home", "Direkt Mesajlar", event.currentTarget)}
+                        onBlur={() => setHoveredLabel(null)}
+                    >
+                        <span className={cl("icon-box", "home-box", { "custom-home": hasCustomHomeIcon })}>
+                            {hasCustomHomeIcon ? null : <HomeGlyph />}
+                        </span>
+                        {!broadcast ? <Badge count={dmMentions} /> : null}
+                        <span className={cl("dot", { active: onHome })} aria-hidden="true" />
+                    </button>
+
+                    {inboxEnabled && showReportsShortcut ? (
+                        <button
+                            ref={registerItem("reports")}
+                            type="button"
+                            className={cl("item", "reports", { active: onInbox })}
+                            aria-label="Ewog Raporları"
+                            onClick={() => {
+                                setOpenFolder(null);
+                                NavigationRouter.transitionTo(INBOX_ROUTE);
+                            }}
+                            onMouseEnter={event => showLabel("reports", "Ewog Raporları", event.currentTarget)}
+                            onFocus={event => showLabel("reports", "Ewog Raporları", event.currentTarget)}
+                            onBlur={() => setHoveredLabel(null)}
+                        >
+                            <span className={cl("icon-box", "reports-box")}>E</span>
+                            {!broadcast ? <Badge count={inboxUnread} /> : null}
+                            <span className={cl("dot", { active: onInbox })} aria-hidden="true" />
+                        </button>
+                    ) : null}
+
+                    <button
+                        ref={registerItem("read-all")}
+                        type="button"
+                        className={cl("item", "readall", { "has-unread": unreadGuildCount > 0 })}
+                        aria-label={unreadGuildCount > 0
+                            ? `Tüm sunucuları okundu yap (${unreadGuildCount} okunmamış)`
+                            : "Tüm sunucular okundu"}
+                        onClick={() => {
+                            setOpenFolder(null);
+                            markAllServersRead(visibleGuilds);
+                        }}
+                        onMouseEnter={event => showLabel(
+                            "read-all",
+                            unreadGuildCount > 0
+                                ? `Tümünü Okundu Yap (${unreadGuildCount} sunucu)`
+                                : "Tüm sunucular okundu",
+                            event.currentTarget
+                        )}
+                        onFocus={event => showLabel(
+                            "read-all",
+                            unreadGuildCount > 0
+                                ? `Tümünü Okundu Yap (${unreadGuildCount} sunucu)`
+                                : "Tüm sunucular okundu",
+                            event.currentTarget
+                        )}
+                        onBlur={() => setHoveredLabel(null)}
+                    >
+                        <span className={cl("icon-box", "readall-box")}>
+                            <DoubleCheckGlyph />
+                        </span>
+                        {!broadcast && unreadGuildCount > 0 ? <Badge count={unreadGuildCount} accent /> : null}
+                    </button>
+
+                    <span className={cl("divider")} aria-hidden="true" />
+
+                    <div ref={scrollRef} className={cl("scroll")} onWheel={onWheel}>
+                        {favorites.length ? (
+                            <>
+                                {favorites.map(guild => renderGuildButton(guild, `fav:${guild.id}`, true))}
+                                {regular.length ? <span className={cl("divider", "subtle")} aria-hidden="true" /> : null}
+                            </>
+                        ) : null}
+
+                        {regular.map(entry => {
+                            if (entry.kind === "guild") {
+                                return renderGuildButton(entry.guild, entry.key, false);
+                            }
+                            const { folder } = entry;
+                            const hasSelected = folder.guilds.some(g => g.id === selectedGuildId);
+                            let folderMentions = 0;
+                            let folderUnread = false;
+                            for (const g of folder.guilds) {
+                                const st = guildStatus.get(g.id);
+                                if (!st) continue;
+                                folderMentions += st.mentions;
+                                if (st.unread) folderUnread = true;
+                            }
+                            const isOpen = openFolder?.id === folder.id;
+                            const isDropTarget = dropHint?.targetKey === entry.key;
+
+                            const toggleFolder = (targetEl: HTMLElement) => {
+                                if (isOpen) {
+                                    setOpenFolder(null);
+                                    return;
+                                }
+                                const rect = targetEl.getBoundingClientRect();
+                                const dockRect = dockRef.current?.getBoundingClientRect();
+                                const rawX = dockRect ? rect.left + rect.width / 2 - dockRect.left : 0;
+                                const clampedX = dockRect ? Math.max(150, Math.min(dockRect.width - 150, rawX)) : rawX;
+                                setOpenFolder({ id: folder.id, x: clampedX });
+                                setHoveredLabel(null);
+                            };
+
+                            return (
+                                <button
+                                    key={entry.key}
+                                    ref={registerItem(entry.key)}
+                                    type="button"
+                                    draggable
+                                    className={cl("item", "folder", {
+                                        active: hasSelected || isOpen,
+                                        unread: folderUnread && !hasSelected,
+                                        dragging: draggingKey === entry.key,
+                                        "drop-merge": isDropTarget && dropHint?.mode === "merge",
+                                        "drop-before": isDropTarget && dropHint?.mode === "before",
+                                        "drop-after": isDropTarget && dropHint?.mode === "after"
+                                    })}
+                                    aria-label={folder.name}
+                                    aria-expanded={isOpen}
+                                    onClick={event => toggleFolder(event.currentTarget)}
+                                    onContextMenu={event => openFolderMenu(event, folder, () => toggleFolder(event.currentTarget))}
+                                    onDragStart={startDrag(entry.key)}
+                                    onDragEnd={endDrag}
+                                    onDragOver={handleDragOver(entry.key, true)}
+                                    onDrop={handleDrop(entry.key)}
+                                    onMouseEnter={event => showLabel(entry.key, `${folder.name} (${folder.guilds.length})`, event.currentTarget)}
+                                    onFocus={event => showLabel(entry.key, `${folder.name} (${folder.guilds.length})`, event.currentTarget)}
+                                    onBlur={() => setHoveredLabel(null)}
+                                >
+                                    <span className={cl("icon-box", "folder-box")} style={{ "--edock-folder-color": folder.color } as CSSProperties}>
+                                        <FolderIcon folder={folder} />
+                                    </span>
+                                    <Badge count={folderMentions} />
+                                    <span className={cl("dot", { active: hasSelected || isOpen, unread: folderUnread && !hasSelected })} aria-hidden="true" />
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <span className={cl("divider")} aria-hidden="true" />
+
+                    <button
+                        ref={registerItem("switcher")}
+                        type="button"
+                        className={cl("item", "utility")}
+                        aria-label="Hızlı geçiş (Ctrl+K)"
+                        onClick={() => {
+                            setOpenFolder(null);
+                            FluxDispatcher.dispatch({ type: "QUICKSWITCHER_SHOW" });
+                        }}
+                        onMouseEnter={event => showLabel("switcher", "Hızlı geçiş · Ctrl+K", event.currentTarget)}
+                        onFocus={event => showLabel("switcher", "Hızlı geçiş · Ctrl+K", event.currentTarget)}
+                        onBlur={() => setHoveredLabel(null)}
+                    >
+                        <span className={cl("icon-box", "utility-box")}>
+                            <SearchGlyph />
+                        </span>
+                    </button>
+                </nav>
+            </div>
+        </>
+    );
+}
+
+export const Dock = ErrorBoundary.wrap(DockInner, { noop: true });

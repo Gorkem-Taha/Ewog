@@ -4,6 +4,7 @@ import { app, net, protocol } from "electron";
 import { join } from "path";
 import { pathToFileURL } from "url";
 
+import { getBackgroundMediaPath } from "./backgroundMedia";
 import { initCsp } from "./csp";
 import { RendererSettings } from "./settings";
 import { IS_VANILLA, THEMES_DIR } from "./utils/constants";
@@ -12,10 +13,23 @@ import { installExt } from "./utils/extensions";
 
 if (!IS_VANILLA && !IS_EXTENSION) {
     app.whenReady().then(() => {
-        protocol.handle("ewog", ({ url: unsafeUrl }) => {
-            let url = decodeURI(unsafeUrl).slice("ewog://".length).replace(/\?v=\d+$/, "");
+        protocol.handle("ewog", req => {
+            const { url: unsafeUrl } = req;
+            let url = decodeURI(unsafeUrl).slice("ewog://".length).replace(/\?[^#]*$/, "");
 
             if (url.endsWith("/")) url = url.slice(0, -1);
+
+            if (url === "/background") {
+                const mediaPath = getBackgroundMediaPath();
+                if (!mediaPath) {
+                    return new Response(null, { status: 404 });
+                }
+                const range = req.headers.get("range");
+                return net.fetch(
+                    pathToFileURL(mediaPath).toString(),
+                    range ? { headers: { range } } : undefined
+                );
+            }
 
             if (url.startsWith("/themes/")) {
                 const theme = url.slice("/themes/".length);

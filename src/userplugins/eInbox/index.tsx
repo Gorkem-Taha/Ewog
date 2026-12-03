@@ -1,5 +1,6 @@
 import "./style.css";
 
+import { addSurfacePropsProvider, notifySurfaceClassesChanged } from "@api/SurfaceClasses";
 import { EwogDevs } from "@utils/constants";
 import definePlugin from "@utils/types";
 
@@ -8,11 +9,18 @@ import { loadInbox, ROUTE, settings } from "./store";
 
 export { addReport, type Category, type NewReport, type ReportMember, type Tone } from "./store";
 
+let cleanupSidebar: (() => void) | undefined;
+
+function syncSidebar() {
+    notifySurfaceClassesChanged("sidebar");
+}
+
 export default definePlugin({
     name: "EInbox",
-    description: "Ewog eklentilerinin raporlarını yerelde saklar ve DM listesindeki Ewog Raporları sayfasında kategorilere ayrılmış sohbetler olarak gösterir.",
+    description: "Ewog eklentilerinin raporlarını yerelde saklar ve Ewog Raporları sayfasında kategorilere ayrılmış sohbetler olarak gösterir.",
     tags: ["Notifications", "Utility"],
     authors: [EwogDevs.OWog],
+    dependencies: ["SurfaceClassesAPI"],
     settings,
 
     patches: [
@@ -46,7 +54,26 @@ export default definePlugin({
         }
     ],
 
-    start: loadInbox,
+    flux: {
+        CHANNEL_SELECT: syncSidebar
+    },
+
+    start() {
+        cleanupSidebar = addSurfacePropsProvider("sidebar", () => ({
+            "data-einbox-hide-sidebar": location.pathname === ROUTE ? "true" : undefined
+        }));
+        window.addEventListener("popstate", syncSidebar);
+        window.navigation?.addEventListener("currententrychange", syncSidebar);
+        syncSidebar();
+        return loadInbox();
+    },
+
+    stop() {
+        window.removeEventListener("popstate", syncSidebar);
+        window.navigation?.removeEventListener("currententrychange", syncSidebar);
+        cleanupSidebar?.();
+        cleanupSidebar = undefined;
+    },
 
     renderInboxLink,
     renderInboxPage

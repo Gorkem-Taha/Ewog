@@ -26,9 +26,10 @@ interface PinFormProps {
     submitText: string;
     onSuccess(): void;
     onCancel?(): void;
+    onFail?(): void;
 }
 
-function PinForm({ submitText, onSuccess, onCancel }: PinFormProps) {
+function PinForm({ submitText, onSuccess, onCancel, onFail }: PinFormProps) {
     const [pin, setPin] = useState("");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
@@ -43,6 +44,15 @@ function PinForm({ submitText, onSuccess, onCancel }: PinFormProps) {
         return () => input.removeEventListener("blur", keepFocus);
     }, []);
 
+    useEffect(() => {
+        if (!onCancel) return;
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === "Escape") onCancel();
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [onCancel]);
+
     const submit = async () => {
         if (!pin || busy) return;
         setBusy(true);
@@ -50,6 +60,7 @@ function PinForm({ submitText, onSuccess, onCancel }: PinFormProps) {
         setBusy(false);
         setPin("");
         if (ok) return onSuccess();
+        onFail?.();
         const wait = blockedSeconds();
         setError(wait ? `Çok fazla yanlış deneme. ${wait} saniye sonra tekrar dene.` : "PIN yanlış.");
     };
@@ -62,11 +73,11 @@ function PinForm({ submitText, onSuccess, onCancel }: PinFormProps) {
                 type="password"
                 autoComplete="off"
                 value={pin}
-                onChange={e => setPin(e.currentTarget.value)}
-                placeholder="PIN"
+                onChange={e => { setPin(e.currentTarget.value); if (error) setError(""); }}
+                placeholder="PIN kodunu gir"
                 maxLength={32}
             />
-            {error ? <div className={cl("error")}>{error}</div> : null}
+            {error ? <div className={cl("error")} role="alert">{error}</div> : null}
             <div className={cl("buttons")}>
                 {onCancel ? <Button variant="secondary" type="button" onClick={onCancel}>Vazgeç</Button> : null}
                 <Button type="submit" disabled={!pin || busy}>{submitText}</Button>
@@ -76,14 +87,20 @@ function PinForm({ submitText, onSuccess, onCancel }: PinFormProps) {
 }
 
 function LockScreen() {
+    const [shaking, setShaking] = useState(false);
+    const triggerShake = () => {
+        setShaking(false);
+        requestAnimationFrame(() => setShaking(true));
+    };
+
     return (
         <div className={cl("screen")}>
-            <div className={cl("card")}>
+            <div className={cl("card", { shake: shaking })} onAnimationEnd={() => setShaking(false)}>
                 <div className={cl("badge")}><LockIcon size={34} /></div>
                 <div className={cl("title")}>Ewog kilitli</div>
-                <div className={cl("subtitle")}>Devam etmek için PIN'ini gir.</div>
-                <PinForm submitText="Kilidi aç" onSuccess={unlock} />
-                <div className={cl("hint")}>PIN'ini unuttuysan Ewog'u kapatıp ayar dosyasından ELock'u devre dışı bırakman gerekir.</div>
+                <div className={cl("subtitle")}>Devam etmek için PIN kodunu gir.</div>
+                <PinForm submitText="Kilidi aç" onSuccess={unlock} onFail={triggerShake} />
+                <div className={cl("hint")}>PIN'ini unuttuysan Ewog'u kapatıp ayar dosyasından ELock'u devre dışı bırakabilirsin.</div>
             </div>
         </div>
     );
@@ -91,6 +108,7 @@ function LockScreen() {
 
 function PromptScreen() {
     const prompt = useLock(s => s.prompt);
+    const [shaking, setShaking] = useState(false);
     if (!prompt) return null;
 
     const finish = (ok: boolean) => {
@@ -98,13 +116,18 @@ function PromptScreen() {
         prompt.resolve(ok);
     };
 
+    const triggerShake = () => {
+        setShaking(false);
+        requestAnimationFrame(() => setShaking(true));
+    };
+
     return (
         <div className={cl("screen", "dim")} onClick={e => e.target === e.currentTarget && finish(false)}>
-            <div className={cl("card")}>
+            <div className={cl("card", { shake: shaking })} onAnimationEnd={() => setShaking(false)}>
                 <div className={cl("badge")}><LockIcon size={28} /></div>
                 <div className={cl("title")}>{prompt.title}</div>
                 <div className={cl("subtitle")}>{prompt.body}</div>
-                <PinForm submitText="Onayla" onSuccess={() => finish(true)} onCancel={() => finish(false)} />
+                <PinForm submitText="Onayla" onSuccess={() => finish(true)} onCancel={() => finish(false)} onFail={triggerShake} />
             </div>
         </div>
     );

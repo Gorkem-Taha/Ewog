@@ -65,6 +65,8 @@ export interface Report {
     messageId?: string;
     roleIds?: string[];
     avatarUrl?: string;
+    previewImageUrl?: string;
+    previousImageUrl?: string;
     jump?: string;
 }
 

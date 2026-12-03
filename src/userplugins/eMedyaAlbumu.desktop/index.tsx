@@ -44,6 +44,26 @@ function clearPointer() {
     hasPointer = false;
 }
 
+export async function saveUrlToAlbum(url: string, albumId?: string): Promise<boolean> {
+    if (saving) return false;
+    saving = true;
+    try {
+        const result = await native().saveMedia(albumId ?? settings.store.activeAlbum, url);
+        if (!result.success) {
+            failure(result.error);
+            return false;
+        }
+        refresh();
+        showToast({ text: `${result.data} albümüne kaydedildi.`, variant: "success" });
+        return true;
+    } catch {
+        failure("Medya kaydedilemedi.");
+        return false;
+    } finally {
+        saving = false;
+    }
+}
+
 function saveShortcut(event: KeyboardEvent) {
     if (!hasPointer || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || event.code !== "KeyX" || event.isComposing) return;
     const active = document.activeElement;

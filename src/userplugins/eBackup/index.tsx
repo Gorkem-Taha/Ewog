@@ -21,7 +21,9 @@ const logger = new Logger("EBackup");
 const PLUGINS = [
     "EInbox", "EMention", "ERadar", "EVoiceTime", "EFocus", "EProfileHistory", "EDaily",
     "EWatchlist", "ETurkish", "EBackup", "ESablon", "EMetadata", "EGonderim",
-    "EBirlesikArama", "EBildirimKurallari", "EKisiNotlari", "EIzinOnizleme", "EOtomatikYedek", "EKullaniciOzeti"
+    "EBirlesikArama", "EBildirimKurallari", "EKisiNotlari", "EIzinOnizleme", "EOtomatikYedek", "EKullaniciOzeti",
+    "EDock", "EDmUi", "EKullaniciAdi", "EEtkinlikIkonu", "EYayinIzleyiciler", "EEtkinlikPaylas",
+    "ESesGosterge", "EUstBar", "ESohbetUi", "EKanalUi", "EUyeUi", "ESpotlight", "ETemaPaleti", "EMuzikKontrol", "ESesKisiHafizasi", "EArkaPlan", "ESesTakip", "EKonuZamanDamgasi", "ESesKayit"
 ];
 const isHistoryKey = (key: IDBValidKey) => key === REPORTS_KEY || key === DAYS_KEY || key === ARCHIVE_KEY;
 const ownsKey = (key: IDBValidKey) => typeof key === "string" && PLUGINS.some(name => key.startsWith(`${name}_`));

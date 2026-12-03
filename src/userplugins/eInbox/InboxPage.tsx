@@ -3,17 +3,18 @@ import { useSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { TrashIcon } from "@components/Icons";
+import type { ModalAction, RenderModalProps } from "@ewog/discord-types";
 import { UnifiedSearchView } from "@userplugins/eBirlesikArama";
 import DailyView from "@userplugins/eDaily/DailyView";
 import { dayKey, formatVoice, fullDay, useDaily } from "@userplugins/eDaily/store";
 import { UserSummaryPane } from "@userplugins/eKullaniciOzeti";
 import { isHiddenTarget, useConcealKey } from "@userplugins/eLock/state";
-import { MediaAlbumView } from "@userplugins/eMedyaAlbumu.desktop";
+import { MediaAlbumView, saveUrlToAlbum } from "@userplugins/eMedyaAlbumu.desktop";
 import FilesView from "@userplugins/eMetadata/FilesView";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
 import { findComponentByCodeLazy } from "@webpack";
-import { Alerts, Clickable, moment, React, TextInput, Tooltip, useEffect, useMemo, useRef, useState } from "@webpack/common";
+import { Alerts, Clickable, Modal, moment, openModal, React, showToast, TextInput, Tooltip, useEffect, useMemo, useRef, useState } from "@webpack/common";
 import type { ComponentType, CSSProperties, SVGProps } from "react";
 
 import { parseJump, replyTo } from "./actions";
@@ -60,6 +61,303 @@ function InboxIcon(props: SVGProps<SVGSVGElement>) {
         <svg {...props} width={20} height={20} viewBox="0 0 24 24" fill="currentColor">
             <path d="M12 2C6.48 2 2 6.02 2 11c0 2.7 1.32 5.12 3.4 6.78L4.5 22l4.3-2.37c1 .25 2.08.37 3.2.37 5.52 0 10-4.02 10-9S17.52 2 12 2Zm-4 10a1.25 1.25 0 1 1 0-2.5A1.25 1.25 0 0 1 8 12Zm4 0a1.25 1.25 0 1 1 0-2.5A1.25 1.25 0 0 1 12 12Zm4 0a1.25 1.25 0 1 1 0-2.5A1.25 1.25 0 0 1 16 12Z" />
         </svg>
+    );
+}
+
+function AlbumIcon() {
+    return (
+        <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="3" />
+            <circle cx="8.5" cy="9.5" r="1.5" />
+            <path d="m21 15-4.5-4.5a2 2 0 0 0-2.83 0L6 18" />
+        </svg>
+    );
+}
+
+function DownloadIcon() {
+    return (
+        <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 3v12" />
+            <path d="m7 10 5 5 5-5" />
+            <path d="M5 20h14" />
+        </svg>
+    );
+}
+
+function ExpandIcon() {
+    return (
+        <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M15 3h6v6" />
+            <path d="M9 21H3v-6" />
+            <path d="m21 3-7 7" />
+            <path d="m3 21 7-7" />
+        </svg>
+    );
+}
+
+export function canSaveToAlbum(): boolean {
+    return !IS_WEB && isPluginEnabled("EMedyaAlbumu");
+}
+
+export function toHighResAvatarUrl(url: string, size = 1024): string {
+    if (!url) return url;
+    try {
+        const parsed = new URL(url);
+        const isDiscordCdn = parsed.hostname === "cdn.discordapp.com" || parsed.hostname === "media.discordapp.net";
+        if ((isDiscordCdn && !parsed.pathname.startsWith("/embed/avatars/")) || parsed.searchParams.has("size")) {
+            parsed.searchParams.set("size", String(size));
+            return parsed.toString();
+        }
+        return url;
+    } catch {
+        return url;
+    }
+}
+
+function detectImageExtension(contentType: string | null, url: string): string {
+    const type = contentType?.toLowerCase() ?? "";
+    if (type.includes("gif")) return "gif";
+    if (type.includes("png")) return "png";
+    if (type.includes("webp")) return "webp";
+    if (type.includes("jpeg") || type.includes("jpg")) return "jpg";
+
+    try {
+        const { pathname } = new URL(url);
+        const match = /\.(gif|png|webp|jpe?g)$/i.exec(pathname);
+        if (match) return match[1].toLowerCase() === "jpeg" ? "jpg" : match[1].toLowerCase();
+    } catch { /* ignore invalid URL */ }
+
+    return "png";
+}
+
+function sanitizeFilename(base: string): string {
+    const cleaned = base.replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^[._]+|[._]+$/g, "");
+    return cleaned || "profil-resmi";
+}
+
+export async function downloadMediaUrl(url: string, filenameBase: string): Promise<void> {
+    try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const blob = await response.blob();
+        const ext = detectImageExtension(response.headers.get("content-type") ?? blob.type, url);
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = objectUrl;
+        link.download = `${sanitizeFilename(filenameBase)}.${ext}`;
+        link.style.display = "none";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        showToast({ text: "Profil resmi indirildi.", variant: "success" });
+    } catch {
+        if (!IS_WEB && typeof EwogNative !== "undefined" && EwogNative?.native?.openExternal) {
+            void EwogNative.native.openExternal(url);
+        } else {
+            window.open(url, "_blank", "noopener,noreferrer");
+        }
+    }
+}
+
+export interface AvatarLightboxOptions {
+    url: string;
+    title: string;
+    subtitle?: string;
+    filenameBase: string;
+}
+
+function AvatarLightboxModal({ url, title, subtitle, filenameBase, ...modalProps }: AvatarLightboxOptions & RenderModalProps) {
+    const [saving, setSaving] = useState(false);
+    const [downloading, setDownloading] = useState(false);
+    const fullUrl = toHighResAvatarUrl(url, 1024);
+    const showAlbum = canSaveToAlbum();
+
+    async function handleSave() {
+        if (saving) return;
+        setSaving(true);
+        try {
+            await saveUrlToAlbum(fullUrl);
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    async function handleDownload() {
+        if (downloading) return;
+        setDownloading(true);
+        try {
+            await downloadMediaUrl(fullUrl, filenameBase);
+        } finally {
+            setDownloading(false);
+        }
+    }
+
+    const actions: ModalAction[] = [
+        {
+            text: "Bağlantıyı Kopyala",
+            variant: "secondary",
+            onClick: () => void copyWithToast(fullUrl, "Profil resmi bağlantısı kopyalandı.")
+        },
+        {
+            text: downloading ? "İndiriliyor..." : "İndir",
+            variant: "secondary",
+            loading: downloading,
+            disabled: downloading,
+            onClick: () => void handleDownload()
+        }
+    ];
+
+    if (showAlbum) {
+        actions.push({
+            text: saving ? "Kaydediliyor..." : "Albüme Kaydet",
+            variant: "primary",
+            loading: saving,
+            disabled: saving,
+            onClick: () => void handleSave()
+        });
+    }
+
+    return (
+        <Modal {...modalProps} size="lg" title={title} subtitle={subtitle} actions={actions}>
+            <div className={cl("lightbox")}>
+                <img className={cl("lightbox-img")} src={fullUrl} alt={title} />
+            </div>
+        </Modal>
+    );
+}
+
+export function openAvatarLightbox(options: AvatarLightboxOptions) {
+    openModal(props => <AvatarLightboxModal {...props} {...options} />);
+}
+
+function resolveAvatarPreview(report: Report): string | undefined {
+    if (report.previewImageUrl) return toHighResAvatarUrl(report.previewImageUrl, 512);
+    if (categoryOf(report) === "profiles" && report.title?.includes("profil resmini") && report.avatarUrl) {
+        return toHighResAvatarUrl(report.avatarUrl, 512);
+    }
+    return undefined;
+}
+
+function avatarFilenameBase(report: Report): string {
+    const handle = plain(report.text).replace(/^@/, "").trim() || report.userId || "profil";
+    return `avatar-${handle}-${moment(reportTime(report)).format("YYYYMMDD-HHmm")}`;
+}
+
+function AvatarPreviewCard({ report, previewUrl }: { report: Report; previewUrl: string; }) {
+    const [saving, setSaving] = useState(false);
+    const [downloading, setDownloading] = useState(false);
+    const previousUrl = report.previousImageUrl ? toHighResAvatarUrl(report.previousImageUrl, 128) : undefined;
+    const fullPreviewUrl = toHighResAvatarUrl(previewUrl, 1024);
+    const filenameBase = avatarFilenameBase(report);
+    const title = report.title ?? "Profil resmi";
+    const subtitle = plain(report.text) || undefined;
+    const showAlbum = canSaveToAlbum();
+
+    async function handleSave() {
+        if (saving) return;
+        setSaving(true);
+        try {
+            await saveUrlToAlbum(fullPreviewUrl);
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    async function handleDownload() {
+        if (downloading) return;
+        setDownloading(true);
+        try {
+            await downloadMediaUrl(fullPreviewUrl, filenameBase);
+        } finally {
+            setDownloading(false);
+        }
+    }
+
+    function openNewLightbox() {
+        openAvatarLightbox({
+            url: previewUrl,
+            title,
+            subtitle,
+            filenameBase
+        });
+    }
+
+    function openOldLightbox() {
+        if (!report.previousImageUrl) return;
+        openAvatarLightbox({
+            url: report.previousImageUrl,
+            title: `${title} (Eski)`,
+            subtitle,
+            filenameBase: `${filenameBase}-eski`
+        });
+    }
+
+    return (
+        <div className={cl("avatar-preview")}>
+            <div className={cl("avatar-stage")}>
+                {previousUrl
+                    ? (
+                        <>
+                            <Tooltip text="Eski profil resmini büyüt">
+                                {tooltipProps => (
+                                    <Clickable {...tooltipProps} className={cl("avatar-old")} onClick={openOldLightbox}>
+                                        <img src={previousUrl} alt="Eski profil resmi" loading="lazy" />
+                                        <span className={cl("avatar-tag")}>Eski</span>
+                                    </Clickable>
+                                )}
+                            </Tooltip>
+                            <span className={cl("avatar-arrow")} aria-hidden="true">→</span>
+                        </>
+                    )
+                    : null}
+                <Tooltip text="Tam boyutta aç (1024px)">
+                    {tooltipProps => (
+                        <Clickable {...tooltipProps} className={cl("avatar-new")} onClick={openNewLightbox}>
+                            <div className={cl("avatar-frame")}>
+                                <img className={cl("avatar-large")} src={previewUrl} alt="Yeni profil resmi" loading="lazy" />
+                                <span className={cl("avatar-zoom-hint")} aria-hidden="true">
+                                    <ExpandIcon />
+                                </span>
+                            </div>
+                            {previousUrl ? <span className={cl("avatar-tag", "avatar-tag-new")}>Yeni</span> : null}
+                        </Clickable>
+                    )}
+                </Tooltip>
+            </div>
+            <div className={cl("avatar-controls")}>
+                {showAlbum
+                    ? (
+                        <button
+                            type="button"
+                            className={cl("avatar-btn", "avatar-btn-primary")}
+                            disabled={saving}
+                            onClick={() => void handleSave()}
+                        >
+                            <AlbumIcon />
+                            <span>{saving ? "Kaydediliyor..." : "Albüme Kaydet"}</span>
+                        </button>
+                    )
+                    : null}
+                <button
+                    type="button"
+                    className={cl("avatar-btn")}
+                    disabled={downloading}
+                    onClick={() => void handleDownload()}
+                >
+                    <DownloadIcon />
+                    <span>{downloading ? "İndiriliyor..." : "İndir"}</span>
+                </button>
+                <button
+                    type="button"
+                    className={cl("avatar-btn")}
+                    onClick={openNewLightbox}
+                >
+                    <ExpandIcon />
+                    <span>Büyüt</span>
+                </button>
+            </div>
+        </div>
     );
 }
 
@@ -163,6 +461,7 @@ const TONE_NAMES: Record<Tone, string> = {
 function ReportRow({ report, showCategory }: { report: Report; showCategory: boolean; }) {
     const { userId, avatarUrl, jump } = report;
     const messageLink = parseJump(jump) ? jump : undefined;
+    const previewUrl = resolveAvatarPreview(report);
 
     return (
         <div className={cl("row")}>
@@ -176,6 +475,7 @@ function ReportRow({ report, showCategory }: { report: Report; showCategory: boo
                     ? <Clickable className={cl("text", "jump")} onClick={() => jumpTo(jump)}>{renderText(report.text)}</Clickable>
                     : <div className={cl("text")}>{renderText(report.text)}</div>}
                 {report.lines?.map((line, i) => <div key={i} className={cl("line")}>{line}</div>)}
+                {previewUrl ? <AvatarPreviewCard report={report} previewUrl={previewUrl} /> : null}
                 {report.members?.length
                     ? (
                         <div className={cl("members")}>

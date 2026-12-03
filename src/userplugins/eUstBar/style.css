@@ -1,0 +1,118 @@
+/* Sleek frosted-glass top window chrome and channel title bar */
+[data-eustbar="true"] {
+    background: color-mix(
+        in srgb,
+        var(--ewog-bar, var(--background-tertiary, #14151b)) 88%,
+        transparent
+    ) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+    box-shadow:
+        0 4px 14px rgba(0, 0, 0, 0.16),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Live compact Voice Status & Ping Pill in HeaderBar */
+.vc-eustbar-voice-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    max-width: 260px;
+    padding: 0 9px;
+    margin: 0 4px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: color-mix(
+        in srgb,
+        var(--ewog-bar, var(--background-floating, #181a22)) 94%,
+        transparent
+    );
+    color: var(--ewog-text, var(--text-normal, #f2f3f5));
+    font-family: var(--main-font, var(--font-primary));
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease,
+        transform 0.12s ease,
+        box-shadow 0.15s ease;
+}
+
+.vc-eustbar-voice-pill:hover {
+    background: color-mix(
+        in srgb,
+        var(--ewog-accent, #9214c4) 24%,
+        color-mix(in srgb, var(--ewog-bar, #181a22) 86%, transparent)
+    );
+    border-color: color-mix(in srgb, var(--ewog-accent, #9214c4) 65%, rgba(255, 255, 255, 0.18));
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+}
+
+.vc-eustbar-voice-pill:active {
+    transform: scale(0.98);
+}
+
+.vc-eustbar-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--ewog-muted, #949ba4);
+}
+
+.vc-eustbar-dot-good {
+    background: var(--online-color, #23a55a);
+    box-shadow: 0 0 7px rgba(35, 165, 90, 0.8);
+}
+
+.vc-eustbar-dot-average {
+    background: var(--idle-color, #f0b232);
+    box-shadow: 0 0 7px rgba(240, 178, 50, 0.8);
+}
+
+.vc-eustbar-dot-bad {
+    background: var(--dnd-color, #f23f43);
+    box-shadow: 0 0 7px rgba(242, 63, 67, 0.85);
+}
+
+.vc-eustbar-channel {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 112px;
+    color: var(--ewog-text, #f5f6fa);
+}
+
+.vc-eustbar-sep {
+    opacity: 0.42;
+    flex-shrink: 0;
+}
+
+.vc-eustbar-ping {
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    color: var(--ewog-muted, #b5bac1);
+}
+
+.vc-eustbar-ping-good {
+    color: #5ee694;
+}
+
+.vc-eustbar-ping-average {
+    color: #f6c453;
+}
+
+.vc-eustbar-ping-bad {
+    color: #ff7a7d;
+}
+
+.vc-eustbar-duration {
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    color: var(--ewog-muted, #949ba4);
+}

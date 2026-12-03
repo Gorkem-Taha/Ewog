@@ -1,10 +1,41 @@
 .vc-evoicetime-time {
-    display: block;
-    font-family: var(--font-primary);
-    font-size: 11px;
-    font-weight: 500;
-    line-height: 13px;
-    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: color-mix(in srgb, var(--ewog-accent, #9214c4) 18%, rgba(255, 255, 255, 0.07));
+    font-family: var(--main-font, var(--font-primary));
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 15px;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    vertical-align: middle;
+    color: var(--ewog-text, var(--text-muted, #c9cdd4));
     -webkit-text-fill-color: currentcolor;
-    background: none;
+}
+
+.vc-evoicetime-marker {
+    display: none;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+}
+
+/* Keep voice user rows single-line aligned so guild tags and icons never shift vertically */
+[class*="voiceUser_"] [class*="content_"],
+[class*="voiceUser_"] [class*="username_"] {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+}
+
+[class*="voiceUser_"] [class*="username_"] {
+    gap: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }

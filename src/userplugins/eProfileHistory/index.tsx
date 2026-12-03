@@ -4,12 +4,14 @@ import * as DataStore from "@api/DataStore";
 import { definePluginSettings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { addReport } from "@userplugins/eInbox";
+import { canSaveToAlbum, downloadMediaUrl, openAvatarLightbox, toHighResAvatarUrl } from "@userplugins/eInbox/InboxPage";
+import { saveUrlToAlbum } from "@userplugins/eMedyaAlbumu.desktop";
 import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import { proxyLazy } from "@utils/lazy";
 import { Logger } from "@utils/Logger";
 import definePlugin, { OptionType } from "@utils/types";
-import { lodash, moment, RelationshipStore, UserStore, zustandCreate } from "@webpack/common";
+import { Clickable, lodash, moment, RelationshipStore, Tooltip, UserStore, useState, zustandCreate } from "@webpack/common";
 
 const cl = classNameFactory("vc-eprofilehistory-");
 const logger = new Logger("EProfileHistory");
@@ -65,7 +67,7 @@ function currentFriends() {
     const snap: Record<string, Snap> = {};
     for (const id of RelationshipStore.getFriendIDs()) {
         const user = UserStore.getUser(id);
-        if (user) snap[id] = { username: user.username, globalName: user.globalName ?? null, avatar: user.avatar ?? null, avatarUrl: user.getAvatarURL(undefined, 40, false) };
+        if (user) snap[id] = { username: user.username, globalName: user.globalName ?? null, avatar: user.avatar ?? null, avatarUrl: user.getAvatarURL(undefined, 512, true) };
     }
     return snap;
 }
@@ -99,12 +101,12 @@ async function compare() {
         const avatar = user.avatar ?? null;
         const prev = snapshot[id];
         if (!prev) {
-            updated[id] = { username: user.username, globalName, avatar, avatarUrl: user.getAvatarURL(undefined, 40, false) };
+            updated[id] = { username: user.username, globalName, avatar, avatarUrl: user.getAvatarURL(undefined, 512, true) };
             hasUpdates = true;
             continue;
         }
         if (prev.username === user.username && prev.globalName === globalName && prev.avatar === avatar) continue;
-        const next: Snap = { username: user.username, globalName, avatar, avatarUrl: user.getAvatarURL(undefined, 40, false) };
+        const next: Snap = { username: user.username, globalName, avatar, avatarUrl: user.getAvatarURL(undefined, 512, true) };
         updated[id] = next;
         hasUpdates = true;
         for (const field of FIELDS) {
@@ -134,7 +136,11 @@ async function compare() {
             lines: offline ? ["Discord kapalıyken değişti."] : undefined,
             category: "profiles",
             userId: id,
-            avatarUrl: user.getAvatarURL(undefined, 64, false)
+            avatarUrl: user.getAvatarURL(undefined, 64, false),
+            ...(change.field === "avatar" ? {
+                previewImageUrl: change.to ?? user.getAvatarURL(undefined, 512, true),
+                previousImageUrl: change.from ?? undefined
+            } : {})
         });
     }
 }
@@ -145,26 +151,132 @@ function queueCompare() {
 
 const onUsersChange = proxyLazy(() => lodash.debounce(queueCompare, 3000));
 
+function AvatarHistoryRow({ change, userId, label, handle }: { change: Change; userId: string; label: string; handle: string; }) {
+    const [saving, setSaving] = useState(false);
+    const [downloading, setDownloading] = useState(false);
+    const primaryUrl = change.to ?? change.from;
+    const fullUrl = primaryUrl ? toHighResAvatarUrl(primaryUrl, 1024) : "";
+    const dateText = moment(change.time).format("D MMM YYYY");
+    const subtitle = `${handle ? `@${handle} · ` : ""}${moment(change.time).format("D MMM YYYY HH:mm")}`;
+    const filenameBase = `avatar-${handle || userId}-${moment(change.time).format("YYYYMMDD-HHmm")}`;
+    const showAlbum = canSaveToAlbum();
+
+    async function handleSave() {
+        if (!fullUrl || saving) return;
+        setSaving(true);
+        try {
+            await saveUrlToAlbum(fullUrl);
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    async function handleDownload() {
+        if (!fullUrl || downloading) return;
+        setDownloading(true);
+        try {
+            await downloadMediaUrl(fullUrl, filenameBase);
+        } finally {
+            setDownloading(false);
+        }
+    }
+
+    function openPreview(url: string, old = false) {
+        openAvatarLightbox({
+            url,
+            title: old ? `${label} — Eski profil resmi` : `${label} — Profil resmi`,
+            subtitle,
+            filenameBase: old ? `${filenameBase}-eski` : filenameBase
+        });
+    }
+
+    return (
+        <div className={cl("avatar-card")}>
+            <div className={cl("avatar-top")}>
+                <span className={cl("date")}>{dateText}</span>
+                <span className={cl("avatars")}>
+                    {change.from
+                        ? (
+                            <Tooltip text="Eski profil resmini büyüt">
+                                {tooltipProps => (
+                                    <Clickable {...tooltipProps} className={cl("thumb-btn")} onClick={() => openPreview(change.from!, true)}>
+                                        <img className={cl("thumb", "thumb-old")} src={toHighResAvatarUrl(change.from!, 128)} alt="Eski profil resmi" loading="lazy" />
+                                    </Clickable>
+                                )}
+                            </Tooltip>
+                        )
+                        : null}
+                    {change.from && change.to ? <span className={cl("arrow")} aria-hidden="true">→</span> : null}
+                    {change.to
+                        ? (
+                            <Tooltip text="Yeni profil resmini büyüt">
+                                {tooltipProps => (
+                                    <Clickable {...tooltipProps} className={cl("thumb-btn")} onClick={() => openPreview(change.to!, false)}>
+                                        <img className={cl("thumb", "thumb-new")} src={toHighResAvatarUrl(change.to!, 128)} alt="Yeni profil resmi" loading="lazy" />
+                                    </Clickable>
+                                )}
+                            </Tooltip>
+                        )
+                        : null}
+                </span>
+            </div>
+            {primaryUrl
+                ? (
+                    <div className={cl("avatar-actions")}>
+                        {showAlbum
+                            ? (
+                                <button
+                                    type="button"
+                                    className={cl("action", "action-primary")}
+                                    disabled={saving}
+                                    onClick={() => void handleSave()}
+                                >
+                                    {saving ? "Kaydediliyor..." : "Albüme Kaydet"}
+                                </button>
+                            )
+                            : null}
+                        <button
+                            type="button"
+                            className={cl("action")}
+                            disabled={downloading}
+                            onClick={() => void handleDownload()}
+                        >
+                            {downloading ? "İndiriliyor..." : "İndir"}
+                        </button>
+                        <button
+                            type="button"
+                            className={cl("action")}
+                            onClick={() => openPreview(primaryUrl, !change.to)}
+                        >
+                            Büyüt
+                        </button>
+                    </div>
+                )
+                : null}
+        </div>
+    );
+}
+
 function HistorySection({ userId }: { userId: string; isSideBar: boolean; }) {
     const changes = useHistory(s => s.log[userId]);
     if (!changes?.length) return null;
+
+    const user = UserStore.getUser(userId);
+    const label = user?.globalName ?? user?.username ?? userId;
+    const handle = user?.username ?? "";
 
     return (
         <div className={cl("section")}>
             <div className={cl("title")}>Profil geçmişi</div>
             {changes.slice(0, 6).map(change => (
-                <div key={`${change.time}-${change.field}`} className={cl("row")}>
-                    <span className={cl("date")}>{moment(change.time).format("D MMM YYYY")}</span>
-                    {change.field === "avatar"
-                        ? (
-                            <span className={cl("avatars")}>
-                                <img src={change.from ?? ""} alt="" />
-                                →
-                                <img src={change.to ?? ""} alt="" />
-                            </span>
-                        )
-                        : <span>{change.field === "username" ? `@${change.from} → @${change.to}` : `${change.from ?? "(yok)"} → ${change.to ?? "(yok)"}`}</span>}
-                </div>
+                change.field === "avatar"
+                    ? <AvatarHistoryRow key={`${change.time}-${change.field}`} change={change} userId={userId} label={label} handle={handle} />
+                    : (
+                        <div key={`${change.time}-${change.field}`} className={cl("row")}>
+                            <span className={cl("date")}>{moment(change.time).format("D MMM YYYY")}</span>
+                            <span>{change.field === "username" ? `@${change.from} → @${change.to}` : `${change.from ?? "(yok)"} → ${change.to ?? "(yok)"}`}</span>
+                        </div>
+                    )
             ))}
         </div>
     );

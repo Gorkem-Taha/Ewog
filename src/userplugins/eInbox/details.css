@@ -1,44 +1,62 @@
 .vc-einbox-details-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+    gap: 10px;
 }
 
 .vc-einbox-details-card {
     display: grid;
     align-content: start;
-    gap: 4px;
+    gap: 5px;
     min-width: 0;
-    padding: 12px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 8px;
-    background: var(--background-secondary);
+    padding: 14px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+    background: color-mix(
+        in srgb,
+        var(--ewog-bubble, var(--background-secondary, #1c1e26)) 90%,
+        transparent
+    );
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.18);
     overflow-wrap: anywhere;
 }
 
 .vc-einbox-details-card strong {
-    font-size: 18px;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
 }
 
-.vc-einbox-details-card small, .vc-einbox-detail-field {
-    color: var(--text-muted);
+.vc-einbox-details-card small,
+.vc-einbox-detail-field {
+    color: var(--ewog-muted, var(--text-muted));
 }
 
 .vc-einbox-detail-field {
     display: grid;
-    gap: 3px;
+    gap: 4px;
     font-size: 12px;
+    font-weight: 600;
 }
 
 .vc-einbox-detail-field :is(input[type="date"], input[type="month"], select) {
     min-width: 0;
-    padding: 5px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 6px;
-    background: var(--background-secondary);
-    color: var(--text-normal);
+    padding: 6px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 9px;
+    background: color-mix(
+        in srgb,
+        var(--ewog-bubble, var(--background-secondary)) 86%,
+        transparent
+    );
+    color: var(--ewog-text, var(--text-normal));
     font: inherit;
     font-size: 13px;
+    outline: none;
+}
+
+.vc-einbox-detail-field :is(input[type="date"], input[type="month"], select):focus {
+    border-color: var(--ewog-accent, #9214c4);
 }
 
 .vc-einbox-detail-bar {
@@ -50,11 +68,13 @@
 
 .vc-einbox-detail-section {
     display: grid;
-    gap: 8px;
+    gap: 10px;
     min-width: 0;
 }
 
 .vc-einbox-detail-section h3 {
-    margin: 6px 0 0;
+    margin: 8px 0 0;
     font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
 }

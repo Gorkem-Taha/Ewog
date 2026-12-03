@@ -56,7 +56,7 @@ function NoteEditor({ entry, ...props }: RenderModalProps & { entry: PersonNote;
     );
 }
 
-async function openNote(userId: string) {
+export async function openNote(userId: string) {
     const ownerId = UserStore.getCurrentUser()?.id;
     if (!ownerId || isHiddenUser(userId)) return;
     try {

@@ -1,0 +1,850 @@
+/* Hide Discord's legacy vertical left guild bar when EDock is active */
+[data-edock-hidden="true"] {
+    display: none !important;
+    width: 0 !important;
+    min-width: 0 !important;
+}
+
+/* Keep the left sidebar & bottom-left profile/voice area spacious after removing the 72px guild rail */
+[data-edock-sidebar="true"] {
+    min-width: 300px !important;
+    --custom-guild-list-width: 0px !important;
+}
+
+[data-edock-user-area="true"] {
+    left: 8px !important;
+    right: 8px !important;
+    width: calc(100% - 16px) !important;
+    min-width: 284px !important;
+    bottom: 8px !important;
+    border-radius: 14px !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    height: auto !important;
+    min-height: 0 !important;
+    background: color-mix(
+        in srgb,
+        var(--ewog-bar, var(--background-floating, #18191e)) 94%,
+        transparent
+    ) !important;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36) !important;
+    overflow: visible !important;
+}
+
+/* Only style the actual AccountPanel row, never empty voice/activity wrappers above it */
+[data-edock-user-area="true"] > div:empty {
+    display: none !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+
+[data-edock-user-area="true"] > [class*="container_"] {
+    min-height: 58px !important;
+    padding: 6px 10px !important;
+    gap: 8px !important;
+}
+
+/* Reserve clean bottom space for the floating macOS dock so nothing is overlapped */
+[data-edock-active="visible"] {
+    padding-bottom: calc(var(--edock-icon, 46px) + 32px) !important;
+    box-sizing: border-box !important;
+}
+
+.vc-edock-hotzone {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 12px;
+    z-index: 199;
+}
+
+.vc-edock-wrap {
+    position: fixed;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    z-index: 200;
+    max-width: calc(100vw - 24px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    pointer-events: auto;
+    transition:
+        transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.2s ease;
+}
+
+.vc-edock-wrap.vc-edock-autohide:not(.vc-edock-revealed) {
+    transform: translate(-50%, calc(100% + 18px));
+    opacity: 0;
+    pointer-events: none;
+}
+
+.vc-edock-dock {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    padding: 8px 12px 11px;
+    border-radius: 22px;
+    background: color-mix(
+        in srgb,
+        var(--ewog-bar, var(--background-floating, #14151a)) 88%,
+        transparent
+    );
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid color-mix(in srgb, #ffffff 14%, transparent);
+    box-shadow:
+        0 14px 36px rgba(0, 0, 0, 0.48),
+        0 2px 8px rgba(0, 0, 0, 0.32),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    max-width: calc(100vw - 28px);
+}
+
+.vc-edock-scroll {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    overflow-x: auto;
+    overflow-y: visible;
+    max-width: calc(100vw - 230px);
+    padding: 20px 4px 2px;
+    margin: -20px -4px -2px;
+    scrollbar-width: none;
+}
+
+.vc-edock-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+.vc-edock-divider {
+    width: 1px;
+    height: calc(var(--edock-icon, 46px) * 0.62);
+    align-self: center;
+    margin: 0 3px;
+    background: color-mix(in srgb, #ffffff 18%, transparent);
+    flex-shrink: 0;
+    border-radius: 1px;
+}
+
+.vc-edock-divider.vc-edock-subtle {
+    background: color-mix(in srgb, var(--ewog-accent, #9214c4) 45%, rgba(255, 255, 255, 0.15));
+}
+
+.vc-edock-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    margin: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    flex-shrink: 0;
+    width: var(--edock-icon, 46px);
+    height: var(--edock-icon, 46px);
+    transform: translateY(var(--edock-lift, 0px)) scale(var(--edock-scale, 1));
+    transform-origin: bottom center;
+    transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+}
+
+.vc-edock-item:focus-visible {
+    outline: 2px solid var(--ewog-accent, var(--brand-500, #9214c4));
+    outline-offset: 3px;
+    border-radius: 14px;
+}
+
+.vc-edock-icon-box {
+    width: 100%;
+    height: 100%;
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(
+        in srgb,
+        var(--ewog-panel, var(--background-secondary, #23252d)) 86%,
+        transparent
+    );
+    color: var(--ewog-text, var(--text-normal, #f2f3f5));
+    box-shadow:
+        0 3px 10px rgba(0, 0, 0, 0.32),
+        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    transition:
+        border-radius 0.18s ease,
+        box-shadow 0.18s ease,
+        background-color 0.18s ease;
+}
+
+.vc-edock-item:hover .vc-edock-icon-box {
+    border-radius: 12px;
+    box-shadow:
+        0 8px 18px rgba(0, 0, 0, 0.42),
+        0 0 0 1px color-mix(in srgb, #ffffff 22%, transparent);
+}
+
+.vc-edock-item.vc-edock-active .vc-edock-icon-box {
+    border-radius: 12px;
+    box-shadow:
+        0 6px 18px color-mix(in srgb, var(--ewog-accent, #9214c4) 42%, rgba(0, 0, 0, 0.4)),
+        0 0 0 2px var(--ewog-accent, #9214c4);
+}
+
+.vc-edock-home-box {
+    background: linear-gradient(
+        145deg,
+        color-mix(in srgb, var(--ewog-accent, #9214c4) 85%, #fff 15%),
+        color-mix(in srgb, var(--ewog-accent, #9214c4) 70%, #100818)
+    );
+    color: var(--ewog-on-accent, #fff);
+}
+
+.vc-edock-home-box.vc-edock-custom-home {
+    background:
+        var(--home-icon) center / 76% no-repeat,
+        linear-gradient(
+            145deg,
+            color-mix(in srgb, var(--ewog-accent, #9214c4) 45%, #181920),
+            color-mix(in srgb, var(--ewog-accent, #9214c4) 30%, #100818)
+        );
+}
+
+.vc-edock-home-box svg {
+    opacity: 0.96;
+}
+
+.vc-edock-reports-box {
+    background: linear-gradient(145deg, #a634d8, var(--ewog-accent, #9214c4));
+    color: #fff;
+    font-weight: 800;
+    font-size: 18px;
+    letter-spacing: -0.02em;
+}
+
+.vc-edock-readall-box {
+    background: color-mix(in srgb, #ffffff 8%, transparent);
+    color: var(--ewog-muted, var(--interactive-normal, #b5bac1));
+}
+
+.vc-edock-item.vc-edock-readall.vc-edock-has-unread .vc-edock-readall-box {
+    background: linear-gradient(
+        145deg,
+        color-mix(in srgb, var(--ewog-accent, #9214c4) 34%, rgba(255, 255, 255, 0.1)),
+        color-mix(in srgb, var(--ewog-accent, #9214c4) 18%, rgba(16, 18, 24, 0.72))
+    );
+    color: #fff;
+    box-shadow:
+        0 4px 14px color-mix(in srgb, var(--ewog-accent, #9214c4) 28%, rgba(0, 0, 0, 0.35)),
+        inset 0 0 0 1px
+            color-mix(in srgb, var(--ewog-accent, #9214c4) 55%, rgba(255, 255, 255, 0.16));
+}
+
+.vc-edock-item.vc-edock-readall:hover .vc-edock-readall-box {
+    background: linear-gradient(
+        145deg,
+        color-mix(in srgb, var(--ewog-accent, #9214c4) 68%, #fff 12%),
+        color-mix(in srgb, var(--ewog-accent, #9214c4) 54%, #100818)
+    );
+    color: #fff;
+}
+
+.vc-edock-badge.vc-edock-accent {
+    background: var(--ewog-accent, #9214c4);
+}
+
+.vc-edock-utility-box {
+    background: color-mix(in srgb, #ffffff 8%, transparent);
+    color: var(--ewog-muted, var(--interactive-normal, #b5bac1));
+}
+
+.vc-edock-item.vc-edock-utility:hover .vc-edock-utility-box {
+    background: color-mix(in srgb, var(--ewog-accent, #9214c4) 28%, rgba(255, 255, 255, 0.1));
+    color: #fff;
+}
+
+.vc-edock-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.vc-edock-acronym {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ewog-text, #f2f3f5);
+    user-select: none;
+}
+
+.vc-edock-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #ed4245;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 17px;
+    text-align: center;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    border: 2px solid color-mix(in srgb, var(--ewog-bar, #14151a) 92%, #000);
+    pointer-events: none;
+}
+
+.vc-edock-star-pip {
+    position: absolute;
+    top: -3px;
+    left: -3px;
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: #f0b232;
+    color: #1c1404;
+    font-size: 9px;
+    line-height: 14px;
+    text-align: center;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+}
+
+.vc-edock-dot {
+    position: absolute;
+    bottom: -7px;
+    width: 4px;
+    height: 4px;
+    border-radius: 999px;
+    background: transparent;
+    transition:
+        width 0.16s ease,
+        background-color 0.16s ease,
+        opacity 0.16s ease;
+    pointer-events: none;
+}
+
+.vc-edock-dot.vc-edock-unread {
+    width: 5px;
+    height: 5px;
+    background: rgba(255, 255, 255, 0.85);
+}
+
+.vc-edock-dot.vc-edock-active {
+    width: 14px;
+    height: 4px;
+    background: var(--ewog-accent, #9214c4);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--ewog-accent, #9214c4) 80%, transparent);
+}
+
+.vc-edock-tooltip {
+    position: absolute;
+    bottom: calc(100% + 14px);
+    transform: translateX(-50%);
+    padding: 5px 11px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--ewog-bar, #111216) 96%, #000);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: var(--ewog-text, #f5f6fa);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+}
+
+.vc-edock-server-card {
+    position: absolute;
+    bottom: calc(100% + 14px);
+    transform: translateX(-50%);
+    min-width: 248px;
+    max-width: min(312px, calc(100vw - 24px));
+    padding: 10px 12px;
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--ewog-bar, #15171e) 94%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow:
+        0 18px 42px rgba(0, 0, 0, 0.56),
+        0 2px 10px rgba(0, 0, 0, 0.34),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    pointer-events: none;
+    animation: vc-edock-pop 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vc-edock-server-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.vc-edock-server-card-title {
+    color: var(--ewog-text, #f5f6fa);
+    font-size: 13px;
+    font-weight: 700;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-edock-server-card-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: color-mix(
+        in srgb,
+        #23a55a 22%,
+        color-mix(in srgb, var(--ewog-accent, #9214c4) 16%, transparent)
+    );
+    border: 1px solid color-mix(in srgb, #3ba55d 45%, transparent);
+    color: #7ee7a8;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.vc-edock-server-card-channels {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.vc-edock-voice-channel {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 6px 8px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.vc-edock-voice-channel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.vc-edock-voice-channel-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    color: var(--ewog-muted, #b5bac1);
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.vc-edock-voice-channel-name svg {
+    flex-shrink: 0;
+    opacity: 0.85;
+}
+
+.vc-edock-voice-channel-name span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-edock-voice-channel-count {
+    flex-shrink: 0;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--ewog-muted, #949ba4);
+    padding: 0 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.vc-edock-voice-members {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.vc-edock-voice-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    padding: 2px 7px 2px 3px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    color: var(--ewog-text, #f2f3f5);
+}
+
+.vc-edock-voice-chip.vc-edock-streaming {
+    border-color: color-mix(
+        in srgb,
+        #ed4245 45%,
+        color-mix(in srgb, var(--ewog-accent, #9214c4) 40%, transparent)
+    );
+    background: color-mix(in srgb, #ed4245 14%, rgba(255, 255, 255, 0.05));
+}
+
+.vc-edock-voice-avatar {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+    display: block;
+}
+
+.vc-edock-voice-name {
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.2;
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-edock-voice-live {
+    font-size: 8.5px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: #ed4245;
+    color: #fff;
+    line-height: 1.15;
+    flex-shrink: 0;
+}
+
+.vc-edock-voice-state {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.vc-edock-voice-muted {
+    color: #f27474;
+    opacity: 0.92;
+}
+
+.vc-edock-voice-video {
+    color: #7ee7a8;
+    opacity: 0.92;
+}
+
+.vc-edock-voice-chip.vc-edock-voice-more {
+    padding: 2px 7px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ewog-muted, #b5bac1);
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.vc-edock-server-card-more {
+    text-align: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ewog-muted, #949ba4);
+    padding-top: 2px;
+}
+
+.vc-edock-drag-hint {
+    position: absolute;
+    bottom: calc(100% + 14px);
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ewog-accent, #9214c4) 88%, #000);
+    color: #fff;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+}
+
+.vc-edock-item.vc-edock-dragging {
+    opacity: 0.42;
+}
+
+.vc-edock-item.vc-edock-drop-merge .vc-edock-icon-box {
+    box-shadow:
+        0 0 0 3px var(--ewog-accent, #9214c4),
+        0 0 18px color-mix(in srgb, var(--ewog-accent, #9214c4) 75%, transparent) !important;
+    transform: scale(1.1);
+}
+
+.vc-edock-item.vc-edock-drop-before::before,
+.vc-edock-item.vc-edock-drop-after::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    border-radius: 999px;
+    background: var(--ewog-accent, #9214c4);
+    box-shadow: 0 0 10px var(--ewog-accent, #9214c4);
+    pointer-events: none;
+}
+
+.vc-edock-item.vc-edock-drop-before::before {
+    left: -5px;
+}
+
+.vc-edock-item.vc-edock-drop-after::after {
+    right: -5px;
+}
+
+.vc-edock-folder-box {
+    padding: 4px;
+    box-sizing: border-box;
+    background: color-mix(
+        in srgb,
+        var(--edock-folder-color, var(--ewog-accent, #9214c4)) 28%,
+        rgba(28, 30, 38, 0.86)
+    );
+}
+
+.vc-edock-folder-grid {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+    gap: 2px;
+}
+
+.vc-edock-folder-mini {
+    width: 100%;
+    height: 100%;
+    border-radius: 5px;
+    object-fit: cover;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.vc-edock-folder-mini-text {
+    font-size: 8px;
+    font-weight: 700;
+    color: #fff;
+}
+
+.vc-edock-popout {
+    position: absolute;
+    bottom: calc(100% + 14px);
+    transform: translateX(-50%);
+    min-width: 268px;
+    max-width: min(360px, calc(100vw - 32px));
+    padding: 12px;
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--ewog-bar, #15171e) 94%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.56);
+    animation: vc-edock-pop 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes vc-edock-pop {
+    from {
+        opacity: 0;
+        transform: translateX(-50%) translateY(8px) scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0) scale(1);
+    }
+}
+
+.vc-edock-popout-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.vc-edock-popout-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    flex-shrink: 0;
+}
+
+.vc-edock-popout-name-input {
+    flex: 1;
+    min-width: 0;
+    padding: 3px 7px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ewog-text, #f5f6fa);
+    font-size: 13.5px;
+    font-weight: 700;
+    outline: none;
+}
+
+.vc-edock-popout-name-input:hover,
+.vc-edock-popout-name-input:focus {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.16);
+}
+
+.vc-edock-popout-count {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ewog-muted, #949ba4);
+}
+
+.vc-edock-popout-colors {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+    padding: 0 2px;
+}
+
+.vc-edock-color-dot {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    padding: 0;
+    cursor: pointer;
+    transition:
+        transform 0.12s ease,
+        border-color 0.12s ease;
+}
+
+.vc-edock-color-dot:hover {
+    transform: scale(1.15);
+}
+
+.vc-edock-color-dot.vc-edock-active {
+    border-color: #fff;
+    transform: scale(1.15);
+}
+
+.vc-edock-popout-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+    gap: 8px;
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.vc-edock-popout-guild-wrap {
+    position: relative;
+}
+
+.vc-edock-popout-guild {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 8px 4px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    background: rgba(255, 255, 255, 0.04);
+    cursor: pointer;
+    color: var(--ewog-text, #f5f6fa);
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        transform 0.14s ease;
+}
+
+.vc-edock-popout-guild:hover {
+    background: color-mix(in srgb, var(--ewog-accent, #9214c4) 20%, rgba(255, 255, 255, 0.08));
+    transform: translateY(-2px);
+}
+
+.vc-edock-popout-guild.vc-edock-active {
+    background: color-mix(in srgb, var(--ewog-accent, #9214c4) 28%, rgba(255, 255, 255, 0.06));
+    border-color: color-mix(in srgb, var(--ewog-accent, #9214c4) 70%, transparent);
+}
+
+.vc-edock-popout-eject {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 19px;
+    height: 19px;
+    border-radius: 6px;
+    border: none;
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+    font-size: 11px;
+    line-height: 19px;
+    text-align: center;
+    padding: 0;
+    cursor: pointer;
+    opacity: 0;
+    transition:
+        opacity 0.12s ease,
+        background-color 0.12s ease;
+}
+
+.vc-edock-popout-guild-wrap:hover .vc-edock-popout-eject {
+    opacity: 1;
+}
+
+.vc-edock-popout-eject:hover {
+    background: var(--ewog-accent, #9214c4);
+}
+
+.vc-edock-popout-icon {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    overflow: visible;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--ewog-panel, #23252d) 90%, transparent);
+}
+
+.vc-edock-popout-icon .vc-edock-img {
+    border-radius: 13px;
+}
+
+.vc-edock-popout-name {
+    font-size: 11px;
+    font-weight: 500;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vc-edock-wrap,
+    .vc-edock-item,
+    .vc-edock-icon-box,
+    .vc-edock-popout,
+    .vc-edock-server-card {
+        transition: none !important;
+        animation: none !important;
+    }
+}
