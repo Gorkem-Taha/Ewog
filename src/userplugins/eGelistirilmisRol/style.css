@@ -9,15 +9,17 @@
 }
 
 /* Enhanced Role Style gradients on chat and member list usernames (yields to ELiteMod & EKullaniciAdi priority) */
+/* Target ONLY the actual username text element — NEVER the member-list wrapper that contains clanTag_ server tags */
 html[data-egelistirilmisrol="true"]:not([data-elitemod-no-roles="true"]):not(
         [data-egelistirilmisrol-mode="discord-only"]
     )
-    [data-ewog-role-grad="true"]:not([data-ewog-rel])
+    [data-ewog-role-grad="true"]:not([data-ewog-rel])[class*="headerText_"]
     [class*="username_"],
 html[data-egelistirilmisrol="true"]:not([data-elitemod-no-roles="true"]):not(
         [data-egelistirilmisrol-mode="discord-only"]
     )
-    [data-ewog-role-grad="true"]:not([data-ewog-rel])
+    [data-ewog-role-grad="true"]:not([data-ewog-rel])[class*="nameAndDecorators_"]
+    [class*="username_"]
     > [class*="name_"] {
     background-image: var(
         --ewog-role-gradient
@@ -30,66 +32,32 @@ html[data-egelistirilmisrol="true"]:not([data-elitemod-no-roles="true"]):not(
     -webkit-text-fill-color: transparent !important; /* Reveal clipped gradient text */
 }
 
-html[data-egelistirilmisrol="true"]:not([data-elitemod-no-roles="true"]):not(
-        [data-egelistirilmisrol-mode="discord-only"]
-    )
-    [data-ewog-role-grad="true"]:not([data-ewog-rel])
-    [class*="username_"]
-    span:not([class*="copyOnlyText_"]):not([class*="hiddenVisually_"]):not([class*="chiplet"]):not(
-        [class*="tagText_"]
-    ):not([class*="botTag_"]):not([class*="text_"]),
-html[data-egelistirilmisrol="true"]:not([data-elitemod-no-roles="true"]):not(
-        [data-egelistirilmisrol-mode="discord-only"]
-    )
-    [data-ewog-role-grad="true"]:not([data-ewog-rel])
-    > [class*="name_"]
-    span:not([class*="copyOnlyText_"]):not([class*="hiddenVisually_"]):not([class*="chiplet"]):not(
-        [class*="tagText_"]
-    ):not([class*="botTag_"]):not([class*="text_"]) {
-    -webkit-text-fill-color: transparent !important; /* Prevent nested inline color from hiding parent gradient */
-}
-
-/* Keep Discord server tags (guild/clan tags) and hidden accessibility/copy text untouched */
-[data-ewog-role-grad="true"] [class*="copyOnlyText_"],
-[data-ewog-role-grad="true"] [class*="chipletContainerInner_"] [class*="hiddenVisually_"] {
-    position: absolute !important;
-    width: 1px !important;
-    height: 1px !important;
-    overflow: hidden !important;
-    clip: rect(0, 0, 0, 0) !important;
-    clip-path: inset(50%) !important;
-    color: transparent !important;
-    -webkit-text-fill-color: transparent !important;
-    background-image: none !important;
-}
-
-[data-ewog-role-grad="true"] [class*="chipletContainerInner_"],
-[data-ewog-role-grad="true"] [class*="chipletContainerInner_"] span:not([class*="hiddenVisually_"]),
-[data-ewog-role-grad="true"] [class*="tagText_"] {
-    -webkit-text-fill-color: currentcolor !important;
-    background-image: none !important;
-}
-
 /* Optional smooth gradient shift (or holographic shimmer) */
 html[data-egelistirilmisrol="true"][data-egelistirilmisrol-animate="true"]:not(
         [data-elitemod-no-roles="true"]
     ):not([data-egelistirilmisrol-mode="discord-only"])
-    [data-ewog-role-grad="true"]:not([data-ewog-rel])
+    [data-ewog-role-grad="true"]:not([data-ewog-rel])[class*="headerText_"]
     [class*="username_"],
 html[data-egelistirilmisrol="true"][data-egelistirilmisrol-animate="true"]:not(
         [data-elitemod-no-roles="true"]
     ):not([data-egelistirilmisrol-mode="discord-only"])
-    [data-ewog-role-grad="true"]:not([data-ewog-rel])
+    [data-ewog-role-grad="true"]:not([data-ewog-rel])[class*="nameAndDecorators_"]
+    [class*="username_"]
     > [class*="name_"],
 html[data-egelistirilmisrol="true"][data-egelistirilmisrol-mode="holographic"]:not(
         [data-elitemod-no-roles="true"]
     )
-    [data-ewog-role-grad="true"][data-ewog-role-holo="true"]:not([data-ewog-rel])
+    [data-ewog-role-grad="true"][data-ewog-role-holo="true"]:not(
+        [data-ewog-rel]
+    )[class*="headerText_"]
     [class*="username_"],
 html[data-egelistirilmisrol="true"][data-egelistirilmisrol-mode="holographic"]:not(
         [data-elitemod-no-roles="true"]
     )
-    [data-ewog-role-grad="true"][data-ewog-role-holo="true"]:not([data-ewog-rel])
+    [data-ewog-role-grad="true"][data-ewog-role-holo="true"]:not(
+        [data-ewog-rel]
+    )[class*="nameAndDecorators_"]
+    [class*="username_"]
     > [class*="name_"] {
     animation: vc-egelistirilmisrol-shift 6s linear infinite;
 }
@@ -105,8 +73,13 @@ html[data-egelistirilmisrol="true"][data-egelistirilmisrol-mode="holographic"]:n
 }
 
 @media (prefers-reduced-motion: reduce) {
-    html[data-egelistirilmisrol="true"] [data-ewog-role-grad="true"] [class*="username_"],
-    html[data-egelistirilmisrol="true"] [data-ewog-role-grad="true"] > [class*="name_"] {
+    html[data-egelistirilmisrol="true"]
+        [data-ewog-role-grad="true"][class*="headerText_"]
+        [class*="username_"],
+    html[data-egelistirilmisrol="true"]
+        [data-ewog-role-grad="true"][class*="nameAndDecorators_"]
+        [class*="username_"]
+        > [class*="name_"] {
         animation: none !important; /* Respect OS reduced-motion preference */
     }
 }
