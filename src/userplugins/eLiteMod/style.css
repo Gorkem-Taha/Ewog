@@ -120,18 +120,17 @@ html[data-elitemod-active="true"][data-elitemod-no-bg="true"] #vc-earkaplan-laye
     display: none !important;
 }
 
-/* 7. Simplify layout containment for heavy lists and flatten dock magnify transforms */
-html[data-elitemod-active="true"][data-elitemod-simple="true"] [class*="messageListItem_"],
-html[data-elitemod-active="true"][data-elitemod-simple="true"] [class*="member_"],
-html[data-elitemod-active="true"][data-elitemod-simple="true"] [class*="channel_"] {
-    contain: layout style;
-    content-visibility: auto;
-}
-
-html[data-elitemod-active="true"][data-elitemod-simple="true"] [class*="membersWrap_"],
-html[data-elitemod-active="true"][data-elitemod-simple="true"] [class*="sidebar_"],
-html[data-elitemod-active="true"][data-elitemod-simple="true"] [class*="chatContent_"] {
-    contain: layout style;
+/* 7. Simplify heavy surface visuals & flatten dock/list hover transforms without breaking Discord's flex/grid sidebar sizing */
+html[data-elitemod-active="true"][data-elitemod-simple="true"] [class*="message_"],
+html[data-elitemod-active="true"][data-elitemod-simple="true"]
+    [class*="member_"]
+    [class*="layout_"],
+html[data-elitemod-active="true"][data-elitemod-simple="true"]
+    [class*="channel_"]
+    [class*="link_"] {
+    box-shadow: none !important;
+    background-image: none !important;
+    will-change: auto !important;
 }
 
 html[data-elitemod-active="true"][data-elitemod-simple="true"] .vc-edock-item,
