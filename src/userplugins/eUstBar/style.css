@@ -11,6 +11,45 @@
         inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
+/* Keep top bar server/DM title cleanly left-aligned inside flex flow so it never collides with right-side Ewog buttons */
+[data-eustbar-bar="true"] > [class*="leading_"] {
+    flex: 0 0 auto !important;
+}
+
+[data-eustbar-bar="true"] > [class*="title_"] {
+    position: static !important;
+    inset: auto !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    justify-content: flex-start !important;
+    padding-inline: 10px 12px !important;
+    overflow: hidden !important;
+}
+
+[data-eustbar-bar="true"] > [class*="title_"] > * {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+}
+
+[data-eustbar-bar="true"] > [class*="title_"] [class*="defaultColor_"],
+[data-eustbar-bar="true"] > [class*="title_"] [class*="title_"] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-eustbar-bar="true"] > [class*="trailing_"] {
+    flex: 0 0 auto !important;
+    margin-inline-start: auto !important;
+    gap: 8px !important;
+}
+
+/* Reserve space on the left when ESesGunlugu's top-left live voice log button is shown */
+html[data-esesgunlugu-btn="true"] [data-eustbar-bar="true"] > [class*="title_"] {
+    padding-inline-start: 158px !important;
+}
+
 /* Live compact Voice Status & Ping Pill in HeaderBar */
 .vc-eustbar-voice-pill {
     display: inline-flex;

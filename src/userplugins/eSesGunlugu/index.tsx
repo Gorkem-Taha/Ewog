@@ -423,8 +423,23 @@ function TopLeftVoiceLogOverlayInner() {
         }
     }, [open, visibleEvents.length]);
 
-    if (!showTopLeftButton || !channelId || locked) return null;
-    if (isHiddenChannel(channelId) || isHiddenGuild(guildId)) return null;
+    const isBtnVisible = Boolean(
+        showTopLeftButton &&
+        channelId &&
+        !locked &&
+        !isHiddenChannel(channelId) &&
+        !isHiddenGuild(guildId)
+    );
+
+    useEffect(() => {
+        if (isBtnVisible) document.documentElement.dataset.esesgunluguBtn = "true";
+        else delete document.documentElement.dataset.esesgunluguBtn;
+        return () => {
+            delete document.documentElement.dataset.esesgunluguBtn;
+        };
+    }, [isBtnVisible]);
+
+    if (!isBtnVisible) return null;
 
     const btnTop = Math.max(4, Math.round((barHeight - 24) / 2));
     const drawerTop = Math.max(36, barHeight + 6);
@@ -636,6 +651,7 @@ export default definePlugin({
 
     stop() {
         for (const cleanup of cleanups.splice(0)) cleanup();
+        delete document.documentElement.dataset.esesgunluguBtn;
         headerBarEl = null;
         barHeightListeners.clear();
 

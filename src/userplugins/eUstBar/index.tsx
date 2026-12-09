@@ -246,7 +246,8 @@ export default definePlugin({
     start() {
         cleanups.push(
             addSurfacePropsProvider("headerBar", () => ({
-                "data-eustbar": settings.store.glassBar ? "true" : undefined
+                "data-eustbar": settings.store.glassBar ? "true" : undefined,
+                "data-eustbar-bar": "true"
             })),
             addSurfacePropsProvider("titleBar", () => ({
                 "data-eustbar": settings.store.glassBar ? "true" : undefined
