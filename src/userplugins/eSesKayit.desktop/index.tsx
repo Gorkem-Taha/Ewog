@@ -33,6 +33,19 @@ const HEADER_SETTING_KEYS: ("onlyInVoice" | "screenshotShortcut" | "recordShortc
     "screenshotShortcut",
     "recordShortcut"
 ];
+const POPOVER_SETTING_KEYS: (
+    | "onlyInVoice"
+    | "screenshotShortcut"
+    | "recordShortcut"
+    | "captureMicAudio"
+    | "captureOthersAudio"
+)[] = [
+    "onlyInVoice",
+    "screenshotShortcut",
+    "recordShortcut",
+    "captureMicAudio",
+    "captureOthersAudio"
+];
 const ONLY_IN_VOICE_KEY: ["onlyInVoice"] = ["onlyInVoice"];
 const RECORD_SHORTCUT_KEY: ["recordShortcut"] = ["recordShortcut"];
 
@@ -75,8 +88,13 @@ const settings = definePluginSettings({
     },
     captureMicAudio: {
         type: OptionType.BOOLEAN,
-        description: "Ekran kaydına mikrofon sesini de dahil et.",
-        default: false
+        description: "Ekran kaydına kendi mikrofon sesini dahil et.",
+        default: true
+    },
+    captureOthersAudio: {
+        type: OptionType.BOOLEAN,
+        description: "Ekran kaydına diğerlerinin / sistem ve ses kanalı sesini dahil et.",
+        default: true
     }
 });
 
@@ -120,6 +138,7 @@ let capturesRevision = 0;
 
 let activeRecorder: MediaRecorder | null = null;
 let activeStreams: MediaStream[] = [];
+let activeAudioContext: AudioContext | null = null;
 let recordedChunks: Blob[] = [];
 let activeRecordingMime = "video/webm";
 let stopFallbackTimer: ReturnType<typeof setTimeout> | undefined;
@@ -181,6 +200,11 @@ function stopStreamTracks(stream: MediaStream | null | undefined) {
 function stopAllActiveRecordingStreams() {
     const streams = activeStreams.splice(0);
     for (const stream of streams) stopStreamTracks(stream);
+    if (activeAudioContext) {
+        const ctx = activeAudioContext;
+        activeAudioContext = null;
+        void ctx.close().catch(() => {});
+    }
 }
 
 function formatDuration(startedAt: number | null, now = Date.now()): string {
@@ -252,8 +276,9 @@ async function refreshSources(silent = false): Promise<CaptureSource[]> {
 
 async function acquireScreenStream(
     sourceId?: string,
-    fps = 30
-): Promise<{ stream: MediaStream; sourceName: string; }> {
+    fps = 30,
+    includeDesktopAudio = false
+): Promise<{ stream: MediaStream; sourceName: string; sourceId: string; }> {
     let targetId = sourceId;
     let sourceName = "Ekran";
 
@@ -274,6 +299,31 @@ async function acquireScreenStream(
         if (match) sourceName = match.name;
     }
 
+    if (includeDesktopAudio) {
+        const audioVideoConstraints = {
+            audio: {
+                mandatory: {
+                    chromeMediaSource: "desktop",
+                    chromeMediaSourceId: targetId
+                }
+            },
+            video: {
+                mandatory: {
+                    chromeMediaSource: "desktop",
+                    chromeMediaSourceId: targetId,
+                    maxFrameRate: fps
+                }
+            }
+        } as unknown as MediaStreamConstraints;
+
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia(audioVideoConstraints);
+            return { stream, sourceName, sourceId: targetId };
+        } catch (audioErr) {
+            logger.warn("Masaüstü geri döngü sesi doğrudan alınamadı, video-only akışa düşülüyor.", audioErr);
+        }
+    }
+
     const constraints = {
         audio: false,
         video: {
@@ -286,7 +336,224 @@ async function acquireScreenStream(
     } as unknown as MediaStreamConstraints;
 
     const stream = await navigator.mediaDevices.getUserMedia(constraints);
-    return { stream, sourceName };
+    return { stream, sourceName, sourceId: targetId };
+}
+
+interface OthersAudioResult {
+    streams: MediaStream[];
+    ownedStreams: MediaStream[];
+    captured: boolean;
+}
+
+const SYSTEM_MONITOR_KEYWORDS = ["monitor of", "stereo mix", "loopback", "what u hear"];
+
+function collectVoiceElementAudioStreams(): MediaStream[] {
+    const seenTrackIds = new Set<string>();
+    const clonedStreams: MediaStream[] = [];
+    const audioElements = document.querySelectorAll("audio");
+
+    for (const el of audioElements) {
+        const srcObj = el.srcObject;
+        if (!(srcObj instanceof MediaStream)) continue;
+
+        for (const track of srcObj.getAudioTracks()) {
+            if (track.readyState !== "live" || !track.enabled) continue;
+            if (seenTrackIds.has(track.id)) continue;
+            seenTrackIds.add(track.id);
+
+            try {
+                const cloned = track.clone();
+                if (cloned.readyState === "live") {
+                    clonedStreams.push(new MediaStream([cloned]));
+                } else {
+                    cloned.stop();
+                }
+            } catch (err) {
+                logger.warn("Ses kanalı izi klonlanamadı.", err);
+            }
+        }
+    }
+
+    return clonedStreams;
+}
+
+function rankMonitorAudioInputs(
+    devices: MediaDeviceInfo[],
+    defaultMonitor: string | null
+): MediaDeviceInfo[] {
+    const audioInputs = devices.filter(
+        dev => dev.kind === "audioinput" && Boolean(dev.deviceId) && Boolean(dev.label)
+    );
+    if (audioInputs.length === 0) return [];
+
+    const normalizedMonitor = defaultMonitor?.trim().toLowerCase() || "";
+    const normalizedSink = normalizedMonitor.endsWith(".monitor")
+        ? normalizedMonitor.slice(0, -".monitor".length)
+        : "";
+
+    const primaryMatches: MediaDeviceInfo[] = [];
+    const secondaryMatches: MediaDeviceInfo[] = [];
+
+    for (const dev of audioInputs) {
+        const label = dev.label.toLowerCase();
+        const isDefaultMonitorMatch =
+            Boolean(normalizedMonitor) &&
+            (label === normalizedMonitor ||
+                label.includes(normalizedMonitor) ||
+                (Boolean(normalizedSink) && label.includes("monitor") && label.includes(normalizedSink)));
+
+        if (isDefaultMonitorMatch) {
+            primaryMatches.push(dev);
+            continue;
+        }
+
+        if (SYSTEM_MONITOR_KEYWORDS.some(keyword => label.includes(keyword))) {
+            secondaryMatches.push(dev);
+        }
+    }
+
+    return [...primaryMatches, ...secondaryMatches];
+}
+
+async function acquireOthersAudioStreams(
+    _sourceId: string,
+    screenStream: MediaStream
+): Promise<OthersAudioResult> {
+    // Tier 1: Electron Desktop Loopback (natively works on Windows WASAPI)
+    const desktopAudioTracks = screenStream
+        .getAudioTracks()
+        .filter(track => track.readyState === "live");
+    if (desktopAudioTracks.length > 0) {
+        return {
+            streams: [new MediaStream(desktopAudioTracks)],
+            ownedStreams: [],
+            captured: true
+        };
+    }
+
+    // Tier 2: Discord Live Voice <audio> Elements (works on both Linux & Windows in voice)
+    const voiceStreams = collectVoiceElementAudioStreams();
+    if (voiceStreams.length > 0) {
+        return {
+            streams: voiceStreams,
+            ownedStreams: voiceStreams,
+            captured: true
+        };
+    }
+
+    // Tier 3: Linux PipeWire / PulseAudio (or Stereo Mix / Loopback) System Monitor Fallback
+    let defaultMonitor: string | null = null;
+    try {
+        const hint = await getNative().getAudioMonitorHint();
+        defaultMonitor = hint?.defaultMonitor ?? null;
+    } catch (err) {
+        logger.warn("Sistem ses monitörü ipucu alınamadı.", err);
+    }
+
+    let devices: MediaDeviceInfo[] = [];
+    try {
+        devices = await navigator.mediaDevices.enumerateDevices();
+    } catch (err) {
+        logger.warn("Ses aygıtları listelenemedi.", err);
+        return { streams: [], ownedStreams: [], captured: false };
+    }
+
+    const candidates = rankMonitorAudioInputs(devices, defaultMonitor);
+    for (const dev of candidates) {
+        try {
+            const monitorStream = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                    deviceId: { exact: dev.deviceId },
+                    echoCancellation: false,
+                    noiseSuppression: false,
+                    autoGainControl: false
+                },
+                video: false
+            });
+
+            if (monitorStream.getAudioTracks().some(track => track.readyState === "live")) {
+                return {
+                    streams: [monitorStream],
+                    ownedStreams: [monitorStream],
+                    captured: true
+                };
+            }
+
+            stopStreamTracks(monitorStream);
+        } catch (err) {
+            logger.warn(`Sistem ses monitörü açılamadı (${dev.label}).`, err);
+        }
+    }
+
+    return { streams: [], ownedStreams: [], captured: false };
+}
+
+async function createMixedAudioStream(
+    audioStreams: MediaStream[]
+): Promise<{ audioContext: AudioContext; mixedStream: MediaStream; } | null> {
+    if (audioStreams.length === 0) return null;
+
+    const audioContext = new AudioContext();
+    try {
+        if (audioContext.state === "suspended") {
+            await audioContext.resume().catch(() => {});
+        }
+
+        const destination = audioContext.createMediaStreamDestination();
+        let connectedCount = 0;
+
+        for (const stream of audioStreams) {
+            if (!stream.getAudioTracks().some(track => track.readyState === "live")) continue;
+            try {
+                const sourceNode = audioContext.createMediaStreamSource(stream);
+                const gainNode = audioContext.createGain();
+                gainNode.gain.value = 1;
+                sourceNode.connect(gainNode);
+                gainNode.connect(destination);
+                connectedCount += 1;
+            } catch (err) {
+                logger.warn("Ses akışı karıştırıcıya bağlanamadı.", err);
+            }
+        }
+
+        if (connectedCount === 0 || destination.stream.getAudioTracks().length === 0) {
+            void audioContext.close().catch(() => {});
+            return null;
+        }
+
+        return { audioContext, mixedStream: destination.stream };
+    } catch (err) {
+        void audioContext.close().catch(() => {});
+        throw err;
+    }
+}
+
+function buildRecordingStartToast(
+    wantMic: boolean,
+    wantOthers: boolean,
+    hasMic: boolean,
+    hasOthers: boolean
+): string {
+    let base: string;
+    if (hasMic && hasOthers) {
+        base = "Kayıt başladı (Mikrofon + Diğerlerinin sesi)";
+    } else if (hasMic) {
+        base = "Kayıt başladı (Yalnızca mikrofon)";
+    } else if (hasOthers) {
+        base = "Kayıt başladı (Yalnızca sistem/diğerlerinin sesi)";
+    } else {
+        base = "Kayıt başladı (Sessiz)";
+    }
+
+    const missingMic = wantMic && !hasMic;
+    const missingOthers = wantOthers && !hasOthers;
+    if (!missingMic && !missingOthers) return base;
+    if (missingMic && missingOthers) {
+        return `${base} · Mikrofon ve sistem/diğerlerinin sesi yakalanamadı.`;
+    }
+    return missingMic
+        ? `${base} · Mikrofon erişimi alınamadı.`
+        : `${base} · Sistem/diğerlerinin sesi yakalanamadı.`;
 }
 
 function waitForDecodedVideoFrame(video: HTMLVideoElement): Promise<void> {
@@ -437,8 +704,8 @@ function pickRecorderMimeType(hasAudio: boolean): string {
     const candidates = hasAudio
         ? [
             "video/webm;codecs=vp9,opus",
-            "video/webm;codecs=vp9",
             "video/webm;codecs=vp8,opus",
+            "video/webm;codecs=vp9",
             "video/webm;codecs=vp8",
             "video/webm"
         ]
@@ -568,26 +835,82 @@ async function startRecording(sourceId?: string): Promise<void> {
 
     let screenStream: MediaStream | null = null;
     let micStream: MediaStream | null = null;
+    let othersOwnedStreams: MediaStream[] = [];
+    let mixedAudioStream: MediaStream | null = null;
+    let mixerContext: AudioContext | null = null;
 
     try {
         const fps = settings.store.recordFps === 60 ? 60 : 30;
-        const acquired = await acquireScreenStream(sourceId, fps);
+        const wantMic = Boolean(settings.store.captureMicAudio);
+        const wantOthers = Boolean(settings.store.captureOthersAudio);
+
+        const acquired = await acquireScreenStream(sourceId, fps, wantOthers);
         screenStream = acquired.stream;
 
         const tracks: MediaStreamTrack[] = [...screenStream.getVideoTracks()];
-        let hasAudio = false;
+        const audioStreamsToMix: MediaStream[] = [];
+        let hasMic = false;
+        let hasOthers = false;
 
-        if (settings.store.captureMicAudio) {
+        if (wantMic) {
             try {
-                micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-                const audioTracks = micStream.getAudioTracks();
-                if (audioTracks.length > 0) {
-                    tracks.push(...audioTracks);
-                    hasAudio = true;
+                micStream = await navigator.mediaDevices.getUserMedia({
+                    audio: {
+                        echoCancellation: true,
+                        noiseSuppression: true,
+                        autoGainControl: true
+                    },
+                    video: false
+                });
+                if (micStream.getAudioTracks().some(track => track.readyState === "live")) {
+                    audioStreamsToMix.push(micStream);
+                    hasMic = true;
+                } else {
+                    stopStreamTracks(micStream);
+                    micStream = null;
                 }
             } catch (micErr) {
-                logger.warn("Mikrofon erişimi alınamadı, kayıt sessiz devam ediyor.", micErr);
-                showToast({ text: "Mikrofon erişimi alınamadı, kayıt sessiz devam ediyor." });
+                logger.warn("Mikrofon erişimi alınamadı.", micErr);
+                stopStreamTracks(micStream);
+                micStream = null;
+            }
+        }
+
+        if (wantOthers) {
+            try {
+                const othersResult = await acquireOthersAudioStreams(acquired.sourceId, screenStream);
+                othersOwnedStreams = othersResult.ownedStreams;
+                if (othersResult.captured && othersResult.streams.length > 0) {
+                    audioStreamsToMix.push(...othersResult.streams);
+                    hasOthers = true;
+                }
+            } catch (othersErr) {
+                logger.warn("Diğerlerinin/sistem sesi yakalanamadı.", othersErr);
+            }
+        }
+
+        let hasAudio = false;
+        if (audioStreamsToMix.length > 0) {
+            try {
+                const mixed = await createMixedAudioStream(audioStreamsToMix);
+                const mixedTrack = mixed?.mixedStream.getAudioTracks()[0];
+                if (mixed && mixedTrack) {
+                    mixerContext = mixed.audioContext;
+                    mixedAudioStream = mixed.mixedStream;
+                    tracks.push(mixedTrack);
+                    hasAudio = true;
+                } else {
+                    if (mixed) {
+                        stopStreamTracks(mixed.mixedStream);
+                        void mixed.audioContext.close().catch(() => {});
+                    }
+                    hasMic = false;
+                    hasOthers = false;
+                }
+            } catch (mixErr) {
+                logger.warn("Ses akışları birleştirilemedi, kayıt sessiz devam ediyor.", mixErr);
+                hasMic = false;
+                hasOthers = false;
             }
         }
 
@@ -596,12 +919,20 @@ async function startRecording(sourceId?: string): Promise<void> {
         const videoBitsPerSecond = settings.store.recordQuality === "medium" ? 4_000_000 : 8_000_000;
 
         const recorderOptions: MediaRecorderOptions = { videoBitsPerSecond };
+        if (hasAudio) recorderOptions.audioBitsPerSecond = 128_000;
         if (mimeType) recorderOptions.mimeType = mimeType;
 
         const recorder = new MediaRecorder(combinedStream, recorderOptions);
         activeRecordingMime = mimeType || recorder.mimeType || "video/webm";
         recordedChunks = [];
-        activeStreams = micStream ? [screenStream, micStream, combinedStream] : [screenStream, combinedStream];
+        activeStreams = [
+            screenStream,
+            ...(micStream ? [micStream] : []),
+            ...othersOwnedStreams,
+            ...(mixedAudioStream ? [mixedAudioStream] : []),
+            combinedStream
+        ];
+        activeAudioContext = mixerContext;
         activeRecorder = recorder;
         activeRecordingSourceName = acquired.sourceName;
 
@@ -629,11 +960,17 @@ async function startRecording(sourceId?: string): Promise<void> {
         isRecording = true;
         recordingStartedAt = Date.now();
         notifyState();
-        showToast({ text: "Ekran kaydı başlatıldı." });
+        showToast({ text: buildRecordingStartToast(wantMic, wantOthers, hasMic, hasOthers) });
     } catch (err) {
         stopStreamTracks(screenStream);
         stopStreamTracks(micStream);
+        for (const stream of othersOwnedStreams) stopStreamTracks(stream);
+        stopStreamTracks(mixedAudioStream);
+        if (mixerContext) {
+            void mixerContext.close().catch(() => {});
+        }
         activeStreams = [];
+        activeAudioContext = null;
         activeRecorder = null;
         recordedChunks = [];
         activeRecordingSourceName = null;
@@ -778,7 +1115,7 @@ function onGlobalKeyDown(event: KeyboardEvent) {
 }
 
 function onBeforeUnload() {
-    if (activeRecorder || activeStreams.length > 0) {
+    if (activeRecorder || activeStreams.length > 0 || activeAudioContext) {
         stopRecording({ silent: true, discard: true });
     }
 }
@@ -909,6 +1246,40 @@ function CloseSmallIcon() {
     );
 }
 
+function MicSmallIcon() {
+    return (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="9" y="3.5" width="6" height="11" rx="3" stroke="currentColor" strokeWidth="1.8" />
+            <path
+                d="M6 11.5A6 6 0 0 0 18 11.5M12 17.5V20.5M9 20.5H15"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+        </svg>
+    );
+}
+
+function SpeakerSmallIcon() {
+    return (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+                d="M4.5 9.5H8L13 5.5V18.5L8 14.5H4.5C3.95 14.5 3.5 14.05 3.5 13.5V10.5C3.5 9.95 3.95 9.5 4.5 9.5Z"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinejoin="round"
+            />
+            <path
+                d="M16.5 9.2A4.2 4.2 0 0 1 16.5 14.8M19 6.8A7.4 7.4 0 0 1 19 17.2"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+            />
+        </svg>
+    );
+}
+
 function CaptureButtonIcon({ width = 18, height = 18 }: { width?: number; height?: number; }) {
     const inVoice = useStateFromStores([RTCConnectionStore], () => isVoiceConnected());
     const { onlyInVoice } = settings.use(ONLY_IN_VOICE_KEY);
@@ -930,7 +1301,13 @@ interface CapturePopoverProps {
 }
 
 function CapturePopover({ anchorRect, inVoice, state, onClose }: CapturePopoverProps) {
-    const { onlyInVoice, screenshotShortcut, recordShortcut } = settings.use(HEADER_SETTING_KEYS);
+    const {
+        onlyInVoice,
+        screenshotShortcut,
+        recordShortcut,
+        captureMicAudio,
+        captureOthersAudio
+    } = settings.use(POPOVER_SETTING_KEYS);
     const panelRef = useRef<HTMLDivElement>(null);
     const [coords, setCoords] = useState<{ top: number; left: number; }>({ top: 44, left: 16 });
 
@@ -941,7 +1318,7 @@ function CapturePopover({ anchorRect, inVoice, state, onClose }: CapturePopoverP
     useLayoutEffect(() => {
         const panelWidth = 344;
         const margin = 12;
-        const panelHeight = panelRef.current?.offsetHeight ?? 440;
+        const panelHeight = panelRef.current?.offsetHeight ?? 520;
         const viewportW = window.innerWidth;
         const viewportH = window.innerHeight;
 
@@ -1171,20 +1548,62 @@ function CapturePopover({ anchorRect, inVoice, state, onClose }: CapturePopoverP
                     </div>
                 </div>
 
-                <button
-                    type="button"
-                    role="switch"
-                    aria-checked={onlyInVoice}
-                    className={cl("toggle-row")}
-                    onClick={() => {
-                        settings.store.onlyInVoice = !onlyInVoice;
-                    }}
-                >
-                    <span className={cl("toggle-label")}>Yalnızca Sesteyken Kısayollar</span>
-                    <span className={onlyInVoice ? `${cl("switch")} ${cl("switch-on")}` : cl("switch")}>
-                        <span className={cl("switch-knob")} />
-                    </span>
-                </button>
+                <div className={cl("toggles")}>
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-checked={captureMicAudio}
+                        className={cl("toggle-row")}
+                        onClick={() => {
+                            settings.store.captureMicAudio = !captureMicAudio;
+                        }}
+                    >
+                        <span className={cl("toggle-main")}>
+                            <span className={captureMicAudio ? `${cl("toggle-icon")} ${cl("toggle-icon-on")}` : cl("toggle-icon")}>
+                                <MicSmallIcon />
+                            </span>
+                            <span className={cl("toggle-label")}>Kendi Sesim (Mikrofon)</span>
+                        </span>
+                        <span className={captureMicAudio ? `${cl("switch")} ${cl("switch-on")}` : cl("switch")}>
+                            <span className={cl("switch-knob")} />
+                        </span>
+                    </button>
+
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-checked={captureOthersAudio}
+                        className={cl("toggle-row")}
+                        onClick={() => {
+                            settings.store.captureOthersAudio = !captureOthersAudio;
+                        }}
+                    >
+                        <span className={cl("toggle-main")}>
+                            <span className={captureOthersAudio ? `${cl("toggle-icon")} ${cl("toggle-icon-on")}` : cl("toggle-icon")}>
+                                <SpeakerSmallIcon />
+                            </span>
+                            <span className={cl("toggle-label")}>Diğerlerinin / Sistem Sesi</span>
+                        </span>
+                        <span className={captureOthersAudio ? `${cl("switch")} ${cl("switch-on")}` : cl("switch")}>
+                            <span className={cl("switch-knob")} />
+                        </span>
+                    </button>
+
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-checked={onlyInVoice}
+                        className={cl("toggle-row")}
+                        onClick={() => {
+                            settings.store.onlyInVoice = !onlyInVoice;
+                        }}
+                    >
+                        <span className={cl("toggle-label")}>Yalnızca Sesteyken Kısayollar</span>
+                        <span className={onlyInVoice ? `${cl("switch")} ${cl("switch-on")}` : cl("switch")}>
+                            <span className={cl("switch-knob")} />
+                        </span>
+                    </button>
+                </div>
 
                 <div className={cl("links")}>
                     <button
@@ -1346,7 +1765,7 @@ export default definePlugin({
         window.removeEventListener("beforeunload", onBeforeUnload);
         clearTimeout(stopFallbackTimer);
         stopFallbackTimer = undefined;
-        if (activeRecorder || activeStreams.length > 0) {
+        if (activeRecorder || activeStreams.length > 0 || activeAudioContext) {
             stopRecording({ silent: true });
         }
     }

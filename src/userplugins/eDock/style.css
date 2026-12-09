@@ -383,6 +383,37 @@
     animation: vc-edock-pop 0.14s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.vc-edock-server-card.vc-edock-portal {
+    position: fixed;
+    transform: none;
+    z-index: 300;
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+    animation: vc-edock-portal-pop 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vc-edock-server-card.vc-edock-server-card-empty {
+    min-width: 204px;
+    padding: 8px 11px;
+}
+
+.vc-edock-server-card.vc-edock-server-card-empty .vc-edock-server-card-header {
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+@keyframes vc-edock-portal-pop {
+    from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
 .vc-edock-server-card-header {
     display: flex;
     align-items: center;
@@ -420,6 +451,12 @@
     font-size: 11px;
     font-weight: 600;
     white-space: nowrap;
+}
+
+.vc-edock-server-card-pill.vc-edock-empty {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.1);
+    color: var(--ewog-muted, #949ba4);
 }
 
 .vc-edock-server-card-channels {
@@ -827,6 +864,34 @@
 
 .vc-edock-popout-icon .vc-edock-img {
     border-radius: 13px;
+}
+
+.vc-edock-popout-voice-badge {
+    position: absolute;
+    bottom: -4px;
+    right: -5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #1f8b4c;
+    color: #ecfdf5;
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 1;
+    border: 2px solid color-mix(in srgb, var(--ewog-bar, #15171e) 94%, #000);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+}
+
+.vc-edock-popout-voice-badge svg {
+    flex-shrink: 0;
+}
+
+.vc-edock-popout-guild.vc-edock-has-voice:hover {
+    border-color: color-mix(in srgb, #23a55a 55%, transparent);
 }
 
 .vc-edock-popout-name {

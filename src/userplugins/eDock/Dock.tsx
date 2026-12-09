@@ -2,11 +2,11 @@ import { isPluginEnabled } from "@api/PluginManager";
 import ErrorBoundary from "@components/ErrorBoundary";
 import type { Guild } from "@ewog/discord-types";
 import { isUnread, ROUTE as INBOX_ROUTE, useInbox } from "@userplugins/eInbox/store";
-import { toggleGuild } from "@userplugins/eLock/actions";
-import { isHiddenChannel, isHiddenGuild, isHiddenUser, isListedGuild, settings as lockSettings, useConcealKey, useLock } from "@userplugins/eLock/state";
+import { isHiddenChannel, isHiddenGuild, isHiddenUser, settings as lockSettings, useConcealKey } from "@userplugins/eLock/state";
 import { useBroadcastActive } from "@userplugins/eYayinGorunumu";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast } from "@utils/discord";
+import { filters, find } from "@webpack";
 import {
     ActiveJoinedThreadsStore,
     ChannelStore,
@@ -17,8 +17,12 @@ import {
     GuildReadStateStore,
     GuildStore,
     IconUtils,
+    InviteActions,
     Menu,
     NavigationRouter,
+    PermissionsBits,
+    PermissionStore,
+    ReactDOM,
     ReadStateStore,
     RelationshipStore,
     SelectedGuildStore,
@@ -34,21 +38,19 @@ import {
     useStateFromStores,
     VoiceStateStore
 } from "@webpack/common";
-import type { CSSProperties, DragEvent, MouseEvent, WheelEvent } from "react";
+import type { ComponentType, CSSProperties, DragEvent, MouseEvent, RefObject, WheelEvent } from "react";
 
 import {
     dissolveFolder,
     FOLDER_COLORS,
     isFavoriteGuild,
     mergeGuildsIntoFolder,
-    moveFavoriteGuild,
     recolorFolder,
     reconcileLayout,
     removeGuildFromFolder,
     renameFolder,
     reorderDockNode,
     settings,
-    toggleFavoriteGuild,
     useDockStore
 } from "./store";
 
@@ -107,56 +109,197 @@ interface HoveredTarget {
     guild?: Guild;
 }
 
-function openGuildMenu(event: MouseEvent, guild: Guild, folderId?: string) {
+interface AckChannelEntry {
+    channelId: string;
+    messageId: string;
+    readStateType: number;
+}
+
+interface GuildNotificationActions {
+    updateGuildNotificationSettings(
+        guildId: string,
+        settings: {
+            muted: boolean;
+            mute_config: { selected_time_window: number; end_time: string | null; } | null;
+        }
+    ): void;
+}
+
+function collectUnreadChannelsForGuild(guild: Guild, seen: Set<string>): AckChannelEntry[] {
+    if (isHiddenGuild(guild.id)) return [];
+    const guildChannels = GuildChannelStore.getChannels(guild.id);
+    if (!guildChannels) return [];
+
+    const threadGroups = ActiveJoinedThreadsStore?.getActiveJoinedThreadsForGuild?.(guild.id);
+    const activeThreads = threadGroups
+        ? Object.values(threadGroups).flatMap(group => Object.values(group))
+        : [];
+
+    const rawEntries: Array<{ channel?: { id?: string; }; }> = [
+        ...(guildChannels.SELECTABLE ?? []),
+        ...(guildChannels.VOCAL ?? []),
+        ...activeThreads
+    ];
+
+    const out: AckChannelEntry[] = [];
+    for (const entry of rawEntries) {
+        const channelId = entry?.channel?.id;
+        if (!channelId || seen.has(channelId) || isHiddenChannel(channelId)) continue;
+        seen.add(channelId);
+
+        if (!ReadStateStore.hasUnread(channelId) && ReadStateStore.getMentionCount(channelId) <= 0) continue;
+        const messageId = ReadStateStore.lastMessageId(channelId);
+        if (!messageId) continue;
+
+        out.push({
+            channelId,
+            messageId,
+            readStateType: 0
+        });
+    }
+
+    return out;
+}
+
+function markGuildRead(guild: Guild) {
+    const channels = collectUnreadChannelsForGuild(guild, new Set<string>());
+    if (channels.length === 0) {
+        showToast({ text: "Bu sunucuda okunmamış kanal yok." });
+        return;
+    }
+
+    FluxDispatcher.dispatch({
+        type: "BULK_ACK",
+        context: "APP",
+        channels
+    });
+
+    showToast({
+        text: `${guild.name} okundu olarak işaretlendi.`,
+        variant: "success"
+    });
+}
+
+function findInvitableChannel(guild: Guild) {
+    const selectable = GuildChannelStore.getChannels(guild.id)?.SELECTABLE ?? [];
+    for (const entry of selectable) {
+        const channel = entry?.channel;
+        if (!channel?.id || isHiddenChannel(channel.id)) continue;
+        if (PermissionStore.can(PermissionsBits.CREATE_INSTANT_INVITE, channel)) return channel;
+    }
+    return undefined;
+}
+
+async function openGuildInvite(guild: Guild) {
+    const inviteModalActions = find(filters.byProps("openCreateGuildInviteModal")) as
+        | { openCreateGuildInviteModal?(guild: Guild): void; }
+        | undefined;
+    if (inviteModalActions?.openCreateGuildInviteModal) {
+        inviteModalActions.openCreateGuildInviteModal(guild);
+        return;
+    }
+
+    const channel = findInvitableChannel(guild);
+    if (!channel) {
+        showToast({ text: "Bu sunucuda davet oluşturma iznin yok.", variant: "critical" });
+        return;
+    }
+
+    try {
+        const result = await InviteActions?.createInvite?.(
+            channel.id,
+            { max_age: 86400, max_uses: 0, temporary: false },
+            "Guild Context Menu"
+        );
+        const code = result?.code ?? result?.body?.code;
+        if (typeof code === "string" && code.length > 0) {
+            copyWithToast(`https://discord.gg/${code}`, "Davet bağlantısı kopyalandı.");
+        } else {
+            showToast({ text: "Davet bağlantısı oluşturulamadı.", variant: "critical" });
+        }
+    } catch {
+        showToast({ text: "Davet bağlantısı oluşturulamadı.", variant: "critical" });
+    }
+}
+
+function openGuildMenu(event: MouseEvent, guild: Guild) {
     event.preventDefault();
     event.stopPropagation();
-    const favs = useDockStore.getState().guildIds;
-    const favIndex = favs.indexOf(guild.id);
-    const isFav = favIndex !== -1;
-    const hasPin = isPluginEnabled("ELock") && useLock.getState().hasPin;
+
+    const nativeItem = document.querySelector<HTMLElement>(
+        `[data-list-item-id="guildsnav___${guild.id}"]`
+    );
+    if (nativeItem) {
+        const synthetic = new window.MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            view: window,
+            clientX: event.clientX,
+            clientY: event.clientY,
+            screenX: event.screenX,
+            screenY: event.screenY,
+            button: 2
+        });
+        nativeItem.dispatchEvent(synthetic);
+        if (synthetic.defaultPrevented) return;
+    }
+
+    const NativeGuildContextMenu = find(
+        filters.componentByCode('navId:"guild-context"', "onClose")
+    ) as ComponentType<any> | undefined;
+    if (NativeGuildContextMenu) {
+        ContextMenuApi.openContextMenu(event, menuProps => (
+            <NativeGuildContextMenu {...menuProps} guild={guild} />
+        ));
+        return;
+    }
+
+    const isMuted = UserGuildSettingsStore.isMuted(guild.id);
+    const notifActions = find(
+        filters.byProps("updateGuildNotificationSettings")
+    ) as GuildNotificationActions | undefined;
+    const canInvite = Boolean(findInvitableChannel(guild));
 
     ContextMenuApi.openContextMenu(event, () => (
-        <Menu.Menu navId="vc-edock-guild-menu" onClose={ContextMenuApi.closeContextMenu}>
-            <Menu.MenuItem
-                id="vc-edock-fav"
-                label={isFav ? "★ Favorilerden çıkar" : "☆ Favorilere ekle"}
-                action={() => toggleFavoriteGuild(guild.id)}
-            />
-            {isFav && favIndex > 0 ? (
+        <Menu.Menu
+            navId="guild-context"
+            onClose={ContextMenuApi.closeContextMenu}
+            contextMenuAPIArguments={[{ guild }]}
+        >
+            <Menu.MenuGroup>
                 <Menu.MenuItem
-                    id="vc-edock-move-left"
-                    label="← Sola taşı"
-                    action={() => moveFavoriteGuild(guild.id, -1)}
+                    id="vc-edock-mark-read"
+                    label="Okundu olarak işaretle"
+                    action={() => markGuildRead(guild)}
                 />
+                {canInvite ? (
+                    <Menu.MenuItem
+                        id="vc-edock-invite"
+                        label="İnsanları davet et"
+                        action={() => void openGuildInvite(guild)}
+                    />
+                ) : null}
+            </Menu.MenuGroup>
+            {notifActions ? (
+                <Menu.MenuGroup>
+                    <Menu.MenuCheckboxItem
+                        id="vc-edock-mute-guild"
+                        label="Sunucuyu sustur"
+                        checked={isMuted}
+                        action={() => notifActions.updateGuildNotificationSettings(guild.id, {
+                            muted: !isMuted,
+                            mute_config: isMuted ? null : { selected_time_window: -1, end_time: null }
+                        })}
+                    />
+                </Menu.MenuGroup>
             ) : null}
-            {isFav && favIndex < favs.length - 1 ? (
+            <Menu.MenuGroup>
                 <Menu.MenuItem
-                    id="vc-edock-move-right"
-                    label="→ Sağa taşı"
-                    action={() => moveFavoriteGuild(guild.id, 1)}
+                    id="vc-edock-copy-id"
+                    label="Sunucu ID'sini kopyala"
+                    action={() => copyWithToast(guild.id, "Sunucu kimliği kopyalandı.")}
                 />
-            ) : null}
-            {folderId ? (
-                <Menu.MenuItem
-                    id="vc-edock-pop-folder"
-                    label="↗ Klasörden çıkar"
-                    action={() => removeGuildFromFolder(folderId, guild.id)}
-                />
-            ) : null}
-            <Menu.MenuSeparator />
-            <Menu.MenuItem
-                id="vc-edock-copy-id"
-                label="Sunucu ID'sini kopyala"
-                action={() => copyWithToast(guild.id, "Sunucu kimliği kopyalandı.")}
-            />
-            {hasPin ? (
-                <Menu.MenuCheckboxItem
-                    id="vc-edock-elock-hide"
-                    label="Gizle (ELock)"
-                    checked={isListedGuild(guild.id)}
-                    action={() => toggleGuild(guild.id)}
-                />
-            ) : null}
+            </Menu.MenuGroup>
         </Menu.Menu>
     ));
 }
@@ -210,45 +353,15 @@ function DoubleCheckGlyph() {
 }
 
 function markAllServersRead(guilds: Guild[]) {
-    const channels: Array<{ channelId: string; messageId: string; readStateType: number; }> = [];
+    const channels: AckChannelEntry[] = [];
     const seen = new Set<string>();
     let guildCount = 0;
 
     for (const guild of guilds) {
-        if (isHiddenGuild(guild.id)) continue;
-        const guildChannels = GuildChannelStore.getChannels(guild.id);
-        if (!guildChannels) continue;
-
-        const threadGroups = ActiveJoinedThreadsStore?.getActiveJoinedThreadsForGuild?.(guild.id);
-        const activeThreads = threadGroups
-            ? Object.values(threadGroups).flatMap(group => Object.values(group))
-            : [];
-
-        const rawEntries: Array<{ channel?: { id?: string; }; }> = [
-            ...(guildChannels.SELECTABLE ?? []),
-            ...(guildChannels.VOCAL ?? []),
-            ...activeThreads
-        ];
-
-        let guildHadUnread = false;
-        for (const entry of rawEntries) {
-            const channelId = entry?.channel?.id;
-            if (!channelId || seen.has(channelId) || isHiddenChannel(channelId)) continue;
-            seen.add(channelId);
-
-            if (!ReadStateStore.hasUnread(channelId) && ReadStateStore.getMentionCount(channelId) <= 0) continue;
-            const messageId = ReadStateStore.lastMessageId(channelId);
-            if (!messageId) continue;
-
-            channels.push({
-                channelId,
-                messageId,
-                readStateType: 0
-            });
-            guildHadUnread = true;
-        }
-
-        if (guildHadUnread) guildCount++;
+        const guildUnread = collectUnreadChannelsForGuild(guild, seen);
+        if (guildUnread.length === 0) continue;
+        channels.push(...guildUnread);
+        guildCount++;
     }
 
     if (channels.length === 0) {
@@ -316,12 +429,14 @@ function ServerVoiceHoverCard({
     guild,
     x,
     cardX,
-    concealKey
+    concealKey,
+    portalStyle
 }: {
     guild: Guild;
-    x: number;
-    cardX: number;
+    x?: number;
+    cardX?: number;
     concealKey: string;
+    portalStyle?: CSSProperties;
 }) {
     const { hiddenGuilds, hiddenChannels } = lockSettings.use(LOCK_KEYS);
     const voiceVersion = useStateFromStores([VoiceStateStore], () => VoiceStateStore.getVoiceStateVersion());
@@ -386,18 +501,36 @@ function ServerVoiceHoverCard({
         return { totalUsers, channels };
     }, [guild.id, voiceVersion, concealKey, hiddenGuilds, hiddenChannels]);
 
+    const isPortal = Boolean(portalStyle);
+
     if (!voicePreview) {
-        return (
-            <div className={cl("tooltip")} style={{ left: `${x}px` }}>
-                {guild.name}
-            </div>
+        if (!isPortal) {
+            return (
+                <div className={cl("tooltip")} style={{ left: `${x ?? 0}px` }}>
+                    {guild.name}
+                </div>
+            );
+        }
+
+        return ReactDOM.createPortal(
+            <div
+                className={cl("server-card", "portal", "server-card-empty")}
+                style={portalStyle}
+                role="tooltip"
+            >
+                <div className={cl("server-card-header")}>
+                    <span className={cl("server-card-title")}>{guild.name}</span>
+                    <span className={cl("server-card-pill", "empty")}>Seste kimse yok</span>
+                </div>
+            </div>,
+            document.body
         );
     }
 
-    return (
+    const card = (
         <div
-            className={cl("server-card")}
-            style={{ left: `${cardX}px` }}
+            className={cl("server-card", { portal: isPortal })}
+            style={isPortal ? portalStyle : { left: `${cardX ?? 0}px` }}
             role="tooltip"
         >
             <div className={cl("server-card-header")}>
@@ -469,6 +602,8 @@ function ServerVoiceHoverCard({
             </div>
         </div>
     );
+
+    return isPortal ? ReactDOM.createPortal(card, document.body) : card;
 }
 
 function GuildIcon({ guild, size, hover }: { guild: Guild; size: number; hover: boolean; }) {
@@ -500,6 +635,231 @@ function FolderIcon({ folder }: { folder: FolderEntry; }) {
     );
 }
 
+interface FolderPopoutProps {
+    folder: FolderEntry;
+    x: number;
+    popoutRef: RefObject<HTMLDivElement | null>;
+    selectedGuildId: string | null | undefined;
+    guildStatus: Map<string, { unread: boolean; mentions: number; }>;
+    concealKey: string;
+    broadcast: boolean;
+    onClose: () => void;
+    onOpenGuildMenu: (event: MouseEvent, guild: Guild) => void;
+}
+
+function FolderPopout({
+    folder,
+    x,
+    popoutRef,
+    selectedGuildId,
+    guildStatus,
+    concealKey,
+    broadcast,
+    onClose,
+    onOpenGuildMenu
+}: FolderPopoutProps) {
+    const [editingName, setEditingName] = useState(folder.name);
+    const [hoveredGuild, setHoveredGuild] = useState<{ guild: Guild; style: CSSProperties; } | null>(null);
+    const { hiddenGuilds, hiddenChannels } = lockSettings.use(LOCK_KEYS);
+    const voiceVersion = useStateFromStores([VoiceStateStore], () => VoiceStateStore.getVoiceStateVersion());
+
+    useEffect(() => {
+        setEditingName(folder.name);
+    }, [folder.id, folder.name]);
+
+    useEffect(() => {
+        if (broadcast) {
+            setHoveredGuild(null);
+            return;
+        }
+        setHoveredGuild(prev => prev && folder.guilds.some(g => g.id === prev.guild.id) ? prev : null);
+    }, [folder.guilds, broadcast]);
+
+    const voiceCounts = useMemo(() => {
+        void voiceVersion;
+        void concealKey;
+        void hiddenGuilds;
+        void hiddenChannels;
+        const counts = new Map<string, number>();
+        if (broadcast) return counts;
+
+        for (const guild of folder.guilds) {
+            if (isHiddenGuild(guild.id)) continue;
+            const states = VoiceStateStore.getVoiceStates(guild.id);
+            if (!states) continue;
+            let count = 0;
+            for (const state of Object.values(states)) {
+                if (!state?.channelId) continue;
+                if (isHiddenChannel(state.channelId) || isHiddenUser(state.userId)) continue;
+                count++;
+            }
+            if (count > 0) counts.set(guild.id, count);
+        }
+        return counts;
+    }, [folder.guilds, voiceVersion, concealKey, hiddenGuilds, hiddenChannels, broadcast]);
+
+    const computePortalStyle = useCallback((): CSSProperties => {
+        const popoutRect = popoutRef.current?.getBoundingClientRect();
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const margin = 12;
+        const gap = 12;
+        const cardWidth = Math.min(SERVER_CARD_MAX_WIDTH, vw - margin * 2);
+
+        if (!popoutRect) {
+            return {
+                left: `${Math.round(Math.max(margin, (vw - cardWidth) / 2))}px`,
+                bottom: "96px"
+            };
+        }
+
+        const alignedBottom = Math.max(margin, Math.min(vh - margin - 80, vh - popoutRect.bottom));
+
+        if (popoutRect.right + gap + cardWidth <= vw - margin) {
+            return {
+                left: `${Math.round(popoutRect.right + gap)}px`,
+                bottom: `${Math.round(alignedBottom)}px`
+            };
+        }
+
+        if (popoutRect.left - gap - cardWidth >= margin) {
+            return {
+                right: `${Math.round(vw - popoutRect.left + gap)}px`,
+                bottom: `${Math.round(alignedBottom)}px`
+            };
+        }
+
+        const centerX = popoutRect.left + popoutRect.width / 2;
+        const clampedLeft = Math.max(margin, Math.min(vw - margin - cardWidth, centerX - cardWidth / 2));
+        return {
+            left: `${Math.round(clampedLeft)}px`,
+            bottom: `${Math.round(Math.max(margin, vh - popoutRect.top + gap))}px`
+        };
+    }, [popoutRef]);
+
+    const showGuildHover = (guild: Guild) => {
+        if (broadcast) return;
+        setHoveredGuild({ guild, style: computePortalStyle() });
+    };
+
+    const clearGuildHover = () => setHoveredGuild(null);
+
+    return (
+        <>
+            <div
+                ref={popoutRef}
+                className={cl("popout")}
+                style={{ left: `${x}px` }}
+                role="dialog"
+                aria-label={folder.name}
+                onMouseLeave={clearGuildHover}
+            >
+                <div className={cl("popout-header")}>
+                    <span className={cl("popout-dot")} style={{ backgroundColor: folder.color }} />
+                    <input
+                        className={cl("popout-name-input")}
+                        value={editingName}
+                        maxLength={32}
+                        aria-label="Klasör adı"
+                        onChange={event => setEditingName(event.target.value)}
+                        onBlur={() => renameFolder(folder.id, editingName)}
+                        onKeyDown={event => {
+                            if (event.key === "Enter") {
+                                renameFolder(folder.id, editingName);
+                                event.currentTarget.blur();
+                            }
+                        }}
+                    />
+                    <span className={cl("popout-count")}>{folder.guilds.length}</span>
+                </div>
+
+                <div className={cl("popout-colors")}>
+                    {FOLDER_COLORS.map(color => (
+                        <button
+                            key={color}
+                            type="button"
+                            className={cl("color-dot", { active: folder.color === color })}
+                            style={{ backgroundColor: color }}
+                            aria-label="Klasör rengi"
+                            onClick={() => recolorFolder(folder.id, color)}
+                        />
+                    ))}
+                </div>
+
+                <div className={cl("popout-grid")} onMouseLeave={clearGuildHover}>
+                    {folder.guilds.map(guild => {
+                        const active = selectedGuildId === guild.id;
+                        const status = guildStatus.get(guild.id);
+                        const isFav = isFavoriteGuild(guild.id);
+                        const voiceCount = voiceCounts.get(guild.id) ?? 0;
+                        const isHovered = hoveredGuild?.guild.id === guild.id;
+
+                        return (
+                            <div key={guild.id} className={cl("popout-guild-wrap")}>
+                                <button
+                                    type="button"
+                                    className={cl("popout-guild", { active, "has-voice": voiceCount > 0 })}
+                                    onClick={() => {
+                                        clearGuildHover();
+                                        onClose();
+                                        NavigationRouter.transitionToGuild(guild.id);
+                                    }}
+                                    onContextMenu={event => {
+                                        clearGuildHover();
+                                        onOpenGuildMenu(event, guild);
+                                    }}
+                                    onMouseEnter={() => showGuildHover(guild)}
+                                    onMouseLeave={clearGuildHover}
+                                    onFocus={() => showGuildHover(guild)}
+                                    onBlur={clearGuildHover}
+                                >
+                                    <span className={cl("popout-icon")}>
+                                        <GuildIcon guild={guild} size={44} hover={isHovered} />
+                                        {isFav ? <span className={cl("star-pip")} aria-hidden="true">★</span> : null}
+                                        <Badge count={status?.mentions ?? 0} />
+                                        {!broadcast && voiceCount > 0 ? (
+                                            <span
+                                                className={cl("popout-voice-badge")}
+                                                aria-label={`${voiceCount} kişi seste`}
+                                            >
+                                                <SpeakerGlyph size={9} />
+                                                <span>{voiceCount}</span>
+                                            </span>
+                                        ) : null}
+                                    </span>
+                                    <span className={cl("popout-name")}>{guild.name}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className={cl("popout-eject")}
+                                    title="Klasörden çıkar"
+                                    aria-label="Klasörden çıkar"
+                                    onClick={event => {
+                                        event.stopPropagation();
+                                        clearGuildHover();
+                                        removeGuildFromFolder(folder.id, guild.id);
+                                        if (folder.guilds.length <= 2) onClose();
+                                    }}
+                                >
+                                    ↗
+                                </button>
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+
+            {hoveredGuild && !broadcast ? (
+                <ServerVoiceHoverCard
+                    guild={hoveredGuild.guild}
+                    concealKey={concealKey}
+                    portalStyle={hoveredGuild.style}
+                />
+            ) : null}
+        </>
+    );
+}
+
 function useInboxUnread() {
     const reports = useInbox(s => s.reports);
     const lastSeen = useInbox(s => s.lastSeen);
@@ -523,7 +883,6 @@ function DockInner() {
     const [hoveredKey, setHoveredKey] = useState<string | null>(null);
     const [hoveredLabel, setHoveredLabel] = useState<HoveredTarget | null>(null);
     const [openFolder, setOpenFolder] = useState<{ id: string; x: number; } | null>(null);
-    const [editingName, setEditingName] = useState("");
     const [draggingKey, setDraggingKey] = useState<string | null>(null);
     const [dropHint, setDropHint] = useState<DropHint>(null);
     const [revealed, setRevealed] = useState(false);
@@ -642,14 +1001,15 @@ function DockInner() {
     const activeFolder = openFolder ? folderMap.get(openFolder.id) : undefined;
 
     useEffect(() => {
-        if (activeFolder) setEditingName(activeFolder.name);
-    }, [activeFolder?.id, activeFolder?.name]);
+        if (openFolder && !activeFolder) setOpenFolder(null);
+    }, [openFolder, activeFolder]);
 
     useEffect(() => {
         if (!openFolder) return;
         const onPointerDown = (event: PointerEvent) => {
             const target = event.target as Node | null;
             if (popoutRef.current?.contains(target) || dockRef.current?.contains(target)) return;
+            if (target instanceof Element && target.closest('[role="menu"]')) return;
             setOpenFolder(null);
         };
         const onKeyDown = (event: KeyboardEvent) => {
@@ -835,7 +1195,10 @@ function DockInner() {
                     setOpenFolder(null);
                     NavigationRouter.transitionToGuild(guild.id);
                 }}
-                onContextMenu={event => openGuildMenu(event, guild)}
+                onContextMenu={event => {
+                    setHoveredLabel(null);
+                    openGuildMenu(event, guild);
+                }}
                 onDragStart={!favorite ? startDrag(key) : undefined}
                 onDragEnd={!favorite ? endDrag : undefined}
                 onDragOver={!favorite ? handleDragOver(key, true) : undefined}
@@ -894,86 +1257,17 @@ function DockInner() {
                 ) : null}
 
                 {activeFolder && openFolder ? (
-                    <div
-                        ref={popoutRef}
-                        className={cl("popout")}
-                        style={{ left: `${openFolder.x}px` }}
-                        role="dialog"
-                        aria-label={activeFolder.name}
-                    >
-                        <div className={cl("popout-header")}>
-                            <span className={cl("popout-dot")} style={{ backgroundColor: activeFolder.color }} />
-                            <input
-                                className={cl("popout-name-input")}
-                                value={editingName}
-                                maxLength={32}
-                                aria-label="Klasör adı"
-                                onChange={event => setEditingName(event.target.value)}
-                                onBlur={() => renameFolder(activeFolder.id, editingName)}
-                                onKeyDown={event => {
-                                    if (event.key === "Enter") {
-                                        renameFolder(activeFolder.id, editingName);
-                                        event.currentTarget.blur();
-                                    }
-                                }}
-                            />
-                            <span className={cl("popout-count")}>{activeFolder.guilds.length}</span>
-                        </div>
-
-                        <div className={cl("popout-colors")}>
-                            {FOLDER_COLORS.map(color => (
-                                <button
-                                    key={color}
-                                    type="button"
-                                    className={cl("color-dot", { active: activeFolder.color === color })}
-                                    style={{ backgroundColor: color }}
-                                    aria-label="Klasör rengi"
-                                    onClick={() => recolorFolder(activeFolder.id, color)}
-                                />
-                            ))}
-                        </div>
-
-                        <div className={cl("popout-grid")}>
-                            {activeFolder.guilds.map(guild => {
-                                const active = selectedGuildId === guild.id;
-                                const status = guildStatus.get(guild.id);
-                                const isFav = isFavoriteGuild(guild.id);
-                                return (
-                                    <div key={guild.id} className={cl("popout-guild-wrap")}>
-                                        <button
-                                            type="button"
-                                            className={cl("popout-guild", { active })}
-                                            onClick={() => {
-                                                setOpenFolder(null);
-                                                NavigationRouter.transitionToGuild(guild.id);
-                                            }}
-                                            onContextMenu={event => openGuildMenu(event, guild, activeFolder.id)}
-                                        >
-                                            <span className={cl("popout-icon")}>
-                                                <GuildIcon guild={guild} size={44} hover={false} />
-                                                {isFav ? <span className={cl("star-pip")} aria-hidden="true">★</span> : null}
-                                                <Badge count={status?.mentions ?? 0} />
-                                            </span>
-                                            <span className={cl("popout-name")}>{guild.name}</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className={cl("popout-eject")}
-                                            title="Klasörden çıkar"
-                                            aria-label="Klasörden çıkar"
-                                            onClick={event => {
-                                                event.stopPropagation();
-                                                removeGuildFromFolder(activeFolder.id, guild.id);
-                                                if (activeFolder.guilds.length <= 2) setOpenFolder(null);
-                                            }}
-                                        >
-                                            ↗
-                                        </button>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    </div>
+                    <FolderPopout
+                        folder={activeFolder}
+                        x={openFolder.x}
+                        popoutRef={popoutRef}
+                        selectedGuildId={selectedGuildId}
+                        guildStatus={guildStatus}
+                        concealKey={concealKey}
+                        broadcast={broadcast}
+                        onClose={() => setOpenFolder(null)}
+                        onOpenGuildMenu={openGuildMenu}
+                    />
                 ) : null}
 
                 <nav className={cl("dock")} aria-label="Ewog Sunucu Dock">

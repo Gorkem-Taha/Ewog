@@ -3,13 +3,14 @@ import "./style.css";
 import type { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { addSurfacePropsProvider, notifySurfaceClassesChanged } from "@api/SurfaceClasses";
 import type { Channel, User } from "@ewog/discord-types";
+import { ChannelType } from "@ewog/discord-types/enums";
 import { EwogDevs } from "@utils/constants";
 import definePlugin from "@utils/types";
 import { ChannelStore, createRoot, Menu, SelectedGuildStore, UserStore } from "@webpack/common";
 import type { Root } from "react-dom/client";
 
 import { DmSidebar } from "./DmSidebar";
-import { isFavoriteDm, loadDmFavorites, settings, toggleFavoriteDm } from "./store";
+import { loadDmFavorites, moveFavoriteDm, settings, toggleFavoriteDm, useDmFavorites } from "./store";
 
 let channelListEl: HTMLElement | null = null;
 let mountEl: HTMLDivElement | undefined;
@@ -73,29 +74,47 @@ function onRouteChange() {
     syncMount();
 }
 
-const userContextMenu: NavContextMenuPatchCallback = (children, { user, channel }: { user?: User; channel?: Channel; }) => {
-    const dmId = channel?.isDM() ? channel.id : user && ChannelStore.getDMFromUserId(user.id);
-    if (!dmId) return;
-    const isFav = isFavoriteDm(dmId);
-    children.push(
-        <Menu.MenuItem
-            id="vc-edmui-favorite-user"
-            label={isFav ? "★ DM favorilerinden çıkar" : "☆ DM favorilerine ekle"}
-            action={() => toggleFavoriteDm(dmId)}
-        />
+function buildFavoriteMenuGroup(channelId: string, suffix: string) {
+    const favs = useDmFavorites.getState().channelIds;
+    const favIndex = favs.indexOf(channelId);
+    const isFav = favIndex !== -1;
+    const canReorder = isFav && settings.store.favoriteOrder === "custom";
+
+    return (
+        <Menu.MenuGroup key={`vc-edmui-fav-group-${suffix}`}>
+            <Menu.MenuItem
+                id={`vc-edmui-favorite-${suffix}`}
+                label={isFav ? "★ DM Favorilerinden çıkar" : "☆ DM Favorilerine ekle"}
+                action={() => toggleFavoriteDm(channelId)}
+            />
+            {canReorder && favIndex > 0 ? (
+                <Menu.MenuItem
+                    id={`vc-edmui-move-up-${suffix}`}
+                    label="↑ Yukarı taşı"
+                    action={() => moveFavoriteDm(channelId, -1)}
+                />
+            ) : null}
+            {canReorder && favIndex < favs.length - 1 ? (
+                <Menu.MenuItem
+                    id={`vc-edmui-move-down-${suffix}`}
+                    label="↓ Aşağı taşı"
+                    action={() => moveFavoriteDm(channelId, 1)}
+                />
+            ) : null}
+        </Menu.MenuGroup>
     );
+}
+
+const userContextMenu: NavContextMenuPatchCallback = (children, { user, channel }: { user?: User; channel?: Channel; }) => {
+    const dmId = channel?.isDM?.() ? channel.id : user && ChannelStore.getDMFromUserId(user.id);
+    const dmChannel = channel?.isDM?.() ? channel : dmId ? ChannelStore.getChannel(dmId) : undefined;
+    if (!dmChannel) return;
+    children.push(buildFavoriteMenuGroup(dmChannel.id, "user"));
 };
 
 const gdmContextMenu: NavContextMenuPatchCallback = (children, { channel }: { channel?: Channel; }) => {
-    if (!channel) return;
-    const isFav = isFavoriteDm(channel.id);
-    children.push(
-        <Menu.MenuItem
-            id="vc-edmui-favorite-gdm"
-            label={isFav ? "★ DM favorilerinden çıkar" : "☆ DM favorilerine ekle"}
-            action={() => toggleFavoriteDm(channel.id)}
-        />
-    );
+    if (!channel || channel.type !== ChannelType.GROUP_DM) return;
+    children.push(buildFavoriteMenuGroup(channel.id, "gdm"));
 };
 
 export default definePlugin({

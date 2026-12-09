@@ -1,6 +1,6 @@
 # Ewog — Kişisel Discord İstemcisi (Windows & Linux)
 
-**Ewog**, hız, gizlilik ve modern arayüz odaklı kişisel Discord istemci modudur. İçinde **49 özel Türkçe eklenti**, macOS tarzı alt sunucu dock'u, yenilenmiş DM arayüzü, evrensel müzik + canlı senkron şarkı sözleri, canlı video/masaüstü duvar kağıdı, Bukalemun renk uyumu, sesteyken kısayolla ekran görüntüsü/kaydı ve kapsamlı Ewog Raporları bulunur.
+**Ewog**, hız, gizlilik ve modern arayüz odaklı kişisel Discord istemci modudur. İçinde **57 özel Türkçe eklenti**, macOS tarzı alt sunucu dock'u, yenilenmiş DM arayüzü, evrensel müzik + canlı senkron şarkı sözleri, canlı video/masaüstü duvar kağıdı, Bukalemun renk uyumu, sesli ekran kaydı/ekran görüntüsü, yerel silinen/düzenlenen mesaj kaydı, canlı ses günlüğü, ultra hafif Lite/Oyun Modu, eklenti performans merkezi ve tek tıkla uygulama içi güncelleme bulunur.
 
 Hem **Windows 10/11** hem **Linux** üzerinde sorunsuz çalışır.
 
@@ -8,7 +8,7 @@ Hem **Windows 10/11** hem **Linux** üzerinde sorunsuz çalışır.
 
 ## En Kolay Kurulum — Tek Dosya Kurucu (`.exe` / Linux) ⭐
 
-**Git, Node.js, pnpm veya komut yazmaya gerek yok!** Ewog + 49 eklenti + `OWog.css` teması tek dosyanın içine gömülüdür:
+**Git, Node.js, pnpm veya komut yazmaya gerek yok!** Ewog + 57 eklenti + `OWog.css` teması tek dosyanın içine gömülüdür:
 
 1. Bu reponun **[Releases](https://github.com/Gorkem-Taha/Ewog/releases/latest)** sayfasına git:
    - **Windows:** `EwogSetup.exe` dosyasını indir ve çift tıkla. *(Windows SmartScreen çıkarsa "Ek bilgi → Yine de çalıştır" de.)*
@@ -19,10 +19,11 @@ Hem **Windows 10/11** hem **Linux** üzerinde sorunsuz çalışır.
 2. Açılan menüde **`1`** (Enter) tuşuna bas.
 3. Kurucu otomatik olarak:
    - Kurulu Discord sürümünü bulur ve kapatır,
-   - Ewog'u, tüm 49 eklentiyi ve **`OWog.css`** temasını kurar,
+   - Ewog'u, tüm 57 eklentiyi ve **`OWog.css`** temasını kurar,
    - `OWog.css` temasını ayarlarda **otomatik etkinleştirir**,
    - İstersen Discord'u hemen başlatır.
-4. İstediğin zaman aynı `.exe` içinden **`2`** ile Ewog'u kaldırıp orijinal Discord'a dönebilir, ya da Discord güncellenirse **`1`** ile saniyeler içinde onarabilirsin.
+4. **Sonraki güncellemeler tek tıkla:** Yeni sürüm çıktığında üst çubukta **`⬇ Güncelleme`** simgesi belirir (`EGuncelleme`). Tek tıkla tüm dosyalar SHA-256 doğrulamalı olarak iner ve Discord yeniden başlar. Alternatif olarak aynı kurucuda **`5`** (veya `--update`) ile GitHub'dan en son sürümü çekebilirsin.
+5. İstediğin zaman aynı `.exe` içinden **`2`** ile Ewog'u kaldırıp orijinal Discord'a dönebilir, ya da Discord güncellenirse **`1`** ile saniyeler içinde onarabilirsin.
 
 ---
 
@@ -128,25 +129,37 @@ Discord / Ewog açıldıktan sonra:
 ### Arayüz & Görünüm
 | Eklenti | Ne İşe Yarar? |
 | --- | --- |
-| **EDock** | Sunucuları ekranın altına macOS Dock biçiminde taşır. Büyütme animasyonu, sürükle-bırak klasör birleştirme, favori sunucular, sunucu hover'ında canlı sesli odalar/kişiler ve **Tüm Sunucuları Okundu Yap (`✓✓`)** butonu içerir. |
-| **EDmUi** | Modern DM kenar çubuğu: anlık arama, `Tümü / Favoriler / Yeni / Grup` sekmeleri, yazıyor göstergesi, ilişki renkleri, ses ve etkinlik rozetleri. |
+| **EDock** | Sunucuları ekranın altına macOS Dock biçiminde taşır. Büyütme animasyonu, sürükle-bırak klasör birleştirme, favori sunucular, **tam yerel Discord sağ tık menüsü + Ewog seçenekleri**, hem ana sunucu hem **klasör içi sunucu hover'ında canlı sesli odalar/kişiler** ve **Tüm Sunucuları Okundu Yap (`✓✓`)** butonu içerir. |
+| **EDmUi** | Modern DM kenar çubuğu: anlık arama, `Tümü / Favoriler / Yeni / Grup` sekmeleri, **tam yerel Discord kullanıcı/grup sağ tık menüsü + Ewog eklentileri**, yazıyor göstergesi, ilişki renkleri, platform, ses ve etkinlik rozetleri. |
 | **ETemaPaleti** | Üst çubuktan tek tıkla geçiş yapılabilen 6 tema paleti: `Varsayılan`, `Mor Neon`, `Gece Turkuazı`, `Koyu Obsidyen`, `Dinamik Sunucu Rengi` ve **`Bukalemun (Duvar Kağıdı Rengi)`**. |
-| **EArkaPlan** | Üst çubuktan **Masaüstü Duvar Kağıdı** (Windows + Linux otomatik senkron) veya özel **`.mp4`, `.webm`, `.gif`, `.png`, `.jpg`, `.webp`** dosyası/URL seçmeni sağlar. Video hız/duraklat/döngü, karartma, bulanıklık, **Bukalemun tema uyumu** ve arka planda/yayında akıllı otomatik duraklatma içerir. |
-| **EUstBar / ESohbetUi / EKanalUi / EUyeUi** | Modern cam üst çubuk (canlı ping/süre ses kapsülü), yüzen sohbet yazma kutusu, kanal içi hızlı arama/filtre (`Okunmamış` / `Sesli`), üye listesi görünümü ve sol alt canlı ses odası mini kartı. |
-| **EKullaniciAdi** | Sohbette görünen adın yanında `(@kullanici)` gösterir; arkadaşları **mor**, engellenenleri **koyu kırmızı**, diğer kişileri **turkuaz** renklendirir. |
+| **EArkaPlan** | Üst çubuktan **Masaüstü Duvar Kağıdı** (Windows + Linux otomatik senkron) veya özel **`.mp4`, `.webm`, `.gif`, `.png`, `.jpg`, `.webp`** dosyası/URL seçmeni sağlar. Video hız/duraklat/döngü, karartma, bulanıklık, **Bukalemun tema uyumu** ve arka planda/yayında/Lite Mod'da akıllı otomatik duraklatma içerir. |
+| **EUstBar / ESohbetUi / EKanalUi / EUyeUi** | Modern cam üst çubuk (canlı ping/süre ses kapsülü), yüzen sohbet yazma kutusu, kanal içi hızlı arama/filtre (`Okunmamış` / `Sesli`), üye listesi görünümü ve sol alt canlı ses odası mini kartı — her biri ayarlardan tek tek özelleştirilebilir. |
+| **EGelistirilmisRol** | Herkesi Discord'un **Gelişmiş Rol Stilleri** (gradyan ve holografik rol renkleri) ile gösterir; rol renklerini etiketlere, ses listesine, tepkilere ve anketlere uygular. |
+| **EPlatformIkon** | Sohbet, üye listesi, DM listesi ve kullanıcı profillerinde adların yanında **Bilgisayar / Mobil / Tarayıcı / Konsol / VR** durum simgelerini gösterir. |
+| **EKullaniciAdi** | Sohbette görünen adın yanında `(@kullanici)` gösterir; arkadaşları **mor**, engellenenleri **koyu kırmızı**, diğer kişileri **turkuaz** renklendirir (rol rengi önceliği ayarlardan seçilebilir). |
 | **EEtkinlikIkonu** | İsimlerin sonunda aktif oyun/Spotify/yayın etkinliğini yuvarlak küçük simge olarak gösterir; fareyle üzerine gelince etkinlik kartı açılır. |
 | **ESpotlight** | **`Ctrl+Shift+P`** veya **`Alt+Space`** ile tüm sunucu, kanal, DM ve hızlı eylemlerde anında arama yapan komut paleti. |
 
 ### Ses, Yayın & Kayıt
 | Eklenti | Ne İşe Yarar? |
 | --- | --- |
+| **ESesGunlugu** | Sesteyken sol üstte canlı **📋 Ses Günlüğü** butonu ve **Ewog Raporları → Ses günlüğü** altında **her ses kanalı için ayrı sohbet** sunar. Giriş, çıkış, oda taşıma, kamera, yayın, mikrofon susturma/sağırlaştırma hareketlerini tarih/saat, kullanıcı adı ve kopyalanabilir ID ile kaydeder; hızlı girip çıkan troll kullanıcıları otomatik işaretler. |
+| **ESesKayit** | Sesteyken (ayarlardan her zaman açılabilir) kısayolla **`Alt+Shift+S`** ekran görüntüsü (`Pictures/Ewog` + panoya kopyala) ve **`Alt+Shift+R`** **sesli ekran kaydı** (`Videos/Ewog`, `.webm` 30/60 FPS). **Kullanıcı sesi (mikrofon)** ve **Diğerlerinin sesi (sistem/ses kanalı)** ayrı ayrı açılıp kapatılabilir. Kayıtlar **Ewog Raporları → Ekran görüntüsü ve kayıt** galerisinden izlenebilir. |
 | **ESesGosterge** | Seste olan kişilerin adının yanında (sohbet, üye listesi, DM listesi, **kullanıcı profili** ve **Arkadaşlar listesi**) 🔊 simgesi gösterir. Hover'da kanaldaki herkesi listeler; tıklayınca **sese girmeden** o kanala gider. |
 | **ESesTakip** | Üst çubukta seste olan arkadaş sayısını gösteren sessiz canlı panel (bildirim üretmez); sunucu/kanal gruplu görünümde tek tıkla **Kanala Git** veya **Katıl**. |
-| **ESesKayit** | Sesteyken (ayarlardan her zaman açılabilir) kısayolla **`Alt+Shift+S`** ekran görüntüsü (`Pictures/Ewog` + panoya kopyala) ve **`Alt+Shift+R`** ekran kaydı (`Videos/Ewog`, `.webm` 30/60 FPS). Kayıtlar **Ewog Raporları → Ekran görüntüsü ve kayıt** galerisinden izlenebilir. |
 | **ESesKisiHafizasi** | Kullanıcılara sağ tık → **Ses Seviyesi (Ewog)** ile `%25–%200` tek tık ön ayar ve kalıcı ses hafızası; ayrıca **EKisiNotlari** notlarını sohbet/üye listesi/profilde `📝` rozetiyle gösterir. |
 | **EYayinIzleyiciler** | Ekran paylaşırken sol alt profilinin üstünde kaç kişinin izlediğini ve izleyicilerin küçük profil fotoğraflarını gösterir. |
 | **EEtkinlikPaylas** | Sustur/sağırlaştır butonlarının yanında tek tıkla etkinlik paylaşımını açıp kapatan buton (kapalıyken kırmızı üstü çizili). |
 | **EVoiceTime** | Sesli kanaldaki herkesin yanında ne kadar süredir seste olduğunu gösterir. |
+
+### Performans, Güncelleme & Yönetim
+| Eklenti | Ne İşe Yarar? |
+| --- | --- |
+| **ELiteMod** *(varsayılan kapalı)* | Düşük donanımlı bilgisayarlar ve oyun sırası için **Ultra Hafif / Oyun Modu**. Animasyonlar, bulanıklık/gölgeler, hareketli avatar/efektler, gelişmiş rol stilleri, GIF/emoji efektleri, video duvar kağıdı ve arayüz süslemeleri tek tek kapatılabilir; **oyun açılınca otomatik devreye girme** ve üst çubuktan tek tıkla aç-kapa desteği vardır. |
+| **EPerformans** | **Ewog Raporları → Performans ve eklentiler** sayfasında canlı **FPS, RAM ve DOM** ölçümüyle birlikte her eklentinin kaynak tüketimini (`Çok Düşük`–`Yüksek` + CPU/GPU/RAM/Ağ etiketleri) gösterir; her satırdan tek tıkla eklentiyi açıp kapatabilir veya ayar penceresini açabilirsin. |
+| **EGuncelleme** | GitHub Releases üzerinden yeni sürümleri otomatik kontrol eder. Yeni sürüm varsa üst çubukta rozet gösterir ve **SHA-256 doğrulamalı** tek tıkla güncelleme + yeniden başlatma sunar (özel repolar için isteğe bağlı GitHub token destekli). |
+| **ESunucuBotlari** | Aktif sunucudaki tüm botları doğrulanmış rozeti, çevrimiçi durumu, rolleri ve **Yönetici / yüksek yetki uyarılarıyla** listeler (üst çubuk 🤖 butonu veya sunucuya sağ tık). |
+| **EMesajKayit** | Silinen mesajları yerelde sohbette görünür tutar ve düzenlenen mesajların eski sürümlerini satır içi + geçmiş penceresiyle gösterir (temizleme ve stil ayarlarıyla). |
 
 ### Müzik & Medya
 | Eklenti | Ne İşe Yarar? |
@@ -157,7 +170,7 @@ Discord / Ewog açıldıktan sonra:
 ### Ewog Raporları, Gizlilik & Sohbet Araçları
 | Eklenti | Ne İşe Yarar? |
 | --- | --- |
-| **EInbox (Ewog Raporları)** | Tüm raporların toplandığı özel merkez: **Etiketler**, **Arkadaşlık**, **İzleme listesi**, **Profil değişiklikleri** (168×168 büyük yeni avatar önizleme, 1024px büyütme, Albüme Kaydet & İndir), **Rol değişimleri**, **Susturma ve zaman aşımı**, **Günlük**, **Medya albümleri** ve **Ekran görüntüsü ve kayıt**. |
+| **EInbox (Ewog Raporları)** | Tüm raporların toplandığı özel merkez: **Ses günlüğü** (her ses kanalı için ayrı sohbet), **Performans ve eklentiler**, **Etiketler**, **Arkadaşlık**, **İzleme listesi**, **Profil değişiklikleri** (168×168 büyük yeni avatar önizleme, 1024px büyütme, Albüme Kaydet & İndir), **Rol değişimleri**, **Susturma ve zaman aşımı**, **Günlük**, **Medya albümleri** ve **Ekran görüntüsü ve kayıt**. |
 | **ERolDegisimleri** | Sunucularda sana rol eklendiğinde **yeşil**, rol alındığında **kırmızı** rapor düşer (Denetim Kaydı yetkin varsa işlemi kimin yaptığını da gösterir). |
 | **ERadar** | Arkadaşlıktan çıkarılma, sunucuda susturulma/sağırlaştırılma, zaman aşımı, sesten atılma/taşınma olaylarını yakalar (yetkin varsa yetkiliyi gösterir). |
 | **ELock** | PIN korumalı ekran kilidi ve gizli sunucu/DM/kişi kasası. |
@@ -185,7 +198,11 @@ Discord / Ewog açıldıktan sonra:
 
 ## 7. Güncelleme & Sorun Giderme
 
-### Yeni güncellemeleri almak için
+### Yeni güncellemeleri almak için (Arkadaşlar & Tek Dosya Kurulumu)
+1. **Uygulama içi tek tık (Önerilen):** Yeni sürüm yayınlandığında üst çubukta **`⬇ Güncelleme`** simgesi görünür (`EGuncelleme`). Tıklayıp **"Şimdi Güncelle"** dediğinde yeni dosyalar SHA-256 doğrulamalı olarak indirilir ve Discord tek tıkla yeniden başlar. *(İstediğin zaman **Ayarlar → Ewog → Eklentiler → EGuncelleme** içinden de kontrol edebilirsin.)*
+2. **Kurucu üzerinden:** `EwogSetup.exe` veya `ewog-setup-linux` dosyasını açıp **`5`** (GitHub'dan En Son Sürümü İndir ve Güncelle) seçeneğini seç veya `--update` parametresiyle çalıştır.
+
+### Kaynak koddan güncellemek için
 - **Linux:**
   ```bash
   bash ~/projects/Ewog/scripts/install-ewog.sh

@@ -18,27 +18,33 @@
     color: var(--ewog-muted, var(--text-muted, #949ba4));
 }
 
-.vc-ekullaniciadi-tag[data-ekullaniciadi-rel="friend"] {
-    color: var(--ekullaniciadi-friend) !important;
-    -webkit-text-fill-color: var(--ekullaniciadi-friend) !important;
+html:not([data-elitemod-no-roles="true"]) .vc-ekullaniciadi-tag[data-ekullaniciadi-rel="friend"] {
+    color: var(--ekullaniciadi-friend) !important; /* Override muted tag color for friends */
+    -webkit-text-fill-color: var(
+        --ekullaniciadi-friend
+    ) !important; /* Override gradient fill inheritance */
     opacity: 0.94;
 }
 
-.vc-ekullaniciadi-tag[data-ekullaniciadi-rel="blocked"] {
-    color: var(--ekullaniciadi-blocked) !important;
-    -webkit-text-fill-color: var(--ekullaniciadi-blocked) !important;
+html:not([data-elitemod-no-roles="true"]) .vc-ekullaniciadi-tag[data-ekullaniciadi-rel="blocked"] {
+    color: var(--ekullaniciadi-blocked) !important; /* Override muted tag color for blocked users */
+    -webkit-text-fill-color: var(
+        --ekullaniciadi-blocked
+    ) !important; /* Override gradient fill inheritance */
     opacity: 0.96;
 }
 
-.vc-ekullaniciadi-tag[data-ekullaniciadi-rel="normal"] {
-    color: var(--ekullaniciadi-normal) !important;
-    -webkit-text-fill-color: var(--ekullaniciadi-normal) !important;
+html:not([data-elitemod-no-roles="true"]) .vc-ekullaniciadi-tag[data-ekullaniciadi-rel="normal"] {
+    color: var(--ekullaniciadi-normal) !important; /* Override muted tag color for other users */
+    -webkit-text-fill-color: var(
+        --ekullaniciadi-normal
+    ) !important; /* Override gradient fill inheritance */
     opacity: 0.9;
 }
 
 /* Zero-size hidden marker so member list names are never pushed or clipped */
 .vc-ekullaniciadi-marker {
-    display: none !important;
+    display: none !important; /* Hide zero-size host marker */
     width: 0;
     height: 0;
     margin: 0;
@@ -52,27 +58,38 @@
     flex: 0 1 auto;
 }
 
-/* Fast direct attribute-based relationship colors (zero :has() style invalidation!) */
-[data-ewog-rel="friend"] [class*="username_"],
-[data-ewog-rel="friend"] [class*="username_"] span,
-[data-ewog-rel="friend"] > [class*="name_"],
-[data-ewog-rel="friend"] > [class*="name_"] span {
-    color: var(--ekullaniciadi-friend) !important;
-    -webkit-text-fill-color: var(--ekullaniciadi-friend) !important;
+/* Fast direct attribute-based relationship colors (zero :has() style invalidation; respects ELiteMod) */
+html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="friend"] [class*="username_"],
+html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="friend"] [class*="username_"] span,
+html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="friend"] > [class*="name_"],
+html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="friend"] > [class*="name_"] span {
+    color: var(--ekullaniciadi-friend) !important; /* Apply friend color over Discord default */
+    -webkit-text-fill-color: var(
+        --ekullaniciadi-friend
+    ) !important; /* Override gradient text fill */
+    background-image: none !important; /* Clear role gradient when relationship color takes precedence */
 }
 
-[data-ewog-rel="blocked"] [class*="username_"],
-[data-ewog-rel="blocked"] [class*="username_"] span,
-[data-ewog-rel="blocked"] > [class*="name_"],
-[data-ewog-rel="blocked"] > [class*="name_"] span {
-    color: var(--ekullaniciadi-blocked) !important;
-    -webkit-text-fill-color: var(--ekullaniciadi-blocked) !important;
+html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="blocked"] [class*="username_"],
+html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="blocked"] [class*="username_"] span,
+html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="blocked"] > [class*="name_"],
+html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="blocked"] > [class*="name_"] span {
+    color: var(--ekullaniciadi-blocked) !important; /* Apply blocked color over Discord default */
+    -webkit-text-fill-color: var(
+        --ekullaniciadi-blocked
+    ) !important; /* Override gradient text fill */
+    background-image: none !important; /* Clear role gradient for blocked users */
 }
 
-[data-ewog-rel="normal"] [class*="username_"],
-[data-ewog-rel="normal"] [class*="username_"] span,
-[data-ewog-rel="normal"] > [class*="name_"],
-[data-ewog-rel="normal"] > [class*="name_"] span {
-    color: var(--ekullaniciadi-normal) !important;
-    -webkit-text-fill-color: var(--ekullaniciadi-normal) !important;
+html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="normal"] [class*="username_"],
+html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="normal"] [class*="username_"] span,
+html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="normal"] > [class*="name_"],
+html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="normal"] > [class*="name_"] span {
+    color: var(
+        --ekullaniciadi-normal
+    ) !important; /* Apply normal relationship color over Discord default */
+    -webkit-text-fill-color: var(
+        --ekullaniciadi-normal
+    ) !important; /* Override gradient text fill */
+    background-image: none !important; /* Clear role gradient when relationship color takes precedence */
 }

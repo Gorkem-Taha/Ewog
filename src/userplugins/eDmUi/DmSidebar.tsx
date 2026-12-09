@@ -1,19 +1,22 @@
 import { isPluginEnabled } from "@api/PluginManager";
 import ErrorBoundary from "@components/ErrorBoundary";
 import type { Channel, User } from "@ewog/discord-types";
-import { ChannelType } from "@ewog/discord-types/enums";
+import { ChannelType, RelationshipType } from "@ewog/discord-types/enums";
 import { shouldShowInDmList, UserActivityAvatar } from "@userplugins/eEtkinlikIkonu";
 import { isUnread, ROUTE as INBOX_ROUTE, useInbox } from "@userplugins/eInbox/store";
 import { RELATION_COLORS, relationOf, relationshipColorsEnabled } from "@userplugins/eKullaniciAdi";
-import { toggleChannel } from "@userplugins/eLock/actions";
-import { isHiddenChannel, isHiddenUser, isListedChannel, settings as lockSettings, useConcealKey, useLock } from "@userplugins/eLock/state";
+import { isHiddenChannel, isHiddenUser, settings as lockSettings, useConcealKey } from "@userplugins/eLock/state";
+import { shouldShowPlatformInDmList, UserPlatformIcon } from "@userplugins/ePlatformIkon";
 import { shouldShowVoiceInDmList, UserVoiceBadge } from "@userplugins/eSesGosterge";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
+import { filters, findAll } from "@webpack";
 import {
     ChannelActionCreators,
+    ChannelActions,
     ChannelStore,
     ContextMenuApi,
+    ContextMenuStore,
     FluxDispatcher,
     IconUtils,
     Menu,
@@ -29,13 +32,14 @@ import {
     TypingStore,
     useEffect,
     useMemo,
+    UserGuildSettingsStore,
     UserStore,
     useState,
     useStateFromStores
 } from "@webpack/common";
-import type { MouseEvent } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 
-import { moveFavoriteDm, settings, toggleFavoriteDm, useDmFavorites } from "./store";
+import { settings, toggleFavoriteDm, useDmFavorites } from "./store";
 
 const cl = classNameFactory("vc-edmui-");
 
@@ -96,72 +100,243 @@ function userSubtitle(user: User | undefined, showStatusText: boolean) {
     return `@${user.username}`;
 }
 
-function openDmMenu(event: MouseEvent, entry: DmEntry, favoriteOrder: string) {
-    event.preventDefault();
-    event.stopPropagation();
-    const { channel, recipient, unread, favorite } = entry;
-    const favs = useDmFavorites.getState().channelIds;
-    const favIndex = favs.indexOf(channel.id);
-    const hasPin = isPluginEnabled("ELock") && useLock.getState().hasPin;
+interface RelationshipActionsModule {
+    addRelationship?(args: { userId: string; context?: { location: string; }; }): Promise<void> | void;
+    removeRelationship?(userId: string, context?: { location: string; }): Promise<void> | void;
+    blockUser?(userId: string, context?: { location: string; }): Promise<void> | void;
+    unblockUser?(userId: string, context?: { location: string; }): Promise<void> | void;
+}
+
+interface ChannelSettingsActionsModule {
+    updateChannelOverrideSettings?(guildId: string | null, channelId: string, settings: { muted: boolean; }): Promise<void> | void;
+}
+
+let cachedRelationshipActions: RelationshipActionsModule | undefined;
+function getRelationshipActions(): RelationshipActionsModule | undefined {
+    cachedRelationshipActions ??= findAll(filters.byProps("removeRelationship", "addRelationship"))[0];
+    return cachedRelationshipActions;
+}
+
+let cachedChannelSettingsActions: ChannelSettingsActionsModule | undefined;
+function getChannelSettingsActions(): ChannelSettingsActionsModule | undefined {
+    cachedChannelSettingsActions ??= findAll(filters.byProps("updateChannelOverrideSettings"))[0];
+    return cachedChannelSettingsActions;
+}
+
+function openFallbackDmMenu(event: ReactMouseEvent, entry: DmEntry) {
+    const { channel, isGroup, recipient, unread } = entry;
+    const me = UserStore.getCurrentUser()?.id;
+    const muted = UserGuildSettingsStore?.isChannelMuted(null, channel.id) ?? false;
+    const channelSettingsActions = getChannelSettingsActions();
+    const canMute = Boolean(channelSettingsActions?.updateChannelOverrideSettings);
+
+    if (isGroup) {
+        ContextMenuApi.openContextMenu(event, () => (
+            <Menu.Menu
+                navId="gdm-context"
+                contextMenuAPIArguments={[{ channel }]}
+                onClose={ContextMenuApi.closeContextMenu}
+            >
+                <Menu.MenuGroup>
+                    <Menu.MenuItem
+                        id="message"
+                        label="Sohbete git"
+                        action={() => NavigationRouter.transitionTo(`/channels/@me/${channel.id}`)}
+                    />
+                    <Menu.MenuItem
+                        id="call"
+                        label="Sesli ara"
+                        action={() => ChannelActions.selectVoiceChannel(channel.id)}
+                    />
+                </Menu.MenuGroup>
+
+                {unread || canMute ? (
+                    <Menu.MenuGroup>
+                        {unread ? (
+                            <Menu.MenuItem
+                                id="mark-channel-read"
+                                label="Okundu olarak işaretle"
+                                action={() => ReadStateUtils.ackChannel(channel)}
+                            />
+                        ) : null}
+                        {canMute ? (
+                            <Menu.MenuItem
+                                id="mute-channel"
+                                label={muted ? "Susturmayı kaldır" : "Grubu sustur"}
+                                action={() => channelSettingsActions?.updateChannelOverrideSettings?.(null, channel.id, { muted: !muted })}
+                            />
+                        ) : null}
+                    </Menu.MenuGroup>
+                ) : null}
+
+                <Menu.MenuGroup>
+                    <Menu.MenuItem
+                        id="leave-channel"
+                        color="danger"
+                        label="Gruptan ayrıl"
+                        action={() => ChannelActionCreators.closePrivateChannel?.(channel.id)}
+                    />
+                    <Menu.MenuItem
+                        id="devmode-copy-id"
+                        label="Kanal ID'sini kopyala"
+                        action={() => copyWithToast(channel.id, "Kanal kimliği kopyalandı.")}
+                    />
+                </Menu.MenuGroup>
+            </Menu.Menu>
+        ));
+        return;
+    }
+
+    const relType = recipient ? RelationshipStore.getRelationshipType(recipient.id) : RelationshipType.NONE;
+    const isBlocked = recipient ? RelationshipStore.isBlocked(recipient.id) : false;
+    const isSelf = Boolean(recipient && me && recipient.id === me);
+    const relActions = getRelationshipActions();
 
     ContextMenuApi.openContextMenu(event, () => (
-        <Menu.Menu navId="vc-edmui-dm-menu" onClose={ContextMenuApi.closeContextMenu}>
-            <Menu.MenuItem
-                id="vc-edmui-toggle-fav"
-                label={favorite ? "★ Favorilerden çıkar" : "☆ Favorilere ekle"}
-                action={() => toggleFavoriteDm(channel.id)}
-            />
-            {favorite && favoriteOrder === "custom" && favIndex > 0 ? (
+        <Menu.Menu
+            navId="user-context"
+            contextMenuAPIArguments={[{ user: recipient, channel }]}
+            onClose={ContextMenuApi.closeContextMenu}
+        >
+            <Menu.MenuGroup>
+                {recipient ? (
+                    <Menu.MenuItem
+                        id="user-profile"
+                        label="Profili aç"
+                        action={() => openUserProfile(recipient.id)}
+                    />
+                ) : null}
                 <Menu.MenuItem
-                    id="vc-edmui-move-up"
-                    label="↑ Yukarı taşı"
-                    action={() => moveFavoriteDm(channel.id, -1)}
+                    id="message"
+                    label="Mesaj gönder"
+                    action={() => NavigationRouter.transitionTo(`/channels/@me/${channel.id}`)}
                 />
-            ) : null}
-            {favorite && favoriteOrder === "custom" && favIndex < favs.length - 1 ? (
                 <Menu.MenuItem
-                    id="vc-edmui-move-down"
-                    label="↓ Aşağı taşı"
-                    action={() => moveFavoriteDm(channel.id, 1)}
+                    id="call"
+                    label="Sesli ara"
+                    action={() => ChannelActions.selectVoiceChannel(channel.id)}
                 />
+            </Menu.MenuGroup>
+
+            {unread || canMute ? (
+                <Menu.MenuGroup>
+                    {unread ? (
+                        <Menu.MenuItem
+                            id="mark-channel-read"
+                            label="Okundu olarak işaretle"
+                            action={() => ReadStateUtils.ackChannel(channel)}
+                        />
+                    ) : null}
+                    {canMute ? (
+                        <Menu.MenuItem
+                            id="mute-channel"
+                            label={muted ? "Susturmayı kaldır" : "Sohbeti sustur"}
+                            action={() => channelSettingsActions?.updateChannelOverrideSettings?.(null, channel.id, { muted: !muted })}
+                        />
+                    ) : null}
+                </Menu.MenuGroup>
             ) : null}
-            <Menu.MenuSeparator />
-            {unread ? (
+
+            {recipient && !isSelf && relActions ? (
+                <Menu.MenuGroup>
+                    {relType === RelationshipType.FRIEND ? (
+                        <Menu.MenuItem
+                            id="remove-friend"
+                            color="danger"
+                            label="Arkadaşlıktan çıkar"
+                            action={() => relActions.removeRelationship?.(recipient.id, { location: "ContextMenu" })}
+                        />
+                    ) : relType === RelationshipType.OUTGOING_REQUEST ? (
+                        <Menu.MenuItem
+                            id="cancel-friend-request"
+                            label="Arkadaşlık isteğini iptal et"
+                            action={() => relActions.removeRelationship?.(recipient.id, { location: "ContextMenu" })}
+                        />
+                    ) : relType === RelationshipType.INCOMING_REQUEST ? (
+                        <Menu.MenuItem
+                            id="accept-friend-request"
+                            label="Arkadaşlık isteğini kabul et"
+                            action={() => relActions.addRelationship?.({ userId: recipient.id, context: { location: "ContextMenu" } })}
+                        />
+                    ) : !isBlocked && !recipient.bot ? (
+                        <Menu.MenuItem
+                            id="add-friend"
+                            label="Arkadaş ekle"
+                            action={() => relActions.addRelationship?.({ userId: recipient.id, context: { location: "ContextMenu" } })}
+                        />
+                    ) : null}
+
+                    {isBlocked ? (
+                        <Menu.MenuItem
+                            id="unblock"
+                            label="Engeli kaldır"
+                            action={() => (relActions.unblockUser ?? relActions.removeRelationship)?.(recipient.id, { location: "ContextMenu" })}
+                        />
+                    ) : (
+                        <Menu.MenuItem
+                            id="block"
+                            color="danger"
+                            label="Engelle"
+                            action={() => relActions.blockUser?.(recipient.id, { location: "ContextMenu" })}
+                        />
+                    )}
+                </Menu.MenuGroup>
+            ) : null}
+
+            <Menu.MenuGroup>
                 <Menu.MenuItem
-                    id="vc-edmui-ack"
-                    label="Okundu olarak işaretle"
-                    action={() => ReadStateUtils.ackChannel(channel)}
+                    id="close-dm"
+                    color="danger"
+                    label="DM'i kapat"
+                    action={() => ChannelActionCreators.closePrivateChannel?.(channel.id)}
                 />
-            ) : null}
-            {recipient ? (
+                {recipient ? (
+                    <Menu.MenuItem
+                        id="devmode-copy-id"
+                        label="Kullanıcı ID'sini kopyala"
+                        action={() => copyWithToast(recipient.id, "Kullanıcı kimliği kopyalandı.")}
+                    />
+                ) : null}
                 <Menu.MenuItem
-                    id="vc-edmui-profile"
-                    label="Profili aç"
-                    action={() => openUserProfile(recipient.id)}
+                    id="devmode-copy-channel-id"
+                    label="Kanal ID'sini kopyala"
+                    action={() => copyWithToast(channel.id, "Kanal kimliği kopyalandı.")}
                 />
-            ) : null}
-            <Menu.MenuItem
-                id="vc-edmui-copy-id"
-                label={recipient ? "Kullanıcı ID'sini kopyala" : "Kanal ID'sini kopyala"}
-                action={() => copyWithToast(recipient?.id ?? channel.id, recipient ? "Kullanıcı kimliği kopyalandı." : "Kanal kimliği kopyalandı.")}
-            />
-            {hasPin ? (
-                <Menu.MenuCheckboxItem
-                    id="vc-edmui-elock-hide"
-                    label={entry.isGroup ? "Grubu gizle (ELock)" : "DM'i gizle (ELock)"}
-                    checked={isListedChannel(channel.id)}
-                    action={() => toggleChannel(channel.id)}
-                />
-            ) : null}
-            <Menu.MenuSeparator />
-            <Menu.MenuItem
-                id="vc-edmui-close"
-                color="danger"
-                label={entry.isGroup ? "Gruptan ayrıl / kapat" : "DM'i kapat"}
-                action={() => ChannelActionCreators.closePrivateChannel?.(channel.id)}
-            />
+            </Menu.MenuGroup>
         </Menu.Menu>
     ));
+}
+
+function openDmMenu(event: ReactMouseEvent, entry: DmEntry) {
+    event.preventDefault();
+    event.stopPropagation();
+    const { channel } = entry;
+
+    // Primary path: forward right-click to Discord's real mounted PrivateChannel row
+    // so Discord opens its full native user-context / gdm-context menu with all plugin patches.
+    const nativeEl =
+        document.querySelector<HTMLElement>(`[data-edmui-dm="true"] a[href="/channels/@me/${channel.id}"]`)
+        ?? document.querySelector<HTMLElement>(`nav[class*="privateChannels_"] a[href="/channels/@me/${channel.id}"]`);
+    if (nativeEl) {
+        const prevVersion = ContextMenuStore?.version;
+        const synthetic = new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            view: window,
+            clientX: event.clientX,
+            clientY: event.clientY,
+            screenX: event.screenX,
+            screenY: event.screenY,
+            button: 2
+        });
+        nativeEl.dispatchEvent(synthetic);
+        const opened = ContextMenuStore ? ContextMenuStore.version !== prevVersion : synthetic.defaultPrevented;
+        if (opened) return;
+    }
+
+    // Secondary path: for DMs outside Discord's virtualized hidden scroller,
+    // render a full native-equivalent menu under user-context / gdm-context so all Ewog patches still run.
+    openFallbackDmMenu(event, entry);
 }
 
 function useInboxUnread() {
@@ -185,12 +360,10 @@ function FriendsGlyph() {
 function DmRow({
     entry,
     selected,
-    favoriteOrder,
     showStatusText
 }: {
     entry: DmEntry;
     selected: boolean;
-    favoriteOrder: string;
     showStatusText: boolean;
 }) {
     const { channel, isGroup, recipient, title, groupSubtitle, avatarUrl, groupAvatars, unread, mentions, lastTime, favorite } = entry;
@@ -221,6 +394,7 @@ function DmRow({
 
     const showActivity = !isGroup && recipient && isPluginEnabled("EEtkinlikIkonu") && shouldShowInDmList();
     const showVoice = !isGroup && recipient && isPluginEnabled("ESesGosterge") && shouldShowVoiceInDmList();
+    const showPlatform = !isGroup && recipient && isPluginEnabled("EPlatformIkon") && shouldShowPlatformInDmList();
     const rel = !isGroup && recipient && !recipient.bot && isPluginEnabled("EKullaniciAdi") && relationshipColorsEnabled()
         ? relationOf(recipient.id)
         : undefined;
@@ -238,7 +412,7 @@ function DmRow({
                     NavigationRouter.transitionTo(`/channels/@me/${channel.id}`);
                 }
             }}
-            onContextMenu={event => openDmMenu(event, entry, favoriteOrder)}
+            onContextMenu={event => openDmMenu(event, entry)}
         >
             <div className={cl("avatar-wrap")}>
                 {avatarUrl ? (
@@ -261,6 +435,7 @@ function DmRow({
                         {favorite ? <span className={cl("fav-inline")} aria-hidden="true">★</span> : null}
                         {title}
                     </span>
+                    {showPlatform ? <UserPlatformIcon userId={recipient.id} compact /> : null}
                     {showVoice ? <UserVoiceBadge userId={recipient.id} compact /> : null}
                     {showActivity ? <UserActivityAvatar userId={recipient.id} sizeOverride={16} /> : null}
                     {lastTime ? <span className={cl("time")}>{formatShortTime(lastTime)}</span> : null}
@@ -581,7 +756,6 @@ function DmSidebarInner() {
                                                 key={entry.channel.id}
                                                 entry={entry}
                                                 selected={selectedChannelId === entry.channel.id && !onFriends && !onInbox}
-                                                favoriteOrder={favoriteOrder}
                                                 showStatusText={showStatusText}
                                             />
                                         ))}
@@ -604,7 +778,6 @@ function DmSidebarInner() {
                                             key={entry.channel.id}
                                             entry={entry}
                                             selected={selectedChannelId === entry.channel.id && !onFriends && !onInbox}
-                                            favoriteOrder={favoriteOrder}
                                             showStatusText={showStatusText}
                                         />
                                     ))}
@@ -623,7 +796,6 @@ function DmSidebarInner() {
                                 key={entry.channel.id}
                                 entry={entry}
                                 selected={selectedChannelId === entry.channel.id && !onFriends && !onInbox}
-                                favoriteOrder={favoriteOrder}
                                 showStatusText={showStatusText}
                             />
                         ))}

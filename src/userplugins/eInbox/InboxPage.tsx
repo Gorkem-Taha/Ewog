@@ -10,6 +10,8 @@ import { dayKey, formatVoice, fullDay, useDaily } from "@userplugins/eDaily/stor
 import { UserSummaryPane } from "@userplugins/eKullaniciOzeti";
 import { isHiddenTarget, useConcealKey } from "@userplugins/eLock/state";
 import { MediaAlbumView, saveUrlToAlbum } from "@userplugins/eMedyaAlbumu.desktop";
+import { PerfView } from "@userplugins/ePerformans/PerfView";
+import { VoiceLogView } from "@userplugins/eSesGunlugu/VoiceLogView";
 import { CapturesView } from "@userplugins/eSesKayit.desktop";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
@@ -23,11 +25,13 @@ import { exportHistoryFile, importHistoryFile } from "./historyBackup";
 import { PaneHeader } from "./PaneHeader";
 import { reportSearch } from "./search";
 import { CATEGORIES, Category, CATEGORY_KEYS, categoryOf, clearReports, deleteReport, isUnread, jumpTo, markSeen, Report, reportTime, ROUTE, toggleStar, type Tone, TONES, useInbox } from "./store";
-import { VIEW_META } from "./viewMeta";
+import { consumePendingInboxView, VIEW_META } from "./viewMeta";
 
 const cl = classNameFactory("vc-einbox-");
 
 const SPECIAL_VIEWS = {
+    voiceLog: { ...VIEW_META.voiceLog, Component: VoiceLogView },
+    perf: { ...VIEW_META.perf, Component: PerfView },
     userDetails: { plugin: "EKullaniciOzeti", name: "Kullanıcı özeti", icon: "◎", color: "#8566a2", preview: "Kullanıcı kimliğine göre geçmiş", Component: UserSummaryPane },
     unifiedSearch: { plugin: "EBirlesikArama", name: "Birleşik arama", icon: "⌕", color: "#476eaa", preview: "Raporlar ve gönderilen dosyalar", Component: UnifiedSearchView },
     mediaAlbums: { plugin: "EMedyaAlbumu", name: "Medya albümleri", icon: "▧", color: "#7064b2", preview: "Kaydettiğin fotoğraf ve videolar", Component: MediaAlbumView },
@@ -620,13 +624,34 @@ function Conversation({ view, reports, date, onDate }: {
     );
 }
 
+function isValidInboxView(candidate: unknown): candidate is View {
+    if (candidate === "all") return true;
+    if (typeof candidate !== "string") return false;
+    return Object.hasOwn(SPECIAL_VIEWS, candidate) || Object.hasOwn(CATEGORIES, candidate);
+}
+
 function InboxPage() {
-    const [view, setView] = useState<View>("all");
+    const [view, setView] = useState<View>(() => {
+        const initial = consumePendingInboxView();
+        return initial && isValidInboxView(initial) ? initial : "all";
+    });
     const [date, setDate] = useState("");
     const reports = useVisibleReports();
     useSettings(SPECIAL_SETTING_PATHS);
     const specials = SPECIAL_KEYS.filter(v => (!IS_WEB || (v !== "mediaAlbums" && v !== "captures")) && isPluginEnabled(SPECIAL_VIEWS[v].plugin));
     const Special = isSpecial(view) && specials.includes(view) ? SPECIAL_VIEWS[view].Component : null;
+
+    useEffect(() => {
+        const onSelect = (event: Event) => {
+            const { detail } = event as CustomEvent<{ view?: unknown; }>;
+            if (isValidInboxView(detail?.view)) {
+                consumePendingInboxView();
+                setView(detail.view);
+            }
+        };
+        window.addEventListener("ewog:einbox-select", onSelect);
+        return () => window.removeEventListener("ewog:einbox-select", onSelect);
+    }, []);
 
     const lastSeen = useInbox(s => s.lastSeen);
     const unread = useMemo(() => countUnread(reports, lastSeen), [reports, lastSeen]);

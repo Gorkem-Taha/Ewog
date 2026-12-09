@@ -474,6 +474,12 @@
     text-align: center;
 }
 
+.vc-eseskayit-toggles {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
 .vc-eseskayit-toggle-row {
     display: flex;
     align-items: center;
@@ -496,8 +502,31 @@
     background: rgba(255, 255, 255, 0.065);
 }
 
+.vc-eseskayit-toggle-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.vc-eseskayit-toggle-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ewog-muted, var(--text-muted, #949ba4));
+    flex-shrink: 0;
+    transition: color 0.14s ease;
+}
+
+.vc-eseskayit-toggle-icon-on {
+    color: var(--ewog-accent, var(--main-color, #a855f7));
+}
+
 .vc-eseskayit-toggle-label {
     text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .vc-eseskayit-switch {

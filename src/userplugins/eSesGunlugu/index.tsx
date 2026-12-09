@@ -1,0 +1,640 @@
+import "./style.css";
+
+import { definePluginSettings } from "@api/Settings";
+import { addSurfacePropsProvider } from "@api/SurfaceClasses";
+import ErrorBoundary from "@components/ErrorBoundary";
+import type { VoiceState } from "@ewog/discord-types";
+import { ROUTE as INBOX_ROUTE } from "@userplugins/eInbox/store";
+import { requestInboxView } from "@userplugins/eInbox/viewMeta";
+import { isHiddenChannel, isHiddenGuild, isHiddenUser, useConcealKey, useLock } from "@userplugins/eLock/state";
+import { EwogDevs } from "@utils/constants";
+import { classNameFactory } from "@utils/css";
+import { copyWithToast } from "@utils/discord";
+import definePlugin, { OptionType } from "@utils/types";
+import {
+    Alerts,
+    ChannelStore,
+    createRoot,
+    GuildMemberStore,
+    GuildStore,
+    NavigationRouter,
+    RTCConnectionStore,
+    SelectedChannelStore,
+    showToast,
+    Tooltip,
+    useEffect,
+    useMemo,
+    useRef,
+    UserStore,
+    useState,
+    useStateFromStores,
+    VoiceStateStore
+} from "@webpack/common";
+import type { Root } from "react-dom/client";
+
+import {
+    appendVoiceEvent,
+    clearChannelThread,
+    flushVoiceLogs,
+    formatEventAsText,
+    loadVoiceLogs,
+    matchesEventFilter,
+    resetLoadState,
+    resetTrollTracker,
+    useVoiceLog,
+    type VoiceEventKind,
+    type VoiceFilterKind,
+    type VoiceLogEvent
+} from "./store";
+import { FILTER_CHIPS, VoiceLogEventRow, VoiceLogView } from "./VoiceLogView";
+
+export { VoiceLogView };
+
+const cl = classNameFactory("vc-esesgunlugu-");
+
+const settings = definePluginSettings({
+    trackScope: {
+        type: OptionType.SELECT,
+        description: "Hangi ses kanallarındaki hareketler kaydedilsin?",
+        options: [
+            { label: "Yalnızca bulunduğum ses kanalı (Önerilen)", value: "current", default: true },
+            { label: "Tüm görünür ses kanalları", value: "all" }
+        ]
+    },
+    logJoinLeave: {
+        type: OptionType.BOOLEAN,
+        description: "Sese giriş, çıkış ve kanal değişimlerini kaydet.",
+        default: true
+    },
+    logMuteDeaf: {
+        type: OptionType.BOOLEAN,
+        description: "Mikrofon susturma ve sağırlaştırma değişimlerini kaydet.",
+        default: true
+    },
+    logCameraStream: {
+        type: OptionType.BOOLEAN,
+        description: "Kamera ve ekran paylaşımı (yayın) açma/kapatma değişimlerini kaydet.",
+        default: true
+    },
+    trollThreshold: {
+        type: OptionType.SELECT,
+        description: "Hızlı giriş/çıkış (troll) uyarı eşiği (60 sn içinde).",
+        options: [
+            { label: "3 hareket (Önerilen)", value: 3, default: true },
+            { label: "4 hareket", value: 4 },
+            { label: "5 hareket", value: 5 }
+        ]
+    },
+    showTopLeftButton: {
+        type: OptionType.BOOLEAN,
+        description: "Sesteyken sol üstte canlı 'Ses Günlüğü' butonunu göster.",
+        default: true
+    }
+});
+
+const SHOW_TOP_LEFT_KEYS: ["showTopLeftButton"] = ["showTopLeftButton"];
+const EMPTY_EVENTS: VoiceLogEvent[] = [];
+
+interface TrackedVoiceState {
+    channelId: string | null;
+    selfMute: boolean;
+    mute: boolean;
+    selfDeaf: boolean;
+    deaf: boolean;
+    selfVideo: boolean;
+    selfStream: boolean;
+}
+
+const prevStates = new Map<string, TrackedVoiceState>();
+const cleanups: (() => void)[] = [];
+
+let myJoinedAt = 0;
+let myCurrentChannelId: string | null = null;
+let portalContainer: HTMLDivElement | null = null;
+let portalRoot: Root | null = null;
+let headerBarHeight = 32;
+let headerBarEl: HTMLElement | null = null;
+const barHeightListeners = new Set<() => void>();
+
+function updateHeaderBarHeight(el: HTMLElement | null) {
+    headerBarEl = el;
+    const measured = el?.getBoundingClientRect().height ?? 0;
+    const next = measured >= 24 && measured <= 64 ? Math.round(measured) : 32;
+    if (next !== headerBarHeight) {
+        headerBarHeight = next;
+        for (const listener of barHeightListeners) listener();
+    }
+}
+
+function toTrackedState(state: VoiceState): TrackedVoiceState {
+    return {
+        channelId: state.channelId ?? null,
+        selfMute: Boolean(state.selfMute),
+        mute: Boolean(state.mute),
+        selfDeaf: Boolean(state.selfDeaf),
+        deaf: Boolean(state.deaf),
+        selfVideo: Boolean(state.selfVideo),
+        selfStream: Boolean(state.selfStream)
+    };
+}
+
+function seedChannelStates(channelId: string, excludeUserId?: string) {
+    const states = VoiceStateStore.getVoiceStatesForChannel(channelId);
+    if (!states) return;
+    for (const state of Object.values(states)) {
+        if (!state?.userId || state.userId === excludeUserId) continue;
+        prevStates.set(state.userId, toTrackedState(state));
+    }
+}
+
+function seedFromVoiceStateStore() {
+    prevStates.clear();
+    myCurrentChannelId = SelectedChannelStore.getVoiceChannelId() ?? RTCConnectionStore.getChannelId() ?? null;
+
+    const all = VoiceStateStore.getAllVoiceStates();
+    if (!all) return;
+    for (const guildStates of Object.values(all)) {
+        if (!guildStates) continue;
+        for (const state of Object.values(guildStates)) {
+            if (!state?.userId || !state.channelId) continue;
+            prevStates.set(state.userId, toTrackedState(state));
+        }
+    }
+}
+
+function resolveChannelMeta(channelId: string, fallbackGuildId?: string) {
+    const channel = ChannelStore.getChannel(channelId);
+    const guildId = channel?.guild_id || fallbackGuildId || undefined;
+    const guild = guildId ? GuildStore.getGuild(guildId) : undefined;
+
+    let channelName = channel?.name?.trim() || "";
+    if (!channelName && channel?.recipients?.length) {
+        const names = channel.recipients
+            .map(id => {
+                const u = UserStore.getUser(id);
+                return u?.globalName || u?.username;
+            })
+            .filter((name): name is string => Boolean(name));
+        if (names.length > 0) channelName = names.join(", ");
+    }
+    if (!channelName) channelName = guildId ? "Sesli Kanal" : "Özel Arama";
+
+    const guildName = guild?.name || (channel?.recipients && channel.recipients.length > 1 ? "Grup Araması" : "Özel Arama");
+
+    return { channelName, guildId, guildName };
+}
+
+function resolveUserMeta(userId: string, guildId?: string) {
+    const user = UserStore.getUser(userId);
+    const nick = guildId ? GuildMemberStore.getNick(guildId, userId) : undefined;
+    const displayName = nick || user?.globalName || user?.username || `Kullanıcı ${userId}`;
+    const username = user?.username || userId;
+    const avatarUrl = user?.getAvatarURL(guildId, 64, false);
+    return { displayName, username, avatarUrl };
+}
+
+function shouldTrackChannel(channelId: string | null, myChannelId: string | null, fallbackGuildId?: string): boolean {
+    if (!channelId) return false;
+    if (settings.store.trackScope !== "all" && channelId !== myChannelId) return false;
+    const channel = ChannelStore.getChannel(channelId);
+    const guildId = channel?.guild_id || fallbackGuildId || undefined;
+    if (isHiddenChannel(channelId) || isHiddenGuild(guildId)) return false;
+    return true;
+}
+
+function recordVoiceEvent(
+    channelId: string,
+    userId: string,
+    kind: VoiceEventKind,
+    now: number,
+    fallbackGuildId?: string,
+    detail?: string
+) {
+    const { channelName, guildId, guildName } = resolveChannelMeta(channelId, fallbackGuildId);
+    const { displayName, username, avatarUrl } = resolveUserMeta(userId, guildId);
+
+    appendVoiceEvent(
+        {
+            time: now,
+            channelId,
+            channelName,
+            guildId,
+            guildName,
+            userId,
+            username,
+            displayName,
+            avatarUrl,
+            kind,
+            detail
+        },
+        {
+            trollThreshold: Number(settings.store.trollThreshold) || 3
+        }
+    );
+}
+
+function handleVoiceStateUpdates({ voiceStates }: { voiceStates: VoiceState[]; }) {
+    if (!Array.isArray(voiceStates) || voiceStates.length === 0) return;
+
+    const myId = UserStore.getCurrentUser()?.id;
+    const myChannelId = SelectedChannelStore.getVoiceChannelId() ?? RTCConnectionStore.getChannelId() ?? myCurrentChannelId;
+    const now = Date.now();
+    const suppressInitialJoinBurst = now - myJoinedAt < 1500;
+
+    for (const state of voiceStates) {
+        const userId = state?.userId;
+        if (!userId) continue;
+
+        const next = toTrackedState(state);
+        const prev = prevStates.get(userId);
+        const prevChannelId = prev ? prev.channelId : (state.oldChannelId ?? null);
+        const nextChannelId = next.channelId;
+
+        if (isHiddenUser(userId)) {
+            if (nextChannelId) prevStates.set(userId, next);
+            else prevStates.delete(userId);
+            continue;
+        }
+
+        if (prevChannelId !== nextChannelId) {
+            if (settings.store.logJoinLeave) {
+                if (prevChannelId && nextChannelId) {
+                    const oldMeta = resolveChannelMeta(prevChannelId, state.guildId);
+                    const newMeta = resolveChannelMeta(nextChannelId, state.guildId);
+                    const moveDetail = `${oldMeta.channelName} → ${newMeta.channelName}`;
+
+                    if (shouldTrackChannel(prevChannelId, myChannelId, state.guildId)) {
+                        recordVoiceEvent(prevChannelId, userId, "move", now, state.guildId, moveDetail);
+                    }
+                    if (shouldTrackChannel(nextChannelId, myChannelId, state.guildId)) {
+                        recordVoiceEvent(nextChannelId, userId, "move", now, state.guildId, moveDetail);
+                    }
+                } else if (!prevChannelId && nextChannelId) {
+                    const isBurstSync = suppressInitialJoinBurst && !prev && userId !== myId && nextChannelId === myChannelId;
+                    if (!isBurstSync && shouldTrackChannel(nextChannelId, myChannelId, state.guildId)) {
+                        recordVoiceEvent(nextChannelId, userId, "join", now, state.guildId);
+                    }
+                } else if (prevChannelId && !nextChannelId) {
+                    if (shouldTrackChannel(prevChannelId, myChannelId, state.guildId)) {
+                        recordVoiceEvent(prevChannelId, userId, "leave", now, state.guildId);
+                    }
+                }
+            }
+        } else if (prev && nextChannelId && shouldTrackChannel(nextChannelId, myChannelId, state.guildId)) {
+            if (settings.store.logMuteDeaf) {
+                if (next.selfMute !== prev.selfMute) {
+                    recordVoiceEvent(nextChannelId, userId, next.selfMute ? "selfMute" : "selfUnmute", now, state.guildId);
+                }
+                if (next.mute !== prev.mute) {
+                    recordVoiceEvent(nextChannelId, userId, next.mute ? "serverMute" : "serverUnmute", now, state.guildId);
+                }
+                if (next.selfDeaf !== prev.selfDeaf) {
+                    recordVoiceEvent(nextChannelId, userId, next.selfDeaf ? "selfDeaf" : "selfUndeaf", now, state.guildId);
+                }
+                if (next.deaf !== prev.deaf) {
+                    recordVoiceEvent(nextChannelId, userId, next.deaf ? "serverDeaf" : "serverUndeaf", now, state.guildId);
+                }
+            }
+
+            if (settings.store.logCameraStream) {
+                if (next.selfVideo !== prev.selfVideo) {
+                    recordVoiceEvent(nextChannelId, userId, next.selfVideo ? "videoOn" : "videoOff", now, state.guildId);
+                }
+                if (next.selfStream !== prev.selfStream) {
+                    recordVoiceEvent(nextChannelId, userId, next.selfStream ? "streamOn" : "streamOff", now, state.guildId);
+                }
+            }
+        }
+
+        if (nextChannelId) prevStates.set(userId, next);
+        else prevStates.delete(userId);
+    }
+}
+
+function TopLeftVoiceLogOverlayInner() {
+    const { showTopLeftButton } = settings.use(SHOW_TOP_LEFT_KEYS);
+    const concealKey = useConcealKey();
+    const locked = useLock(s => s.hasPin && s.locked);
+
+    const voiceInfoKey = useStateFromStores(
+        [RTCConnectionStore, ChannelStore, GuildStore],
+        () => {
+            if (!RTCConnectionStore.isConnected()) return "";
+            const channelId = RTCConnectionStore.getChannelId();
+            if (!channelId) return "";
+            const { channelName, guildId, guildName } = resolveChannelMeta(channelId, RTCConnectionStore.getGuildId() ?? undefined);
+            return `${channelId}\0${guildId ?? ""}\0${channelName}\0${guildName}`;
+        }
+    );
+
+    const [barHeight, setBarHeight] = useState(headerBarHeight);
+    const [open, setOpen] = useState(false);
+    const [query, setQuery] = useState("");
+    const [filter, setFilter] = useState<VoiceFilterKind>("all");
+
+    const anchorRef = useRef<HTMLDivElement | null>(null);
+    const drawerFeedRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+        const listener = () => setBarHeight(headerBarHeight);
+        barHeightListeners.add(listener);
+        if (headerBarEl) updateHeaderBarHeight(headerBarEl);
+        return () => {
+            barHeightListeners.delete(listener);
+        };
+    }, []);
+
+    const [channelId, rawGuildId, channelName, guildName] = voiceInfoKey ? voiceInfoKey.split("\0") : ["", "", "", ""];
+    const guildId = rawGuildId || undefined;
+
+    const thread = useVoiceLog(s => (channelId ? s.threads[channelId] : undefined));
+
+    // Close drawer if disconnected or locked
+    useEffect(() => {
+        if (!channelId || locked || !showTopLeftButton) setOpen(false);
+    }, [channelId, locked, showTopLeftButton]);
+
+    // Escape & outside-click dismissal
+    useEffect(() => {
+        if (!open) return;
+
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") setOpen(false);
+        };
+        const onPointerDown = (event: MouseEvent) => {
+            const target = event.target as Node | null;
+            if (anchorRef.current && target && !anchorRef.current.contains(target)) {
+                setOpen(false);
+            }
+        };
+
+        document.addEventListener("keydown", onKeyDown);
+        document.addEventListener("mousedown", onPointerDown, true);
+        return () => {
+            document.removeEventListener("keydown", onKeyDown);
+            document.removeEventListener("mousedown", onPointerDown, true);
+        };
+    }, [open]);
+
+    const visibleEvents = useMemo(() => {
+        void concealKey;
+        const events = thread?.events ?? EMPTY_EVENTS;
+        if (events.length === 0) return EMPTY_EVENTS;
+        return events.filter(ev => !isHiddenUser(ev.userId) && matchesEventFilter(ev, filter, query));
+    }, [thread, filter, query, concealKey]);
+
+    const totalVisibleCount = useMemo(() => {
+        void concealKey;
+        const events = thread?.events ?? EMPTY_EVENTS;
+        let count = 0;
+        for (const ev of events) {
+            if (!isHiddenUser(ev.userId)) count++;
+        }
+        return count;
+    }, [thread, concealKey]);
+
+    const trollCount = thread?.trollCount ?? 0;
+
+    // Auto-scroll drawer feed to latest event when opening or receiving new entries
+    useEffect(() => {
+        if (!open) return;
+        const el = drawerFeedRef.current;
+        if (!el) return;
+        const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+        if (nearBottom || el.scrollTop === 0) {
+            requestAnimationFrame(() => {
+                el.scrollTop = el.scrollHeight;
+            });
+        }
+    }, [open, visibleEvents.length]);
+
+    if (!showTopLeftButton || !channelId || locked) return null;
+    if (isHiddenChannel(channelId) || isHiddenGuild(guildId)) return null;
+
+    const btnTop = Math.max(4, Math.round((barHeight - 24) / 2));
+    const drawerTop = Math.max(36, barHeight + 6);
+
+    function handleCopy() {
+        if (visibleEvents.length === 0) {
+            showToast({ text: "Kopyalanacak kayıt yok." });
+            return;
+        }
+        const header = `=== ${guildName} · #${channelName} (${visibleEvents.length} kayıt) ===`;
+        const text = `${header}\n${visibleEvents.map(formatEventAsText).join("\n")}`;
+        void copyWithToast(text, `${visibleEvents.length} ses kaydı kopyalandı.`);
+    }
+
+    function handleOpenReports() {
+        setOpen(false);
+        requestInboxView("voiceLog");
+        NavigationRouter.transitionTo(INBOX_ROUTE);
+    }
+
+    function handleClear() {
+        if (totalVisibleCount === 0) return;
+        Alerts.show({
+            title: "Bu kanalın günlüğü temizlensin mi?",
+            body: `"${channelName}" kanalındaki ${totalVisibleCount} hareket kalıcı olarak silinecek.`,
+            confirmText: "Temizle",
+            cancelText: "Vazgeç",
+            onConfirm: () => {
+                clearChannelThread(channelId);
+                showToast({ text: `"${channelName}" günlüğü temizlendi.`, variant: "success" });
+            }
+        });
+    }
+
+    const tooltipText = trollCount > 0
+        ? `Ses Günlüğü · ${channelName} (${totalVisibleCount} hareket, ⚠ ${trollCount} troll)`
+        : `Ses Günlüğü · ${channelName} (${totalVisibleCount} hareket)`;
+
+    return (
+        <div ref={anchorRef} className={cl("top-anchor")}>
+            <Tooltip text={tooltipText} position="bottom">
+                {tooltipProps => (
+                    <button
+                        {...tooltipProps}
+                        type="button"
+                        className={cl("top-btn", open && "top-btn-open", trollCount > 0 && "top-btn-troll")}
+                        style={{ top: `${btnTop}px` }}
+                        onClick={() => setOpen(v => !v)}
+                        aria-expanded={open}
+                        aria-label={tooltipText}
+                    >
+                        <span className={cl("top-btn-icon")} aria-hidden="true">📋</span>
+                        <span className={cl("top-btn-label")}>Ses Günlüğü</span>
+                        <span className={cl("top-btn-count")}>{totalVisibleCount}</span>
+                        {trollCount > 0 ? (
+                            <span className={cl("top-troll-dot")} title={`${trollCount} hızlı giriş/çıkış uyarısı`}>
+                                ⚠
+                            </span>
+                        ) : null}
+                    </button>
+                )}
+            </Tooltip>
+
+            {open ? (
+                <section
+                    className={cl("drawer")}
+                    style={{ top: `${drawerTop}px` }}
+                    role="dialog"
+                    aria-label={`Ses Günlüğü — ${channelName}`}
+                >
+                    <header className={cl("drawer-header")}>
+                        <div className={cl("drawer-title-group")}>
+                            <div className={cl("drawer-title")}>
+                                <span className={cl("live-dot")} aria-hidden="true" />
+                                <span className={cl("drawer-channel-name")}>🔊 {channelName}</span>
+                                <span className={cl("count-pill")}>{totalVisibleCount}</span>
+                            </div>
+                            <span className={cl("drawer-guild")}>{guildName}</span>
+                        </div>
+
+                        <div className={cl("drawer-actions")}>
+                            <button type="button" className={cl("mini-btn")} onClick={handleCopy}>
+                                Kopyala
+                            </button>
+                            <button type="button" className={cl("mini-btn", "mini-btn-accent")} onClick={handleOpenReports}>
+                                Raporlarda Aç
+                            </button>
+                            <button
+                                type="button"
+                                className={cl("mini-btn", "mini-btn-danger")}
+                                disabled={totalVisibleCount === 0}
+                                onClick={handleClear}
+                            >
+                                Temizle
+                            </button>
+                            <button
+                                type="button"
+                                className={cl("close-btn")}
+                                onClick={() => setOpen(false)}
+                                aria-label="Kapat"
+                            >
+                                ×
+                            </button>
+                        </div>
+                    </header>
+
+                    <div className={cl("drawer-controls")}>
+                        <input
+                            type="search"
+                            className={cl("search-input")}
+                            value={query}
+                            onChange={e => setQuery(e.target.value)}
+                            placeholder="İsim, @kullanıcı veya ID ara..."
+                            aria-label="Ses günlüğünde ara"
+                        />
+
+                        <div className={cl("chips")} role="tablist" aria-label="Canlı günlük filtresi">
+                            {FILTER_CHIPS.map(chip => {
+                                const active = filter === chip.id;
+                                const isTrollChip = chip.id === "troll";
+                                return (
+                                    <button
+                                        key={chip.id}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={active}
+                                        className={cl(
+                                            "chip",
+                                            active && "chip-active",
+                                            isTrollChip && "chip-troll"
+                                        )}
+                                        onClick={() => setFilter(chip.id)}
+                                    >
+                                        {chip.label}
+                                        {isTrollChip && trollCount > 0 ? ` (${trollCount})` : ""}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+
+                    <div ref={drawerFeedRef} className={cl("drawer-feed")}>
+                        {visibleEvents.length === 0 ? (
+                            <div className={cl("drawer-empty")}>
+                                {totalVisibleCount === 0
+                                    ? "Bu ses kanalında henüz hareket kaydedilmedi."
+                                    : "Arama veya filtreye uyan kayıt yok."}
+                            </div>
+                        ) : (
+                            visibleEvents.map(ev => (
+                                <VoiceLogEventRow key={ev.id} event={ev} compact />
+                            ))
+                        )}
+                    </div>
+                </section>
+            ) : null}
+        </div>
+    );
+}
+
+const TopLeftVoiceLogOverlay = ErrorBoundary.wrap(TopLeftVoiceLogOverlayInner, { noop: true });
+
+export default definePlugin({
+    name: "ESesGunlugu",
+    description: "Sesli kanallardaki giriş/çıkış, kamera, yayın, mikrofon ve sağırlaştırma hareketlerini tarih/saat, kullanıcı adı ve ID ile kaydeder; sol üstte hızlı günlüğü ve Ewog Raporları'nda her ses kanalı için ayrı sohbet görünümü sunar.",
+    authors: [EwogDevs.OWog],
+    tags: ["Voice", "Utility"],
+    dependencies: ["SurfaceClassesAPI", "EInbox"],
+    enabledByDefault: true,
+    settings,
+
+    flux: {
+        CONNECTION_OPEN() {
+            seedFromVoiceStateStore();
+        },
+
+        VOICE_CHANNEL_SELECT({ channelId, currentVoiceChannelId }: { channelId: string | null; currentVoiceChannelId?: string | null; }) {
+            const myId = UserStore.getCurrentUser()?.id;
+            const prevChannel = currentVoiceChannelId ?? myCurrentChannelId;
+            if (channelId && channelId !== prevChannel) {
+                myJoinedAt = Date.now();
+                seedChannelStates(channelId, myId);
+            }
+            myCurrentChannelId = channelId ?? null;
+        },
+
+        VOICE_STATE_UPDATES(event: { voiceStates: VoiceState[]; }) {
+            handleVoiceStateUpdates(event);
+        }
+    },
+
+    start() {
+        void loadVoiceLogs();
+        seedFromVoiceStateStore();
+
+        cleanups.push(
+            addSurfacePropsProvider("headerBar", () => ({
+                ref: updateHeaderBarHeight,
+                "data-esesgunlugu-bar": "true"
+            }))
+        );
+
+        portalContainer = document.createElement("div");
+        portalContainer.className = cl("portal");
+        document.body.append(portalContainer);
+        portalRoot = createRoot(portalContainer);
+        portalRoot.render(<TopLeftVoiceLogOverlay />);
+    },
+
+    stop() {
+        for (const cleanup of cleanups.splice(0)) cleanup();
+        headerBarEl = null;
+        barHeightListeners.clear();
+
+        portalRoot?.unmount();
+        portalContainer?.remove();
+        portalRoot = null;
+        portalContainer = null;
+
+        prevStates.clear();
+        resetTrollTracker();
+        myJoinedAt = 0;
+        myCurrentChannelId = null;
+
+        void flushVoiceLogs();
+        resetLoadState();
+    }
+});

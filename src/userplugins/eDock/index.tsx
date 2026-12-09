@@ -6,11 +6,20 @@ import { addSurfacePropsProvider, notifySurfaceClassesChanged } from "@api/Surfa
 import type { Guild } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import definePlugin from "@utils/types";
-import { createRoot, Menu, UserStore } from "@webpack/common";
+import { createRoot, Menu, SortedGuildStore, UserStore } from "@webpack/common";
 import type { Root } from "react-dom/client";
 
 import { Dock } from "./Dock";
-import { isFavoriteGuild, loadDockFavorites, settings, toggleFavoriteGuild } from "./store";
+import {
+    type DockNode,
+    loadDockFavorites,
+    moveFavoriteGuild,
+    reconcileLayout,
+    removeGuildFromFolder,
+    settings,
+    toggleFavoriteGuild,
+    useDockStore
+} from "./store";
 
 let container: HTMLDivElement | undefined;
 let root: Root | undefined;
@@ -21,15 +30,55 @@ function syncCssVars() {
     notifySurfaceClassesChanged("base");
 }
 
+function findContainingFolder(guildId: string, favSet: Set<string>) {
+    const state = useDockStore.getState();
+    const liveIds = SortedGuildStore.getFlattenedGuildIds?.() ?? [];
+    const roots = SortedGuildStore.getGuildsTree?.()?.getRoots?.() ?? [];
+    const layout = reconcileLayout(state.layout, liveIds, roots);
+    return layout.find(
+        (node): node is Extract<DockNode, { kind: "folder"; }> =>
+            node.kind === "folder" &&
+            node.guildIds.includes(guildId) &&
+            node.guildIds.filter(id => !favSet.has(id)).length >= 2
+    );
+}
+
 const guildContextMenu: NavContextMenuPatchCallback = (children, { guild }: { guild?: Guild; }) => {
     if (!guild) return;
-    const isFav = isFavoriteGuild(guild.id);
+    const favs = useDockStore.getState().guildIds;
+    const favIndex = favs.indexOf(guild.id);
+    const isFav = favIndex !== -1;
+    const folder = isFav ? undefined : findContainingFolder(guild.id, new Set(favs));
+
     children.push(
-        <Menu.MenuItem
-            id="vc-edock-favorite-guild"
-            label={isFav ? "★ Dock favorilerinden çıkar" : "☆ Dock favorilerine ekle"}
-            action={() => toggleFavoriteGuild(guild.id)}
-        />
+        <Menu.MenuGroup key="vc-edock-guild-group">
+            <Menu.MenuItem
+                id="vc-edock-favorite-guild"
+                label={isFav ? "★ Favorilerden çıkar" : "☆ Favorilere ekle"}
+                action={() => toggleFavoriteGuild(guild.id)}
+            />
+            {isFav && favIndex > 0 ? (
+                <Menu.MenuItem
+                    id="vc-edock-move-left"
+                    label="← Dock'ta sola taşı"
+                    action={() => moveFavoriteGuild(guild.id, -1)}
+                />
+            ) : null}
+            {isFav && favIndex < favs.length - 1 ? (
+                <Menu.MenuItem
+                    id="vc-edock-move-right"
+                    label="→ Dock'ta sağa taşı"
+                    action={() => moveFavoriteGuild(guild.id, 1)}
+                />
+            ) : null}
+            {folder ? (
+                <Menu.MenuItem
+                    id="vc-edock-pop-folder"
+                    label="↗ Klasörden çıkar"
+                    action={() => removeGuildFromFolder(folder.id, guild.id)}
+                />
+            ) : null}
+        </Menu.MenuGroup>
     );
 };
 

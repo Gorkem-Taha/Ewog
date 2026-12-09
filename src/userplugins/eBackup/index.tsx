@@ -23,7 +23,9 @@ const PLUGINS = [
     "EWatchlist", "ETurkish", "EBackup", "ESablon", "EMetadata", "EGonderim",
     "EBirlesikArama", "EBildirimKurallari", "EKisiNotlari", "EIzinOnizleme", "EOtomatikYedek", "EKullaniciOzeti",
     "EDock", "EDmUi", "EKullaniciAdi", "EEtkinlikIkonu", "EYayinIzleyiciler", "EEtkinlikPaylas",
-    "ESesGosterge", "EUstBar", "ESohbetUi", "EKanalUi", "EUyeUi", "ESpotlight", "ETemaPaleti", "EMuzikKontrol", "ESesKisiHafizasi", "EArkaPlan", "ESesTakip", "EKonuZamanDamgasi", "ESesKayit", "ERolDegisimleri"
+    "ESesGosterge", "EUstBar", "ESohbetUi", "EKanalUi", "EUyeUi", "ESpotlight", "ETemaPaleti", "EMuzikKontrol",
+    "ESesKisiHafizasi", "EArkaPlan", "ESesTakip", "EKonuZamanDamgasi", "ESesKayit", "ERolDegisimleri",
+    "EPlatformIkon", "EMesajKayit", "EGelistirilmisRol", "ESunucuBotlari", "ESesGunlugu", "ELiteMod", "EPerformans", "EGuncelleme"
 ];
 const isHistoryKey = (key: IDBValidKey) => key === REPORTS_KEY || key === DAYS_KEY || key === ARCHIVE_KEY;
 const ownsKey = (key: IDBValidKey) => typeof key === "string" && PLUGINS.some(name => key.startsWith(`${name}_`));

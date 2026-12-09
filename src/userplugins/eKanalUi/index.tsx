@@ -1,11 +1,12 @@
 import "./style.css";
 
+import { definePluginSettings } from "@api/Settings";
 import { addSurfacePropsProvider, notifySurfaceClassesChanged } from "@api/SurfaceClasses";
 import ErrorBoundary from "@components/ErrorBoundary";
 import type { Channel } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
-import definePlugin from "@utils/types";
+import definePlugin, { OptionType } from "@utils/types";
 import {
     ChannelStore,
     createRoot,
@@ -27,6 +28,21 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { Root } from "react-dom/client";
 
 const cl = classNameFactory("vc-ekanalui-");
+
+const settings = definePluginSettings({
+    showQuickFilter: {
+        type: OptionType.BOOLEAN,
+        description: "Kanal listesinin üstünde hızlı arama ve okunmamış/sesli kanal filtre çubuğunu göster.",
+        default: true,
+        onChange: () => syncMount()
+    },
+    modernChannelRows: {
+        type: OptionType.BOOLEAN,
+        description: "Sunucu kanal listesine modern buzlu cam satır görünümü uygula.",
+        default: true,
+        onChange: () => notifySurfaceClassesChanged("channelList")
+    }
+});
 
 type FilterMode = "all" | "unread" | "voice";
 
@@ -384,7 +400,7 @@ const QuickChannelFilterBar = ErrorBoundary.wrap(() => {
 }, { noop: true });
 
 function syncMount() {
-    const active = isGuildSurface();
+    const active = isGuildSurface() && settings.store.showQuickFilter;
     if (!channelListEl || !active) {
         if (mountEl) mountEl.style.display = "none";
         return;
@@ -420,6 +436,7 @@ export default definePlugin({
     authors: [EwogDevs.OWog],
     dependencies: ["SurfaceClassesAPI"],
     enabledByDefault: true,
+    settings,
 
     flux: {
         CONNECTION_OPEN: onRouteChange,
@@ -430,7 +447,7 @@ export default definePlugin({
         cleanups.push(
             addSurfacePropsProvider("channelList", () => ({
                 ref: onChannelListRef,
-                "data-ekanalui-guild": isGuildSurface() ? "true" : undefined
+                "data-ekanalui-guild": isGuildSurface() && settings.store.modernChannelRows ? "true" : undefined
             }))
         );
 

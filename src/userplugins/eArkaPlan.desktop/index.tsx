@@ -4,6 +4,7 @@ import * as DataStore from "@api/DataStore";
 import { HeaderBarButton } from "@api/HeaderBar";
 import { definePluginSettings, SettingsStore } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
+import { isLiteBackgroundPaused } from "@userplugins/eLiteMod";
 import { getCurrentPalette, setChameleonRgb } from "@userplugins/eTemaPaleti";
 import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
@@ -103,6 +104,7 @@ let mediaBusy = false;
 let mediaError: string | null = null;
 let windowFocused = true;
 let documentHidden = false;
+let litePaused = false;
 let lastDesktopCheckAt = 0;
 let lastNotifiedErrorUrl = "";
 let suppressSettingsSync = false;
@@ -787,8 +789,16 @@ function usePluginSnapshot() {
         busy: mediaBusy,
         error: mediaError,
         windowFocused,
-        documentHidden
+        documentHidden,
+        litePaused
     };
+}
+
+function onLiteModChanged() {
+    const next = isLiteBackgroundPaused();
+    if (next === litePaused) return;
+    litePaused = next;
+    notify();
 }
 
 function useIsStreaming(): boolean {
@@ -799,7 +809,7 @@ function useIsStreaming(): boolean {
 }
 
 function BackgroundLayer() {
-    const { config, media, windowFocused: focused, documentHidden: hidden } = usePluginSnapshot();
+    const { config, media, windowFocused: focused, documentHidden: hidden, litePaused: pausedByLite } = usePluginSnapshot();
     const isStreaming = useIsStreaming();
     const videoRef = useRef<HTMLVideoElement>(null);
     const imgRef = useRef<HTMLImageElement>(null);
@@ -807,7 +817,7 @@ function BackgroundLayer() {
     const active = config.mode !== "default" && media != null;
     const pausedByBlur = config.autoPauseOnBlur && (!focused || hidden);
     const pausedByStream = config.autoPauseOnStream && isStreaming;
-    const shouldPauseVideo = config.videoPaused || pausedByBlur || pausedByStream;
+    const shouldPauseVideo = config.videoPaused || pausedByBlur || pausedByStream || pausedByLite;
 
     useEffect(() => {
         if (!active || media.kind !== "video") return;
@@ -937,18 +947,20 @@ function HeaderIconWithDot({ width = 18, height = 18 }: { width?: number; height
 }
 
 function BackgroundHeaderButton() {
-    const { config, media, busy, error, windowFocused: focused, documentHidden: hidden } = usePluginSnapshot();
+    const { config, media, busy, error, windowFocused: focused, documentHidden: hidden, litePaused: pausedByLite } = usePluginSnapshot();
     const isStreaming = useIsStreaming();
     const [open, setOpen] = useState(false);
     const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
     const buttonRef = useRef<HTMLDivElement>(null);
 
     const autoPausedReason = media?.kind === "video" && !config.videoPaused
-        ? (config.autoPauseOnStream && isStreaming
-            ? "Otomatik duraklatıldı (yayın)"
-            : config.autoPauseOnBlur && (!focused || hidden)
-                ? "Otomatik duraklatıldı"
-                : null)
+        ? (pausedByLite
+            ? "Otomatik duraklatıldı (Lite Mod)"
+            : config.autoPauseOnStream && isStreaming
+                ? "Otomatik duraklatıldı (yayın)"
+                : config.autoPauseOnBlur && (!focused || hidden)
+                    ? "Otomatik duraklatıldı"
+                    : null)
         : null;
 
     const tooltip = config.mode === "default"
@@ -1024,6 +1036,7 @@ export default definePlugin({
         pluginRunning = true;
         windowFocused = document.hasFocus();
         documentHidden = document.hidden;
+        litePaused = isLiteBackgroundPaused();
         lastNotifiedErrorUrl = "";
         mediaError = null;
 
@@ -1051,6 +1064,7 @@ export default definePlugin({
 
         window.addEventListener("focus", onWindowFocus);
         window.addEventListener("blur", onWindowBlur);
+        window.addEventListener("ewog:litemod-changed", onLiteModChanged);
         document.addEventListener("visibilitychange", onVisibilityChange);
 
         SettingsStore.addChangeListener("plugins.EArkaPlan.mode", onSettingsChange);
@@ -1104,7 +1118,9 @@ export default definePlugin({
 
         window.removeEventListener("focus", onWindowFocus);
         window.removeEventListener("blur", onWindowBlur);
+        window.removeEventListener("ewog:litemod-changed", onLiteModChanged);
         document.removeEventListener("visibilitychange", onVisibilityChange);
+        litePaused = false;
 
         SettingsStore.removeChangeListener("plugins.EArkaPlan.mode", onSettingsChange);
         SettingsStore.removeChangeListener("plugins.EArkaPlan.autoPauseOnBlur", onSettingsChange);

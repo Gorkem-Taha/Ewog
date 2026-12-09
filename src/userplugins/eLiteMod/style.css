@@ -1,0 +1,150 @@
+.vc-elitemod-header-btn {
+    position: relative;
+}
+
+.vc-elitemod-icon-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+}
+
+.vc-elitemod-header-btn.vc-elitemod-on {
+    color: #22c55e;
+}
+
+.vc-elitemod-header-btn.vc-elitemod-game {
+    color: #f59e0b;
+}
+
+.vc-elitemod-dot {
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--elitemod-dot-color, #22c55e);
+    pointer-events: none;
+}
+
+/* 1. Disable CSS animations & transitions while keeping animationend/transitionend events functional */
+html[data-elitemod-active="true"][data-elitemod-no-anim="true"] *,
+html[data-elitemod-active="true"][data-elitemod-no-anim="true"] *::before,
+html[data-elitemod-active="true"][data-elitemod-no-anim="true"] *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+}
+
+/* 2. Disable GPU-heavy blur, backdrop-filter, box-shadow and text-shadow */
+html[data-elitemod-active="true"][data-elitemod-no-blur="true"] *,
+html[data-elitemod-active="true"][data-elitemod-no-blur="true"] *::before,
+html[data-elitemod-active="true"][data-elitemod-no-blur="true"] *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+}
+
+/* 3. Disable animated profile cosmetics, decorations, effects, nameplates and video banners */
+html[data-elitemod-active="true"][data-elitemod-no-assets="true"] [class*="avatarDecoration_"],
+html[data-elitemod-active="true"][data-elitemod-no-assets="true"] [class*="profileEffects_"],
+html[data-elitemod-active="true"][data-elitemod-no-assets="true"] [class*="profileEffect_"],
+html[data-elitemod-active="true"][data-elitemod-no-assets="true"] [class*="nameplate_"],
+html[data-elitemod-active="true"][data-elitemod-no-assets="true"]
+    [class*="bannerSVGWrapper_"]
+    video,
+html[data-elitemod-active="true"][data-elitemod-no-assets="true"] [class*="banner_"] video {
+    display: none !important;
+}
+
+html[data-elitemod-active="true"][data-elitemod-no-assets="true"] [class*="bannerSVGWrapper_"],
+html[data-elitemod-active="true"][data-elitemod-no-assets="true"] [class*="bannerSVGWrapper_"] *,
+html[data-elitemod-active="true"][data-elitemod-no-assets="true"] [class*="profileBadges_"] *,
+html[data-elitemod-active="true"][data-elitemod-no-assets="true"] [class*="badgeList_"] * {
+    animation: none !important;
+    filter: none !important;
+}
+
+/* 4. Strip enhanced/gradient/holographic role styles and extra role decorations */
+html[data-elitemod-active="true"][data-elitemod-no-roles="true"] [class*="username_"],
+html[data-elitemod-active="true"][data-elitemod-no-roles="true"] [class*="usernameGradient_"],
+html[data-elitemod-active="true"][data-elitemod-no-roles="true"] [class*="roleGradient_"],
+html[data-elitemod-active="true"][data-elitemod-no-roles="true"] [class*="roleName_"],
+html[data-elitemod-active="true"][data-elitemod-no-roles="true"]
+    [class*="member_"]
+    [class*="name_"],
+html[data-elitemod-active="true"][data-elitemod-no-roles="true"]
+    [class*="nameAndDecorators_"]
+    [class*="name_"] {
+    background-image: none !important;
+    -webkit-text-fill-color: unset !important;
+    background-clip: border-box !important;
+    -webkit-background-clip: border-box !important;
+}
+
+html[data-elitemod-active="true"][data-elitemod-no-roles="true"] [class*="role_"] {
+    background-image: none !important;
+}
+
+html[data-elitemod-active="true"][data-elitemod-no-roles="true"] [class*="roleDot_"],
+html[data-elitemod-active="true"][data-elitemod-no-roles="true"] [class*="nameplate_"] {
+    display: none !important;
+}
+
+/* 5. Simplify GIF, sticker, reaction hover effects and typing dots */
+html[data-elitemod-active="true"][data-elitemod-no-gif="true"] [class*="reaction_"]:hover,
+html[data-elitemod-active="true"][data-elitemod-no-gif="true"] [class*="reactionInner_"]:hover,
+html[data-elitemod-active="true"][data-elitemod-no-gif="true"] [class*="emoji_"]:hover,
+html[data-elitemod-active="true"][data-elitemod-no-gif="true"] [class*="emojiItem_"]:hover,
+html[data-elitemod-active="true"][data-elitemod-no-gif="true"] [class*="sticker_"]:hover,
+html[data-elitemod-active="true"][data-elitemod-no-gif="true"] [class*="stickerAsset_"] {
+    transform: none !important;
+    filter: none !important;
+}
+
+html[data-elitemod-active="true"][data-elitemod-no-gif="true"] [class*="typingDots_"],
+html[data-elitemod-active="true"][data-elitemod-no-gif="true"] [class*="burstGlow_"],
+html[data-elitemod-active="true"][data-elitemod-no-gif="true"] [class*="confetti_"],
+html[data-elitemod-active="true"][data-elitemod-no-gif="true"] [class*="sparkles_"] {
+    display: none !important;
+}
+
+/* 6. Hide EArkaPlan background media layer (JS event also pauses video decoding) */
+html[data-elitemod-active="true"][data-elitemod-no-bg="true"] #vc-earkaplan-layer,
+html[data-elitemod-active="true"][data-elitemod-no-bg="true"] #vc-earkaplan-layer video {
+    display: none !important;
+}
+
+/* 7. Simplify layout containment for heavy lists and flatten dock magnify transforms */
+html[data-elitemod-active="true"][data-elitemod-simple="true"] [class*="messageListItem_"],
+html[data-elitemod-active="true"][data-elitemod-simple="true"] [class*="member_"],
+html[data-elitemod-active="true"][data-elitemod-simple="true"] [class*="channel_"] {
+    contain: layout style;
+    content-visibility: auto;
+}
+
+html[data-elitemod-active="true"][data-elitemod-simple="true"] [class*="membersWrap_"],
+html[data-elitemod-active="true"][data-elitemod-simple="true"] [class*="sidebar_"],
+html[data-elitemod-active="true"][data-elitemod-simple="true"] [class*="chatContent_"] {
+    contain: layout style;
+}
+
+html[data-elitemod-active="true"][data-elitemod-simple="true"] .vc-edock-item,
+html[data-elitemod-active="true"][data-elitemod-simple="true"] .vc-edock-item:hover,
+html[data-elitemod-active="true"][data-elitemod-simple="true"]
+    .vc-edock-item:hover
+    .vc-edock-icon-box,
+html[data-elitemod-active="true"][data-elitemod-simple="true"]
+    .vc-edock-item.vc-edock-readall:hover
+    .vc-edock-readall-box,
+html[data-elitemod-active="true"][data-elitemod-simple="true"]
+    .vc-edock-item.vc-edock-utility:hover
+    .vc-edock-utility-box {
+    transform: none !important;
+    will-change: auto !important;
+}

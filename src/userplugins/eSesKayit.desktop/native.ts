@@ -1,4 +1,5 @@
 import { getCaptureMediaUrl } from "@main/backgroundMedia";
+import { execFile } from "child_process";
 import { app, clipboard, desktopCapturer, type IpcMainInvokeEvent, nativeImage, shell } from "electron";
 import { mkdir, readdir, realpath, stat, unlink, writeFile } from "fs/promises";
 import { basename, extname, isAbsolute, join, relative, sep } from "path";
@@ -26,6 +27,11 @@ export interface CaptureItem {
     url: string;
     size: number;
     mtimeMs: number;
+}
+
+export interface AudioMonitorHint {
+    platform: string;
+    defaultMonitor: string | null;
 }
 
 function getScreenshotsDir(): string {
@@ -385,4 +391,34 @@ export async function copyScreenshotFile(
     } catch {
         return { ok: false, error: "Ekran görüntüsü panoya kopyalanamadı." };
     }
+}
+
+export async function getAudioMonitorHint(_event: IpcMainInvokeEvent): Promise<AudioMonitorHint> {
+    if (process.platform === "win32") {
+        return { platform: "win32", defaultMonitor: null };
+    }
+
+    if (process.platform !== "linux") {
+        return { platform: process.platform, defaultMonitor: null };
+    }
+
+    const defaultSink = await new Promise<string | null>(resolve => {
+        try {
+            execFile("pactl", ["get-default-sink"], { timeout: 1500, encoding: "utf8" }, (err, stdout) => {
+                if (err || typeof stdout !== "string") {
+                    resolve(null);
+                    return;
+                }
+                const trimmed = stdout.trim();
+                resolve(trimmed.length > 0 ? trimmed : null);
+            });
+        } catch {
+            resolve(null);
+        }
+    });
+
+    return {
+        platform: process.platform,
+        defaultMonitor: defaultSink ? `${defaultSink}.monitor` : null
+    };
 }

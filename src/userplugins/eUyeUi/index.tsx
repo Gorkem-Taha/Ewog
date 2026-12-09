@@ -1,12 +1,13 @@
 import "./style.css";
 
-import { addSurfacePropsProvider } from "@api/SurfaceClasses";
+import { definePluginSettings } from "@api/Settings";
+import { addSurfacePropsProvider, notifySurfaceClassesChanged } from "@api/SurfaceClasses";
 import ErrorBoundary from "@components/ErrorBoundary";
 import type { RTCConnectionQuality } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import { useFixedTimer } from "@utils/react";
-import definePlugin from "@utils/types";
+import definePlugin, { OptionType } from "@utils/types";
 import {
     ChannelStore,
     createRoot,
@@ -21,6 +22,22 @@ import {
 import type { Root } from "react-dom/client";
 
 const cl = classNameFactory("vc-euyeui-");
+
+const settings = definePluginSettings({
+    glassMembers: {
+        type: OptionType.BOOLEAN,
+        description: "Üye listesine buzlu cam kart görünümü uygula.",
+        default: true,
+        onChange: () => notifySurfaceClassesChanged("membersList")
+    },
+    showVoiceMiniCard: {
+        type: OptionType.BOOLEAN,
+        description: "Sesteyken sol altta profilinin üstünde canlı ses odası mini kartını göster.",
+        default: true
+    }
+});
+
+const VOICE_CARD_KEY: ["showVoiceMiniCard"] = ["showVoiceMiniCard"];
 
 let mountEl: HTMLDivElement | undefined;
 let root: Root | undefined;
@@ -134,11 +151,12 @@ function ConnectedVoiceCard({
 }
 
 const VoiceRoomMiniCard = ErrorBoundary.wrap(() => {
+    const { showVoiceMiniCard } = settings.use(VOICE_CARD_KEY);
     // Return primitive key so unrelated VoiceStateStore events across other channels never re-render
     const voiceKey = useStateFromStores(
         [RTCConnectionStore, ChannelStore, VoiceStateStore],
         () => {
-            if (!RTCConnectionStore.isConnected()) return "";
+            if (!showVoiceMiniCard || !RTCConnectionStore.isConnected()) return "";
             const channelId = RTCConnectionStore.getChannelId();
             if (!channelId) return "";
 
@@ -156,10 +174,11 @@ const VoiceRoomMiniCard = ErrorBoundary.wrap(() => {
             const name = channel?.name || "Sesli Kanal";
 
             return `${channelId}\0${guildId}\0${name}\0${quality}\0${memberCount}\0${connectedAtSec}`;
-        }
+        },
+        [showVoiceMiniCard]
     );
 
-    if (!voiceKey) return null;
+    if (!showVoiceMiniCard || !voiceKey) return null;
 
     const [channelId, rawGuildId, channelName, rawQuality, rawCount, rawConnectedAt] = voiceKey.split("\0");
     const guildId = rawGuildId || undefined;
@@ -201,11 +220,12 @@ export default definePlugin({
     authors: [EwogDevs.OWog],
     dependencies: ["SurfaceClassesAPI"],
     enabledByDefault: true,
+    settings,
 
     start() {
         cleanups.push(
             addSurfacePropsProvider("membersList", () => ({
-                "data-euyeui-members": "true"
+                "data-euyeui-members": settings.store.glassMembers ? "true" : undefined
             })),
             addSurfacePropsProvider("userArea", () => ({
                 ref: attachHost,

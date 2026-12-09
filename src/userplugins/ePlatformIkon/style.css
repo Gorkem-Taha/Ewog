@@ -1,0 +1,44 @@
+.vc-eplatform-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    flex-shrink: 0;
+    vertical-align: middle;
+    line-height: 0;
+}
+
+.vc-eplatform-message {
+    position: relative;
+    margin-left: 4px;
+    vertical-align: top;
+    top: -1px;
+}
+
+.vc-eplatform-member {
+    margin-left: 4px;
+}
+
+.vc-eplatform-profile {
+    margin: 0 4px 0 0;
+    padding: 0 1px;
+}
+
+.vc-eplatform-compact {
+    margin-left: 4px;
+    gap: 2px;
+}
+
+.vc-eplatform-icon {
+    display: block;
+    flex-shrink: 0;
+    opacity: 0.92;
+    transition:
+        transform 0.14s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.14s ease;
+}
+
+.vc-eplatform-icon:hover {
+    opacity: 1;
+    transform: scale(1.12);
+}

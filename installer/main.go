@@ -2,12 +2,16 @@ package main
 
 import (
 	"bufio"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,6 +52,8 @@ var reader = bufio.NewReader(os.Stdin)
 func main() {
 	flagVersion := flag.Bool("version", false, "Show installer version")
 	flagInstall := flag.Bool("install", false, "Install/update non-interactively")
+	flagUpdate := flag.Bool("update", false, "Download latest release from GitHub and update Ewog files")
+	flagRepo := flag.String("repo", "Gorkem-Taha/Ewog", "GitHub repository for --update (owner/name)")
 	flagUninstall := flag.Bool("uninstall", false, "Uninstall non-interactively")
 	flagResources := flag.String("resources", "", "Explicit Discord resources directory path")
 	flagDataDir := flag.String("data-dir", "", "Override Ewog data directory (for testing)")
@@ -56,6 +62,25 @@ func main() {
 
 	if *flagVersion {
 		fmt.Printf("EwogSetup %s (%s/%s)\n", Version, runtime.GOOS, runtime.GOARCH)
+		return
+	}
+
+	if *flagUpdate {
+		dataDir := *flagDataDir
+		if dataDir == "" {
+			var err error
+			dataDir, err = defaultEwogDataDir()
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "HATA: %v\n", err)
+				os.Exit(1)
+			}
+		}
+		ver, count, err := downloadLatestReleaseUpdate(*flagRepo, dataDir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "HATA: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("Ewog %s sürümüne güncellendi (%d dosya doğrulandı ve yazıldı).\n", ver, count)
 		return
 	}
 
@@ -160,6 +185,7 @@ func runInteractive() {
 		fmt.Printf("  %s[2]%s Ewog'u Kaldır (Orijinal Discord'a Dön)\n", colorYellow, colorReset)
 		fmt.Printf("  %s[3]%s Yalnızca Ewog & Tema Dosyalarını Çıkar (Enjekte Etmeden)\n", colorCyan, colorReset)
 		fmt.Printf("  %s[4]%s Özel Discord Klasörüne Kur\n", colorPurple, colorReset)
+		fmt.Printf("  %s[5]%s GitHub'dan En Son Sürümü İndir ve Güncelle\n", colorCyan, colorReset)
 		fmt.Printf("  %s[0]%s Çıkış\n", colorDim, colorReset)
 
 		choice := prompt("\nSeçimin (varsayılan 1): ")
@@ -216,6 +242,18 @@ func runInteractive() {
 			}
 			doFullInstall(custom, dataDir)
 
+		case "5":
+			fmt.Println()
+			fmt.Printf("%s==>%s GitHub'dan en son Ewog sürümü kontrol ediliyor...\n", colorCyan, colorReset)
+			ver, count, err := downloadLatestReleaseUpdate("Gorkem-Taha/Ewog", dataDir)
+			if err != nil {
+				printErr(fmt.Sprintf("Çevrimiçi güncelleme başarısız: %v", err))
+			} else {
+				_ = enableThemeInSettings(dataDir)
+				printOk(fmt.Sprintf("Ewog %s sürümüne güncellendi (%d dosya SHA-256 doğrulandı)!", ver, count))
+				fmt.Println("  Discord'u kapatıp yeniden açarak yeni sürümü kullanabilirsin.")
+			}
+
 		default:
 			printWarn("Geçersiz seçim.")
 		}
@@ -238,7 +276,7 @@ func doFullInstall(target DiscordInstall, dataDir string) {
 		stopDiscordProcess(target.ProcessName)
 	}
 
-	fmt.Printf("%s==>%s Ewog, 49 eklenti ve OWog teması çıkarılıyor...\n", colorCyan, colorReset)
+	fmt.Printf("%s==>%s Ewog, tüm eklentiler ve OWog teması çıkarılıyor...\n", colorCyan, colorReset)
 	patcherPath, err := extractPayload(dataDir)
 	if err != nil {
 		printErr(fmt.Sprintf("Dosyalar çıkarılamadı: %v", err))
@@ -733,4 +771,174 @@ func launchDiscord(inst DiscordInstall) {
 	if runtime.GOOS == "linux" {
 		_ = exec.Command(inst.ExePath).Start()
 	}
+}
+
+type ghReleaseAsset struct {
+	Name               string `json:"name"`
+	BrowserDownloadURL string `json:"browser_download_url"`
+	Size               int64  `json:"size"`
+}
+
+type ghRelease struct {
+	TagName string           `json:"tag_name"`
+	Assets  []ghReleaseAsset `json:"assets"`
+}
+
+type manifestFileEntry struct {
+	Asset  string `json:"asset"`
+	SHA256 string `json:"sha256"`
+}
+
+type updateManifest struct {
+	Version string `json:"version"`
+	Files   struct {
+		Desktop map[string]manifestFileEntry `json:"desktop"`
+		Themes  map[string]manifestFileEntry `json:"themes"`
+	} `json:"files"`
+}
+
+func isAllowedDownloadURL(u string) bool {
+	return strings.HasPrefix(u, "https://github.com/") ||
+		strings.HasPrefix(u, "https://api.github.com/") ||
+		strings.HasPrefix(u, "https://objects.githubusercontent.com/") ||
+		strings.HasPrefix(u, "https://release-assets.githubusercontent.com/")
+}
+
+func isSafeAssetFilename(name string) bool {
+	if name == "" || name == "." || name == ".." {
+		return false
+	}
+	if strings.ContainsAny(name, `/\`) || strings.HasPrefix(name, ".") {
+		return false
+	}
+	return filepath.Base(name) == name
+}
+
+func httpGetLimited(client *http.Client, url string, maxBytes int64) ([]byte, error) {
+	if !isAllowedDownloadURL(url) {
+		return nil, fmt.Errorf("izin verilmeyen indirme adresi: %s", url)
+	}
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "EwogSetup/"+Version)
+	req.Header.Set("Accept", "application/vnd.github+json")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %d yanıtı alındı (%s)", resp.StatusCode, url)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, errors.New("indirilen dosya boyut sınırını aşıyor")
+	}
+	return data, nil
+}
+
+func downloadLatestReleaseUpdate(repo, dataDir string) (string, int, error) {
+	client := &http.Client{Timeout: 30 * time.Second}
+	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", repo)
+	relBytes, err := httpGetLimited(client, apiURL, 2*1024*1024)
+	if err != nil {
+		return "", 0, fmt.Errorf("sürüm bilgisi alınamadı: %w", err)
+	}
+
+	var rel ghRelease
+	if err := json.Unmarshal(relBytes, &rel); err != nil {
+		return "", 0, fmt.Errorf("sürüm yanıtı çözümlenemedi: %w", err)
+	}
+
+	assetMap := make(map[string]ghReleaseAsset, len(rel.Assets))
+	for _, a := range rel.Assets {
+		assetMap[a.Name] = a
+	}
+
+	manifestAsset, ok := assetMap["ewog-update-manifest.json"]
+	if !ok {
+		return "", 0, errors.New("son sürümde ewog-update-manifest.json bulunamadı")
+	}
+
+	manifestBytes, err := httpGetLimited(client, manifestAsset.BrowserDownloadURL, 1024*1024)
+	if err != nil {
+		return "", 0, fmt.Errorf("güncelleme manifesti indirilemedi: %w", err)
+	}
+
+	var manifest updateManifest
+	if err := json.Unmarshal(manifestBytes, &manifest); err != nil {
+		return "", 0, fmt.Errorf("manifest JSON geçersiz: %w", err)
+	}
+
+	type pendingFile struct {
+		destDir string
+		name    string
+		data    []byte
+	}
+	var verified []pendingFile
+
+	desktopDir := filepath.Join(dataDir, "dist")
+	themesDir := filepath.Join(dataDir, "themes")
+
+	downloadGroup := func(destDir string, entries map[string]manifestFileEntry) error {
+		for fileName, entry := range entries {
+			if !isSafeAssetFilename(fileName) {
+				return fmt.Errorf("güvensiz dosya adı: %s", fileName)
+			}
+			asset, exists := assetMap[entry.Asset]
+			if !exists {
+				return fmt.Errorf("eksik sürüm dosyası: %s", entry.Asset)
+			}
+			buf, err := httpGetLimited(client, asset.BrowserDownloadURL, 25*1024*1024)
+			if err != nil {
+				return fmt.Errorf("%s indirilemedi: %w", fileName, err)
+			}
+			sum := sha256.Sum256(buf)
+			actual := strings.ToLower(hex.EncodeToString(sum[:]))
+			if actual != strings.ToLower(entry.SHA256) {
+				return fmt.Errorf("%s için SHA-256 doğrulaması başarısız", fileName)
+			}
+			verified = append(verified, pendingFile{destDir: destDir, name: fileName, data: buf})
+		}
+		return nil
+	}
+
+	if err := downloadGroup(desktopDir, manifest.Files.Desktop); err != nil {
+		return "", 0, err
+	}
+	if err := downloadGroup(themesDir, manifest.Files.Themes); err != nil {
+		return "", 0, err
+	}
+	if len(verified) == 0 {
+		return "", 0, errors.New("manifest içinde güncellenecek dosya bulunamadı")
+	}
+
+	for _, f := range verified {
+		if err := os.MkdirAll(f.destDir, 0o755); err != nil {
+			return "", 0, err
+		}
+		targetPath := filepath.Join(f.destDir, f.name)
+		tmpPath := targetPath + ".tmp"
+		if err := os.WriteFile(tmpPath, f.data, 0o644); err != nil {
+			_ = os.Remove(tmpPath)
+			return "", 0, err
+		}
+		if err := os.Rename(tmpPath, targetPath); err != nil {
+			_ = os.Remove(tmpPath)
+			return "", 0, err
+		}
+	}
+
+	ver := manifest.Version
+	if ver == "" {
+		ver = rel.TagName
+	}
+	return ver, len(verified), nil
 }

@@ -1,12 +1,13 @@
 import "./style.css";
 
-import { addSurfacePropsProvider } from "@api/SurfaceClasses";
+import { definePluginSettings } from "@api/Settings";
+import { addSurfacePropsProvider, notifySurfaceClassesChanged } from "@api/SurfaceClasses";
 import ErrorBoundary from "@components/ErrorBoundary";
 import type { RTCConnectionQuality } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import { useFixedTimer } from "@utils/react";
-import definePlugin, { type IconProps } from "@utils/types";
+import definePlugin, { type IconProps, OptionType } from "@utils/types";
 import {
     ChannelStore,
     NavigationRouter,
@@ -20,6 +21,35 @@ import {
 
 const cl = classNameFactory("vc-eustbar-");
 const cleanups: (() => void)[] = [];
+
+const settings = definePluginSettings({
+    glassBar: {
+        type: OptionType.BOOLEAN,
+        description: "Üst pencere ve kanal başlık çubuğuna buzlu cam görünümü uygula.",
+        default: true,
+        onChange: () => {
+            notifySurfaceClassesChanged("headerBar");
+            notifySurfaceClassesChanged("titleBar");
+        }
+    },
+    showVoicePill: {
+        type: OptionType.BOOLEAN,
+        description: "Sesteyken üst çubukta tıklanabilir canlı ses kapsülünü göster.",
+        default: true
+    },
+    showPing: {
+        type: OptionType.BOOLEAN,
+        description: "Ses kapsülünde anlık gecikmeyi (ms) göster.",
+        default: true
+    },
+    showDuration: {
+        type: OptionType.BOOLEAN,
+        description: "Ses kapsülünde seste geçen süreyi göster.",
+        default: true
+    }
+});
+
+const PILL_SETTING_KEYS: ["showVoicePill", "showPing", "showDuration"] = ["showVoicePill", "showPing", "showDuration"];
 
 function VoicePillIcon({ height = 18, width = 18, className }: IconProps) {
     return (
@@ -91,8 +121,10 @@ function ConnectedVoicePill({
     guildId,
     channelName,
     quality,
-    connectedAtSec
-}: ConnectedVoicePillProps) {
+    connectedAtSec,
+    showPing,
+    showDuration
+}: ConnectedVoicePillProps & { showPing: boolean; showDuration: boolean; }) {
     const fallbackStartRef = useRef<{ channelId: string; startedAt: number; }>({
         channelId,
         startedAt: Date.now()
@@ -134,10 +166,18 @@ function ConnectedVoicePill({
                 >
                     <span className={cl("dot", `dot-${tone}`)} aria-hidden="true" />
                     <span className={cl("channel")}>{channelName}</span>
-                    <span className={cl("sep")} aria-hidden="true">·</span>
-                    <span className={cl("ping", `ping-${tone}`)}>{pingText}</span>
-                    <span className={cl("sep")} aria-hidden="true">·</span>
-                    <span className={cl("duration")}>{durationText}</span>
+                    {showPing ? (
+                        <>
+                            <span className={cl("sep")} aria-hidden="true">·</span>
+                            <span className={cl("ping", `ping-${tone}`)}>{pingText}</span>
+                        </>
+                    ) : null}
+                    {showDuration ? (
+                        <>
+                            <span className={cl("sep")} aria-hidden="true">·</span>
+                            <span className={cl("duration")}>{durationText}</span>
+                        </>
+                    ) : null}
                 </button>
             )}
         </Tooltip>
@@ -145,11 +185,12 @@ function ConnectedVoicePill({
 }
 
 const VoiceStatusPill = ErrorBoundary.wrap(() => {
+    const { showVoicePill, showPing, showDuration } = settings.use(PILL_SETTING_KEYS);
     // Return primitive key so unrelated VoiceStateStore/UserStore events never re-render this button
     const voiceKey = useStateFromStores(
         [RTCConnectionStore, ChannelStore, VoiceStateStore],
         () => {
-            if (!RTCConnectionStore.isConnected()) return "";
+            if (!showVoicePill || !RTCConnectionStore.isConnected()) return "";
             const channelId = RTCConnectionStore.getChannelId();
             if (!channelId) return "";
 
@@ -163,10 +204,11 @@ const VoiceStatusPill = ErrorBoundary.wrap(() => {
             const name = channel?.name || "Sesli Kanal";
 
             return `${channelId}\0${guildId}\0${name}\0${quality}\0${connectedAtSec}`;
-        }
+        },
+        [showVoicePill]
     );
 
-    if (!voiceKey) return null;
+    if (!showVoicePill || !voiceKey) return null;
 
     const [channelId, rawGuildId, channelName, rawQuality, rawConnectedAt] = voiceKey.split("\0");
     const guildId = rawGuildId || undefined;
@@ -180,6 +222,8 @@ const VoiceStatusPill = ErrorBoundary.wrap(() => {
             channelName={channelName}
             quality={quality}
             connectedAtSec={connectedAtSec}
+            showPing={showPing}
+            showDuration={showDuration}
         />
     );
 }, { noop: true });
@@ -191,6 +235,7 @@ export default definePlugin({
     authors: [EwogDevs.OWog],
     dependencies: ["SurfaceClassesAPI", "HeaderBarAPI"],
     enabledByDefault: true,
+    settings,
 
     headerBarButton: {
         icon: VoicePillIcon,
@@ -201,10 +246,10 @@ export default definePlugin({
     start() {
         cleanups.push(
             addSurfacePropsProvider("headerBar", () => ({
-                "data-eustbar": "true"
+                "data-eustbar": settings.store.glassBar ? "true" : undefined
             })),
             addSurfacePropsProvider("titleBar", () => ({
-                "data-eustbar": "true"
+                "data-eustbar": settings.store.glassBar ? "true" : undefined
             }))
         );
     },

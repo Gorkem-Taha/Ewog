@@ -1,13 +1,22 @@
-/* Replace Discord's default PrivateChannels list smoothly when on DM/Home surface */
+/* Keep Discord's default PrivateChannels mounted with real height (off-screen/invisible)
+ * so native DM row contextmenu handlers stay reachable while EDmUi owns the visible list */
 [data-edmui-dm="true"] {
     position: relative;
 }
 
 [data-edmui-dm="true"] > :not(.vc-edmui-root) {
-    display: none !important;
+    position: absolute !important;
+    inset: 0 !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    z-index: 0 !important;
+    overflow: hidden !important;
 }
 
 .vc-edmui-root {
+    position: relative;
+    z-index: 1;
     width: 100%;
     height: 100%;
     min-height: 0;
