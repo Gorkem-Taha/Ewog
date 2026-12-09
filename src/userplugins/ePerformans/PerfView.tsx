@@ -226,6 +226,11 @@ const RESOURCE_PROFILES: Record<string, ResourceProfile> = {
         tags: ["DOM", "GPU"],
         reason: "Gelişmiş gradyan/holografik rol stillerini ve rol renklerini sohbet, üye listesi, ses ve etiketlere uygular."
     },
+    EGizliKanallar: {
+        tier: 2,
+        tags: ["DOM", "CPU"],
+        reason: "Erişimin olmayan gizli ve kilitli kanalları listeler; izin dökümü ve canlı ses önizlemesi yalnızca kanal veya tarayıcı açıldığında çalışır."
+    },
     ESesGunlugu: {
         tier: 2,
         tags: ["CPU", "Bellek", "Disk"],
