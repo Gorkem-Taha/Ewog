@@ -17,9 +17,8 @@ import {
     GuildRoleStore,
     GuildStore,
     SelectedGuildStore,
-    useLayoutEffect,
-    useRef,
-    useStateFromStores
+    useEffect,
+    useRef
 } from "@webpack/common";
 import type { CSSProperties } from "react";
 
@@ -416,7 +415,7 @@ function useRoleGradientHostRef(resolved: ResolvedRoleGradient | null) {
     const primary = resolved?.primary;
     const isHolo = resolved?.isHolographic ?? false;
 
-    useLayoutEffect(() => {
+    useEffect(() => {
         const el = ref.current;
         if (!el) return;
 
@@ -449,50 +448,22 @@ function useRoleGradientHostRef(resolved: ResolvedRoleGradient | null) {
     return ref;
 }
 
-function serializeColorInput(input: RoleColorInput | null | undefined): string {
-    if (!input) return "";
-    const p = input.colorStrings?.primaryColor || input.colorString || "";
-    if (!p) return "";
-    const s = input.colorStrings?.secondaryColor || "";
-    const t = input.colorStrings?.tertiaryColor || "";
-    return `${p}|${s}|${t}`;
-}
-
-function deserializeColorInput(serialized: string): RoleColorInput | null {
-    if (!serialized) return null;
-    const [primaryColor, secondaryColor, tertiaryColor] = serialized.split("|");
-    if (!primaryColor) return null;
-    return {
-        colorString: primaryColor,
-        colorStrings: {
-            primaryColor,
-            secondaryColor: secondaryColor || undefined,
-            tertiaryColor: tertiaryColor || undefined
-        }
-    };
-}
-
 const ChatRoleMarker = ErrorBoundary.wrap(({ author, channel, message }: MessageDecorationProps) => {
     const { styleMode } = settings.use(STYLE_MODE_KEYS);
     const guildId = channel?.guild_id;
     const userId = message?.author?.id;
-    const authorColor = author?.colorString;
 
-    const colorKey = useStateFromStores(
-        [GuildMemberStore],
-        () => {
-            if (styleMode === "discord-only" || !guildId || !userId) return "";
-            const member = GuildMemberStore.getMember(guildId, userId);
-            const fromMember = serializeColorInput(member);
-            if (fromMember) return fromMember;
-            return authorColor ? `${authorColor}||` : "";
-        },
-        [styleMode, guildId, userId, authorColor]
-    );
+    let colorInput: RoleColorInput | null = null;
+    if (styleMode !== "discord-only" && guildId && userId) {
+        const member = GuildMemberStore.getMember(guildId, userId);
+        if (member?.colorStrings?.primaryColor || member?.colorString) {
+            colorInput = member;
+        } else if (author?.colorString) {
+            colorInput = { colorString: author.colorString };
+        }
+    }
 
-    const resolved = colorKey
-        ? resolveRoleGradient(guildId, deserializeColorInput(colorKey), styleMode)
-        : null;
+    const resolved = colorInput ? resolveRoleGradient(guildId, colorInput, styleMode) : null;
     const markerRef = useRoleGradientHostRef(resolved);
 
     if (!resolved?.gradient) return null;
@@ -502,27 +473,11 @@ const ChatRoleMarker = ErrorBoundary.wrap(({ author, channel, message }: Message
 
 const MemberRoleMarker = ErrorBoundary.wrap(({ type, user }: DecoratorProps) => {
     const { styleMode } = settings.use(STYLE_MODE_KEYS);
-
-    const colorState = useStateFromStores(
-        [SelectedGuildStore, GuildMemberStore],
-        () => {
-            if (styleMode === "discord-only" || type !== "guild" || !user?.id) return "";
-            const guildId = SelectedGuildStore.getGuildId();
-            if (!guildId) return "";
-            const serialized = serializeColorInput(GuildMemberStore.getMember(guildId, user.id));
-            return serialized ? `${guildId}::${serialized}` : "";
-        },
-        [styleMode, type, user?.id]
-    );
-
-    let resolved: ResolvedRoleGradient | null = null;
-    if (colorState) {
-        const sepIdx = colorState.indexOf("::");
-        const guildId = colorState.slice(0, sepIdx);
-        const serialized = colorState.slice(sepIdx + 2);
-        resolved = resolveRoleGradient(guildId, deserializeColorInput(serialized), styleMode);
-    }
-
+    const guildId = type === "guild" && user?.id ? (SelectedGuildStore.getGuildId() ?? undefined) : undefined;
+    const member = styleMode !== "discord-only" && guildId && user?.id
+        ? GuildMemberStore.getMember(guildId, user.id)
+        : undefined;
+    const resolved = member ? resolveRoleGradient(guildId, member, styleMode) : null;
     const markerRef = useRoleGradientHostRef(resolved);
 
     if (!resolved?.gradient) return null;

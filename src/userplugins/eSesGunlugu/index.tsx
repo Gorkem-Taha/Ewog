@@ -151,6 +151,12 @@ function seedFromVoiceStateStore() {
     prevStates.clear();
     myCurrentChannelId = SelectedChannelStore.getVoiceChannelId() ?? RTCConnectionStore.getChannelId() ?? null;
 
+    // In default "current" scope, only seed the connected voice channel (avoids scanning every guild on startup)
+    if (settings.store.trackScope !== "all") {
+        if (myCurrentChannelId) seedChannelStates(myCurrentChannelId);
+        return;
+    }
+
     const all = VoiceStateStore.getAllVoiceStates();
     if (!all) return;
     for (const guildStates of Object.values(all)) {
@@ -236,8 +242,12 @@ function recordVoiceEvent(
 function handleVoiceStateUpdates({ voiceStates }: { voiceStates: VoiceState[]; }) {
     if (!Array.isArray(voiceStates) || voiceStates.length === 0) return;
 
-    const myId = UserStore.getCurrentUser()?.id;
     const myChannelId = SelectedChannelStore.getVoiceChannelId() ?? RTCConnectionStore.getChannelId() ?? myCurrentChannelId;
+    const trackAll = settings.store.trackScope === "all";
+    // Skip all background guild voice traffic when not in voice and tracking only current channel
+    if (!trackAll && !myChannelId) return;
+
+    const myId = UserStore.getCurrentUser()?.id;
     const now = Date.now();
     const suppressInitialJoinBurst = now - myJoinedAt < 1500;
 
@@ -245,10 +255,15 @@ function handleVoiceStateUpdates({ voiceStates }: { voiceStates: VoiceState[]; }
         const userId = state?.userId;
         if (!userId) continue;
 
-        const next = toTrackedState(state);
         const prev = prevStates.get(userId);
         const prevChannelId = prev ? prev.channelId : (state.oldChannelId ?? null);
-        const nextChannelId = next.channelId;
+        const nextChannelId = state.channelId ?? null;
+
+        if (!trackAll && prevChannelId !== myChannelId && nextChannelId !== myChannelId) {
+            continue;
+        }
+
+        const next = toTrackedState(state);
 
         if (isHiddenUser(userId)) {
             if (nextChannelId) prevStates.set(userId, next);

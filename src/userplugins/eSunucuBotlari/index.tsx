@@ -180,16 +180,6 @@ function getHighRiskLabels(perms: bigint): string[] {
     return labels;
 }
 
-function getLoadedBotCount(guildId: string | null | undefined): number {
-    if (!guildId) return 0;
-    const members = GuildMemberStore.getMembers(guildId);
-    let count = 0;
-    for (const member of members) {
-        if (UserStore.getUser(member.userId)?.bot) count++;
-    }
-    return count;
-}
-
 function requestGuildMembers(guildId: string) {
     try {
         FluxDispatcher.dispatch({
@@ -214,7 +204,7 @@ function ServerBotsModal({ guildId, ...props }: RenderModalProps & { guildId: st
     const memberVersion = useStateFromStores([GuildMemberStore], () => GuildMemberStore.getMemberVersion());
     const members = useStateFromStores(
         [GuildMemberStore],
-        () => GuildMemberStore.getMembers(guildId),
+        () => GuildMemberStore.getMembers(guildId) ?? [],
         [guildId, memberVersion]
     );
 
@@ -222,7 +212,7 @@ function ServerBotsModal({ guildId, ...props }: RenderModalProps & { guildId: st
         [GuildMemberStore, UserStore],
         () => {
             const ids: string[] = [];
-            for (const member of GuildMemberStore.getMembers(guildId)) {
+            for (const member of GuildMemberStore.getMembers(guildId) ?? []) {
                 if (UserStore.getUser(member.userId)?.bot) ids.push(member.userId);
             }
             return ids;
@@ -609,15 +599,10 @@ function openServerBotsModal(guildId?: string | null) {
 function ServerBotsHeaderButton() {
     const { showHeaderButton } = settings.use(SHOW_HEADER_KEY);
     const guildId = useStateFromStores([SelectedGuildStore], () => SelectedGuildStore.getGuildId());
-    const botCount = useStateFromStores(
-        [GuildMemberStore, UserStore],
-        () => getLoadedBotCount(guildId),
-        [guildId]
-    );
 
     if (!showHeaderButton || !guildId) return null;
 
-    const label = `Sunucudaki Botlar (${botCount})`;
+    const label = "Sunucudaki Botlar";
     return (
         <HeaderBarButton
             icon={BotIcon}

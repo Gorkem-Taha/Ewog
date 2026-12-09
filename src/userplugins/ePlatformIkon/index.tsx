@@ -51,9 +51,6 @@ const MEMBER_KEYS: ["inMemberList", "showBots"] = ["inMemberList", "showBots"];
 const PROFILE_KEY: ["inProfile"] = ["inProfile"];
 const SHOW_BOTS_KEY: ["showBots"] = ["showBots"];
 
-const PLATFORM_ORDER = ["desktop", "mobile", "web", "embedded", "vr"] as const;
-const KNOWN_PLATFORMS = new Set<string>(PLATFORM_ORDER);
-
 const STATUS_PRIORITY: Record<string, number> = {
     online: 3,
     idle: 2,
@@ -140,18 +137,16 @@ export interface UserPlatformIconProps {
 function serializeClientStatus(statusMap: Record<string, string | undefined> | null | undefined): string {
     if (!statusMap) return "";
     let sig = "";
-    for (let i = 0; i < PLATFORM_ORDER.length; i++) {
-        const platform = PLATFORM_ORDER[i];
-        const status = statusMap[platform];
-        if (!status) continue;
-        sig += sig ? `|${platform}:${status}` : `${platform}:${status}`;
-    }
-    for (const key in statusMap) {
-        if (KNOWN_PLATFORMS.has(key)) continue;
-        const status = statusMap[key];
-        if (!status) continue;
-        sig += sig ? `|${key}:${status}` : `${key}:${status}`;
-    }
+    const d = statusMap.desktop;
+    if (d) sig = `desktop:${d}`;
+    const m = statusMap.mobile;
+    if (m) sig += sig ? `|mobile:${m}` : `mobile:${m}`;
+    const w = statusMap.web;
+    if (w) sig += sig ? `|web:${w}` : `web:${w}`;
+    const e = statusMap.embedded;
+    if (e) sig += sig ? `|embedded:${e}` : `embedded:${e}`;
+    const v = statusMap.vr;
+    if (v) sig += sig ? `|vr:${v}` : `vr:${v}`;
     return sig;
 }
 

@@ -1,17 +1,10 @@
-/* Keep Discord's default PrivateChannels mounted with real height (off-screen/invisible)
- * so native DM row contextmenu handlers stay reachable while EDmUi owns the visible list */
+/* Replace Discord's default PrivateChannels list cleanly (zero duplicate layout/paint cost) */
 [data-edmui-dm="true"] {
     position: relative;
 }
 
 [data-edmui-dm="true"] > :not(.vc-edmui-root) {
-    position: absolute !important;
-    inset: 0 !important;
-    visibility: hidden !important;
-    opacity: 0 !important;
-    pointer-events: none !important;
-    z-index: 0 !important;
-    overflow: hidden !important;
+    display: none !important;
 }
 
 .vc-edmui-root {

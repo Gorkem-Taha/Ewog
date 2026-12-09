@@ -10,13 +10,12 @@ import { shouldShowPlatformInDmList, UserPlatformIcon } from "@userplugins/ePlat
 import { shouldShowVoiceInDmList, UserVoiceBadge } from "@userplugins/eSesGosterge";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
-import { filters, findAll } from "@webpack";
+import { filters, find, findAll } from "@webpack";
 import {
     ChannelActionCreators,
     ChannelActions,
     ChannelStore,
     ContextMenuApi,
-    ContextMenuStore,
     FluxDispatcher,
     IconUtils,
     Menu,
@@ -37,7 +36,7 @@ import {
     useState,
     useStateFromStores
 } from "@webpack/common";
-import type { MouseEvent as ReactMouseEvent } from "react";
+import type { ComponentType, MouseEvent as ReactMouseEvent } from "react";
 
 import { settings, toggleFavoriteDm, useDmFavorites } from "./store";
 
@@ -307,35 +306,51 @@ function openFallbackDmMenu(event: ReactMouseEvent, entry: DmEntry) {
     ));
 }
 
+let cachedNativeDmUserMenu: ComponentType<any> | null | undefined;
+function getNativeDmUserMenu(): ComponentType<any> | null {
+    if (cachedNativeDmUserMenu !== undefined) return cachedNativeDmUserMenu;
+    cachedNativeDmUserMenu =
+        (find(filters.componentByCode('navId:"user-context"', "useChannelHideEntry")) as ComponentType<any> | undefined)
+        ?? (find(filters.componentByCode('navId:"user-context"', "DMUserContextMenu")) as ComponentType<any> | undefined)
+        ?? null;
+    return cachedNativeDmUserMenu;
+}
+
+let cachedNativeGdmMenu: ComponentType<any> | null | undefined;
+function getNativeGdmMenu(): ComponentType<any> | null {
+    if (cachedNativeGdmMenu !== undefined) return cachedNativeGdmMenu;
+    cachedNativeGdmMenu =
+        (find(filters.componentByCode('navId:"gdm-context"', "onClose")) as ComponentType<any> | undefined)
+        ?? null;
+    return cachedNativeGdmMenu;
+}
+
 function openDmMenu(event: ReactMouseEvent, entry: DmEntry) {
     event.preventDefault();
     event.stopPropagation();
-    const { channel } = entry;
+    const { channel, isGroup, recipient } = entry;
 
-    // Primary path: forward right-click to Discord's real mounted PrivateChannel row
-    // so Discord opens its full native user-context / gdm-context menu with all plugin patches.
-    const nativeEl =
-        document.querySelector<HTMLElement>(`[data-edmui-dm="true"] a[href="/channels/@me/${channel.id}"]`)
-        ?? document.querySelector<HTMLElement>(`nav[class*="privateChannels_"] a[href="/channels/@me/${channel.id}"]`);
-    if (nativeEl) {
-        const prevVersion = ContextMenuStore?.version;
-        const synthetic = new MouseEvent("contextmenu", {
-            bubbles: true,
-            cancelable: true,
-            view: window,
-            clientX: event.clientX,
-            clientY: event.clientY,
-            screenX: event.screenX,
-            screenY: event.screenY,
-            button: 2
-        });
-        nativeEl.dispatchEvent(synthetic);
-        const opened = ContextMenuStore ? ContextMenuStore.version !== prevVersion : synthetic.defaultPrevented;
-        if (opened) return;
+    // Primary path: render Discord's real native DM / Group DM context menu component directly
+    // (runs all Discord items AND all Ewog context-menu patches, without keeping duplicate hidden DM rows painted).
+    if (isGroup) {
+        const NativeGdmMenu = getNativeGdmMenu();
+        if (NativeGdmMenu) {
+            ContextMenuApi.openContextMenu(event, menuProps => (
+                <NativeGdmMenu {...menuProps} channel={channel} selected={false} />
+            ));
+            return;
+        }
+    } else if (recipient) {
+        const NativeDmUserMenu = getNativeDmUserMenu();
+        if (NativeDmUserMenu) {
+            ContextMenuApi.openContextMenu(event, menuProps => (
+                <NativeDmUserMenu {...menuProps} user={recipient} channel={channel} showModalItems />
+            ));
+            return;
+        }
     }
 
-    // Secondary path: for DMs outside Discord's virtualized hidden scroller,
-    // render a full native-equivalent menu under user-context / gdm-context so all Ewog patches still run.
+    // Fallback: full native-equivalent menu under user-context / gdm-context so all Ewog patches still run.
     openFallbackDmMenu(event, entry);
 }
 
