@@ -11,6 +11,7 @@ import {
 import { Settings, useSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import { openPluginModal } from "@components/settings/tabs/plugins/PluginModal";
+import { confirmDisablePlugin, CORE_UI_PLUGIN_NAMES, isProtectedEwogPlugin } from "@components/settings/tabs/plugins/protectedPlugins";
 import { Switch } from "@components/Switch";
 import { PaneHeader } from "@userplugins/eInbox/PaneHeader";
 import { classNameFactory } from "@utils/css";
@@ -622,13 +623,9 @@ export function PerfView() {
         });
     }, []);
 
-    const togglePlugin = useCallback((plugin: Plugin) => {
-        if (isPluginRequired(plugin.name) || plugin.isDependency) return;
-
+    const applyTogglePlugin = useCallback((plugin: Plugin, wasEnabled: boolean) => {
         const pluginSettings = Settings.plugins[plugin.name];
         if (!pluginSettings) return;
-
-        const wasEnabled = isPluginEnabled(plugin.name);
 
         if (!wasEnabled) {
             const { restartNeeded, failures } = startDependenciesRecursive(plugin);
@@ -677,6 +674,39 @@ export function PerfView() {
             position: "bottom"
         });
     }, [markRestartNeeded]);
+
+    const togglePlugin = useCallback((plugin: Plugin) => {
+        if (isPluginRequired(plugin.name) || plugin.isDependency) return;
+        if (!Settings.plugins[plugin.name]) return;
+
+        const wasEnabled = isPluginEnabled(plugin.name);
+        if (wasEnabled) {
+            confirmDisablePlugin(plugin.name, () => applyTogglePlugin(plugin, true));
+            return;
+        }
+        applyTogglePlugin(plugin, false);
+    }, [applyTogglePlugin]);
+
+    const disabledCoreUiPlugins = CORE_UI_PLUGIN_NAMES.filter(
+        name => Boolean(plugins[name]) && !isPluginEnabled(name)
+    );
+
+    const restoreCoreUiPlugins = useCallback(() => {
+        let restored = 0;
+        for (const name of CORE_UI_PLUGIN_NAMES) {
+            const target = plugins[name] as Plugin | undefined;
+            if (!target || isPluginEnabled(name)) continue;
+            applyTogglePlugin(target, false);
+            restored++;
+        }
+        if (restored > 0) {
+            showToast({
+                text: `${restored} temel Ewog arayüz eklentisi geri yüklendi.`,
+                variant: "success",
+                position: "bottom"
+            });
+        }
+    }, [applyTogglePlugin]);
 
     const openSettingsFor = useCallback((plugin: Plugin) => {
         openPluginModal(plugin, pluginName => {
@@ -797,6 +827,20 @@ export function PerfView() {
                     </div>
                 ) : null}
 
+                {disabledCoreUiPlugins.length > 0 ? (
+                    <div className={cl("restart-banner")} role="alert">
+                        <div className={cl("restart-copy")}>
+                            <strong>Temel Ewog arayüz eklentileri kapalı</strong>
+                            <span>
+                                {disabledCoreUiPlugins.join(", ")} kapalı olduğu için Ewog arayüzü eksik görünebilir.
+                            </span>
+                        </div>
+                        <Button size="small" variant="primary" onClick={restoreCoreUiPlugins}>
+                            Tek Tıkla Geri Yükle
+                        </Button>
+                    </div>
+                ) : null}
+
                 <TelemetryStrip
                     enabledCount={enabledCount}
                     totalCount={totalCount}
@@ -905,6 +949,9 @@ export function PerfView() {
                                             <span className={cl("state-badge", { active: enabled })}>
                                                 {enabled ? "Aktif" : "Kapalı"}
                                             </span>
+                                            {isProtectedEwogPlugin(plugin.name) ? (
+                                                <span className={cl("meta-badge")}>Temel Ewog</span>
+                                            ) : null}
                                             {required ? (
                                                 <span className={cl("meta-badge")}>Bağımlılık</span>
                                             ) : null}

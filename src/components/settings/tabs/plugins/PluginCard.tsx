@@ -9,6 +9,7 @@ import { Plugin } from "@utils/types";
 import { React, showToast } from "@webpack/common";
 
 import { openPluginModal } from "./PluginModal";
+import { confirmDisablePlugin } from "./protectedPlugins";
 
 const logger = new Logger("PluginCard");
 const cl = classNameFactory("vc-plugins-");
@@ -26,9 +27,7 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
 
     const isEnabled = () => isPluginEnabled(plugin.name);
 
-    function toggleEnabled() {
-        const wasEnabled = isEnabled();
-
+    function applyToggle(wasEnabled: boolean) {
         // If we're enabling a plugin, make sure all deps are enabled recursively.
         if (!wasEnabled) {
             const { restartNeeded, failures } = startDependenciesRecursive(plugin);
@@ -72,6 +71,15 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
         }
 
         settings.enabled = !wasEnabled;
+    }
+
+    function toggleEnabled() {
+        const wasEnabled = isEnabled();
+        if (wasEnabled) {
+            confirmDisablePlugin(plugin.name, () => applyToggle(true));
+            return;
+        }
+        applyToggle(false);
     }
 
     return (

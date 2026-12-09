@@ -1,7 +1,7 @@
 import "./styles.css";
 
 import * as DataStore from "@api/DataStore";
-import { isPluginEnabled, stopPlugin } from "@api/PluginManager";
+import { isPluginEnabled, pluginRequiresRestart, startDependenciesRecursive, startPlugin, stopPlugin } from "@api/PluginManager";
 import { useSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import { Card } from "@components/Card";
@@ -29,6 +29,7 @@ import Plugins, { ExcludedPlugins, PluginMeta } from "~plugins";
 import { PluginCard } from "./PluginCard";
 import { openWarningModal } from "./PluginModal";
 import { StockPluginsCard, UserPluginsCard } from "./PluginStatCards";
+import { CORE_UI_PLUGIN_NAMES } from "./protectedPlugins";
 import { UIElementsButton } from "./UIElements";
 
 export const cl = classNameFactory("vc-plugins-");
@@ -359,10 +360,52 @@ export default function PluginSettings() {
     }, [isSentinelVisible, visibleCount, plugins.length, dLoadMore]);
 
     const visiblePlugins = plugins.slice(0, visibleCount);
+    const disabledCoreUi = CORE_UI_PLUGIN_NAMES.filter(
+        name => Boolean(Plugins[name]) && !isPluginEnabled(name)
+    );
+
+    const restoreCoreUi = () => {
+        let restored = 0;
+        for (const name of disabledCoreUi) {
+            const target = Plugins[name];
+            if (!target) continue;
+            const { restartNeeded, failures } = startDependenciesRecursive(target);
+            if (failures.length > 0) continue;
+            if (restartNeeded || pluginRequiresRestart(target)) {
+                settings.plugins[name].enabled = true;
+                changes.handleChange(`${name}:enabled`);
+                restored++;
+                continue;
+            }
+            if (startPlugin(target)) {
+                settings.plugins[name].enabled = true;
+                restored++;
+            }
+        }
+        if (restored > 0) {
+            showToast({
+                text: `${restored} temel Ewog arayüz eklentisi geri yüklendi.`,
+                variant: "success",
+                position: "bottom"
+            });
+        }
+    };
 
     return (
         <SettingsTab>
             <ReloadRequiredCard required={changes.hasChanges} enabledPlugins={enabledPlugins} openWarningModal={openWarningModal} resetCheckAndDo={resetCheckAndDo} />
+
+            {disabledCoreUi.length > 0 && (
+                <Card className={classes(cl("info-card"), "vc-warning-card", Margins.top16)}>
+                    <Heading tag="h4">Temel Ewog arayüz eklentileri kapalı</Heading>
+                    <Paragraph className={cl("dep-text")}>
+                        {disabledCoreUi.join(", ")} kapalı olduğu için Ewog arayüzü eksik veya bozuk görünebilir.
+                    </Paragraph>
+                    <Button variant="primary" className={cl("restart-button")} onClick={restoreCoreUi}>
+                        Temel Arayüzü Geri Yükle
+                    </Button>
+                </Card>
+            )}
 
             <div className={cl("stats-container")}>
                 <StockPluginsCard
