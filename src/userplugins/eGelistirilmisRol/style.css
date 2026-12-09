@@ -35,14 +35,39 @@ html[data-egelistirilmisrol="true"]:not([data-elitemod-no-roles="true"]):not(
     )
     [data-ewog-role-grad="true"]:not([data-ewog-rel])
     [class*="username_"]
-    span,
+    span:not([class*="copyOnlyText_"]):not([class*="hiddenVisually_"]):not([class*="chiplet"]):not(
+        [class*="tagText_"]
+    ):not([class*="botTag_"]):not([class*="text_"]),
 html[data-egelistirilmisrol="true"]:not([data-elitemod-no-roles="true"]):not(
         [data-egelistirilmisrol-mode="discord-only"]
     )
     [data-ewog-role-grad="true"]:not([data-ewog-rel])
     > [class*="name_"]
-    span {
+    span:not([class*="copyOnlyText_"]):not([class*="hiddenVisually_"]):not([class*="chiplet"]):not(
+        [class*="tagText_"]
+    ):not([class*="botTag_"]):not([class*="text_"]) {
     -webkit-text-fill-color: transparent !important; /* Prevent nested inline color from hiding parent gradient */
+}
+
+/* Keep Discord server tags (guild/clan tags) and hidden accessibility/copy text untouched */
+[data-ewog-role-grad="true"] [class*="copyOnlyText_"],
+[data-ewog-role-grad="true"] [class*="chipletContainerInner_"] [class*="hiddenVisually_"] {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    clip-path: inset(50%) !important;
+    color: transparent !important;
+    -webkit-text-fill-color: transparent !important;
+    background-image: none !important;
+}
+
+[data-ewog-role-grad="true"] [class*="chipletContainerInner_"],
+[data-ewog-role-grad="true"] [class*="chipletContainerInner_"] span:not([class*="hiddenVisually_"]),
+[data-ewog-role-grad="true"] [class*="tagText_"] {
+    -webkit-text-fill-color: currentcolor !important;
+    background-image: none !important;
 }
 
 /* Optional smooth gradient shift (or holographic shimmer) */

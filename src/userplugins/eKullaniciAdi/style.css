@@ -59,10 +59,21 @@ html:not([data-elitemod-no-roles="true"]) .vc-ekullaniciadi-tag[data-ekullanicia
 }
 
 /* Fast direct attribute-based relationship colors (zero :has() style invalidation; respects ELiteMod) */
+/* Exclude server tags (chiplet/tagText), copyOnlyText ("Sunucu Etiketi"), hiddenVisually, and bot tags */
 html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="friend"] [class*="username_"],
-html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="friend"] [class*="username_"] span,
+html:not([data-elitemod-no-roles="true"])
+    [data-ewog-rel="friend"]
+    [class*="username_"]
+    span:not([class*="copyOnlyText_"]):not([class*="hiddenVisually_"]):not([class*="chiplet"]):not(
+        [class*="tagText_"]
+    ):not([class*="botTag_"]):not([class*="text_"]),
 html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="friend"] > [class*="name_"],
-html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="friend"] > [class*="name_"] span {
+html:not([data-elitemod-no-roles="true"])
+    [data-ewog-rel="friend"]
+    > [class*="name_"]
+    span:not([class*="copyOnlyText_"]):not([class*="hiddenVisually_"]):not([class*="chiplet"]):not(
+        [class*="tagText_"]
+    ):not([class*="botTag_"]):not([class*="text_"]) {
     color: var(--ekullaniciadi-friend) !important; /* Apply friend color over Discord default */
     -webkit-text-fill-color: var(
         --ekullaniciadi-friend
@@ -71,9 +82,19 @@ html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="friend"] > [class*="na
 }
 
 html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="blocked"] [class*="username_"],
-html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="blocked"] [class*="username_"] span,
+html:not([data-elitemod-no-roles="true"])
+    [data-ewog-rel="blocked"]
+    [class*="username_"]
+    span:not([class*="copyOnlyText_"]):not([class*="hiddenVisually_"]):not([class*="chiplet"]):not(
+        [class*="tagText_"]
+    ):not([class*="botTag_"]):not([class*="text_"]),
 html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="blocked"] > [class*="name_"],
-html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="blocked"] > [class*="name_"] span {
+html:not([data-elitemod-no-roles="true"])
+    [data-ewog-rel="blocked"]
+    > [class*="name_"]
+    span:not([class*="copyOnlyText_"]):not([class*="hiddenVisually_"]):not([class*="chiplet"]):not(
+        [class*="tagText_"]
+    ):not([class*="botTag_"]):not([class*="text_"]) {
     color: var(--ekullaniciadi-blocked) !important; /* Apply blocked color over Discord default */
     -webkit-text-fill-color: var(
         --ekullaniciadi-blocked
@@ -82,9 +103,19 @@ html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="blocked"] > [class*="n
 }
 
 html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="normal"] [class*="username_"],
-html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="normal"] [class*="username_"] span,
+html:not([data-elitemod-no-roles="true"])
+    [data-ewog-rel="normal"]
+    [class*="username_"]
+    span:not([class*="copyOnlyText_"]):not([class*="hiddenVisually_"]):not([class*="chiplet"]):not(
+        [class*="tagText_"]
+    ):not([class*="botTag_"]):not([class*="text_"]),
 html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="normal"] > [class*="name_"],
-html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="normal"] > [class*="name_"] span {
+html:not([data-elitemod-no-roles="true"])
+    [data-ewog-rel="normal"]
+    > [class*="name_"]
+    span:not([class*="copyOnlyText_"]):not([class*="hiddenVisually_"]):not([class*="chiplet"]):not(
+        [class*="tagText_"]
+    ):not([class*="botTag_"]):not([class*="text_"]) {
     color: var(
         --ekullaniciadi-normal
     ) !important; /* Apply normal relationship color over Discord default */
@@ -92,4 +123,38 @@ html:not([data-elitemod-no-roles="true"]) [data-ewog-rel="normal"] > [class*="na
         --ekullaniciadi-normal
     ) !important; /* Override gradient text fill */
     background-image: none !important; /* Clear role gradient when relationship color takes precedence */
+}
+
+/* Keep Discord server tags (guild/clan tags) and their hidden accessibility/copy labels untouched */
+[class*="copyOnlyText_"] {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    clip-path: inset(50%) !important;
+    font-size: 0 !important;
+    line-height: 0 !important;
+    color: transparent !important;
+    -webkit-text-fill-color: transparent !important;
+    background-image: none !important;
+    pointer-events: none !important;
+}
+
+[class*="chipletContainerInner_"] [class*="hiddenVisually_"] {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    clip-path: inset(50%) !important;
+    color: transparent !important;
+    -webkit-text-fill-color: transparent !important;
+}
+
+[data-ewog-rel] [class*="chipletContainerInner_"],
+[data-ewog-rel] [class*="chipletContainerInner_"] span:not([class*="hiddenVisually_"]),
+[data-ewog-rel] [class*="tagText_"] {
+    -webkit-text-fill-color: currentcolor !important;
+    background-image: none !important;
 }
