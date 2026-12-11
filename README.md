@@ -1,6 +1,6 @@
 # Ewog — Kişisel Discord İstemcisi (Windows & Linux)
 
-**Ewog**, hız, gizlilik ve modern arayüz odaklı kişisel Discord istemci modudur. İçinde **58 özel Türkçe eklenti**, macOS tarzı alt sunucu dock'u, yenilenmiş DM arayüzü, evrensel müzik + canlı senkron şarkı sözleri, canlı video/masaüstü duvar kağıdı, Bukalemun renk uyumu, sesli ekran kaydı/ekran görüntüsü, yerel silinen/düzenlenen mesaj kaydı, gizli kanal tarayıcısı, canlı ses günlüğü, ultra hafif Lite/Oyun Modu, eklenti performans merkezi ve tek tıkla uygulama içi güncelleme bulunur.
+**Ewog**, hız, gizlilik ve modern arayüz odaklı kişisel Discord istemci modudur. İçinde **59 özel Türkçe eklenti**, macOS tarzı alt sunucu dock'u, yenilenmiş DM arayüzü, evrensel müzik + canlı senkron şarkı sözleri, canlı video/masaüstü duvar kağıdı, Bukalemun renk uyumu, sesli ekran kaydı/ekran görüntüsü, yerel silinen/düzenlenen mesaj kaydı, gizli kanal tarayıcısı, büyütülmüş resim/video sağ tık kaydetme, canlı ses günlüğü, ultra hafif Lite/Oyun Modu, eklenti performans merkezi ve tek tıkla uygulama içi güncelleme bulunur.
 
 Hem **Windows 10/11** hem **Linux** üzerinde sorunsuz çalışır.
 
@@ -8,7 +8,7 @@ Hem **Windows 10/11** hem **Linux** üzerinde sorunsuz çalışır.
 
 ## En Kolay Kurulum — Tek Dosya Kurucu (`.exe` / Linux) ⭐
 
-**Git, Node.js, pnpm veya komut yazmaya gerek yok!** Ewog + 58 eklenti + `OWog.css` teması tek dosyanın içine gömülüdür:
+**Git, Node.js, pnpm veya komut yazmaya gerek yok!** Ewog + 59 eklenti + `OWog.css` teması tek dosyanın içine gömülüdür:
 
 1. Bu reponun **[Releases](https://github.com/Gorkem-Taha/Ewog/releases/latest)** sayfasına git:
    - **Windows:** `EwogSetup.exe` dosyasını indir ve çift tıkla. *(Windows SmartScreen çıkarsa "Ek bilgi → Yine de çalıştır" de.)*
@@ -19,7 +19,7 @@ Hem **Windows 10/11** hem **Linux** üzerinde sorunsuz çalışır.
 2. Açılan menüde **`1`** (Enter) tuşuna bas.
 3. Kurucu otomatik olarak:
    - Kurulu Discord sürümünü bulur ve kapatır,
-   - Ewog'u, tüm 58 eklentiyi ve **`OWog.css`** temasını kurar,
+   - Ewog'u, tüm 59 eklentiyi ve **`OWog.css`** temasını kurar,
    - `OWog.css` temasını ayarlarda **otomatik etkinleştirir**,
    - İstersen Discord'u hemen başlatır.
 4. **Sonraki güncellemeler tek tıkla:** Yeni sürüm çıktığında üst çubukta **`⬇ Güncelleme`** simgesi belirir (`EGuncelleme`). Tek tıkla tüm dosyalar SHA-256 doğrulamalı olarak iner ve Discord yeniden başlar. Alternatif olarak aynı kurucuda **`5`** (veya `--update`) ile GitHub'dan en son sürümü çekebilirsin.
@@ -160,6 +160,7 @@ Discord / Ewog açıldıktan sonra:
 | **EGuncelleme** | GitHub Releases üzerinden yeni sürümleri otomatik kontrol eder. Yeni sürüm varsa üst çubukta rozet gösterir ve **SHA-256 doğrulamalı** tek tıkla güncelleme + yeniden başlatma sunar (özel repolar için isteğe bağlı GitHub token destekli). |
 | **ESunucuBotlari** | Aktif sunucudaki tüm botları doğrulanmış rozeti, çevrimiçi durumu, rolleri ve **Yönetici / yüksek yetki uyarılarıyla** listeler (üst çubuk 🤖 butonu veya sunucuya sağ tık). |
 | **EGizliKanallar** | Erişimin olmayan gizli ve kilitli kanalları kanal listesinde gösterir; tıklayınca son aktivite, konu, yavaş mod, canlı sesteki kullanıcılar, erişebilen/yönetici/engellenen (`DENY`) roller ve kullanıcıları inceleme ekranında sunar; üst çubuk veya sunucu sağ tık menüsünden tüm gizli kanalları kategorilere göre filtreleyebilirsin. |
+| **EMedyaKaydet** | Büyütülmüş resim ve videolara sağ tıkla **Resmi Kaydet / Videoyu Kaydet**, **Resmi Kopyala** ve orijinal çözünürlükte kaydetme desteği ekler (hem Discord Masaüstü hem Ewog-Desktop). |
 | **EMesajKayit** | Silinen mesajları yerelde sohbette görünür tutar ve düzenlenen mesajların eski sürümlerini satır içi + geçmiş penceresiyle gösterir (temizleme ve stil ayarlarıyla). |
 
 ### Müzik & Medya

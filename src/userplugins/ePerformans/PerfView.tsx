@@ -231,6 +231,11 @@ const RESOURCE_PROFILES: Record<string, ResourceProfile> = {
         tags: ["DOM", "CPU"],
         reason: "Erişimin olmayan gizli ve kilitli kanalları listeler; izin dökümü ve canlı ses önizlemesi yalnızca kanal veya tarayıcı açıldığında çalışır."
     },
+    EMedyaKaydet: {
+        tier: 1,
+        tags: ["DOM"],
+        reason: "Büyütülmüş resim ve videolara sağ tıkla kaydetme ve masaüstü bağlam menüsü desteği ekler; yalnızca sağ tıklandığında çalışır."
+    },
     ESesGunlugu: {
         tier: 2,
         tags: ["CPU", "Bellek", "Disk"],
