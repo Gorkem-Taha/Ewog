@@ -537,6 +537,14 @@ const RESOURCE_PROFILES: Record<string, BilingualResourceProfile> = {
             "Yalnızca seçili bir kullanıcıyı aktif olarak takip ederken ses durumu olaylarını dinler."
         ]
     },
+    VoiceSlotWatcher: {
+        tier: 1,
+        tags: ["CPU"],
+        reason: [
+            "Zero overhead when idle; watches voice slot count only while waiting on a full channel.",
+            "Boştayken sıfır yük bırakır; yalnızca dolu bir kanalda yer beklerken doluluk kontrolü yapar."
+        ]
+    },
     LiteMode: {
         tier: 1,
         tags: ["GPU", "CPU"],

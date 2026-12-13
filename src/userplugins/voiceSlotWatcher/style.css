@@ -1,0 +1,223 @@
+.vc-voiceslot-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    height: 24px;
+    max-width: 190px;
+    padding: 0 5px 0 9px;
+    margin: 0 3px;
+    border-radius: 999px;
+    border: 1px solid rgba(245, 158, 11, 0.55);
+    background: color-mix(in srgb, #f59e0b 18%, var(--ewog-bar, #181a22));
+    color: var(--ewog-text, #f2f3f5);
+    font-family: var(--main-font, var(--font-primary));
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.vc-voiceslot-pill:hover {
+    background: color-mix(in srgb, #f59e0b 28%, var(--ewog-bar, #181a22));
+    border-color: rgba(245, 158, 11, 0.85);
+}
+
+.vc-voiceslot-pill-joining {
+    border-color: rgba(34, 197, 94, 0.7);
+    background: color-mix(in srgb, #22c55e 22%, var(--ewog-bar, #181a22));
+}
+
+.vc-voiceslot-pulse-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: #f59e0b;
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.85);
+    animation: vc-voiceslot-pulse 1.6s ease-in-out infinite;
+}
+
+.vc-voiceslot-pill-joining .vc-voiceslot-pulse-dot {
+    background: #22c55e;
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.9);
+}
+
+@keyframes vc-voiceslot-pulse {
+    0%,
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 0.45;
+        transform: scale(0.8);
+    }
+}
+
+.vc-voiceslot-pill-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 96px;
+}
+
+.vc-voiceslot-pill-occ {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #fcd34d;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+}
+
+.vc-voiceslot-pill-stop {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 17px;
+    height: 17px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.vc-voiceslot-pill-stop:hover {
+    background: rgba(239, 68, 68, 0.85);
+}
+
+.vc-voiceslot-popover {
+    position: fixed;
+    z-index: 3250;
+    width: 312px;
+    padding: 14px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: color-mix(in srgb, var(--ewog-bar, #161820) 96%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
+    color: var(--ewog-text, #f2f3f5);
+    font-family: var(--main-font, var(--font-primary));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.vc-voiceslot-pop-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.vc-voiceslot-pop-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+}
+
+.vc-voiceslot-pop-title {
+    font-size: 14px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-voiceslot-pop-sub {
+    font-size: 11.5px;
+    color: var(--ewog-muted, #949ba4);
+}
+
+.vc-voiceslot-occ-badge {
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.18);
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    color: #fcd34d;
+    font-size: 11.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.vc-voiceslot-status-line {
+    padding: 7px 10px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.05);
+    font-size: 12px;
+    color: var(--ewog-muted, #b5bac1);
+}
+
+.vc-voiceslot-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.vc-voiceslot-section-lbl {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ewog-muted, #949ba4);
+}
+
+.vc-voiceslot-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.vc-voiceslot-chip {
+    padding: 4px 9px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--ewog-text, #f2f3f5);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.vc-voiceslot-chip:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.vc-voiceslot-chip-active {
+    background: var(--ewog-accent, #9214c4);
+    border-color: transparent;
+    color: #fff;
+}
+
+.vc-voiceslot-toggles {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.vc-voiceslot-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12.5px;
+}
+
+.vc-voiceslot-pop-foot {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}

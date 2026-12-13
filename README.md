@@ -1,14 +1,14 @@
 # Ewog
 
-**A fast, privacy-first, bilingual (English / Turkish) Discord desktop client mod for Windows 10/11 and Linux — powered by 71 original built-in plugins, a low-memory performance engine, WebGL GPU Aurora shaders, active anti-phishing/anti-RAT protection, and a single-binary cross-platform installer.**
+**A fast, privacy-first, bilingual (English / Turkish) Discord desktop client mod for Windows 10/11 and Linux — powered by 72 original built-in plugins, a low-memory performance engine, WebGL GPU Aurora shaders, active anti-phishing/anti-RAT protection, and a single-binary cross-platform installer.**
 
-> [Highlights](#-key-highlights) · [Language Switcher](#-bilingual-english--turkish-live-language-switcher) · [Performance Engine](#-performance--resource-engine) · [Quick Install](#-quick-install--standalone-installer-windows--linux) · [Build from Source](#-building-from-source) · [All 71 Plugins](#-built-in-original-plugins-71) · [Platform Matrix](#-windows-vs-linux-feature-matrix) · [License & Attribution](#-license--upstream-attribution) · [Türkçe Kılavuz](#-türkçe-kılavuz)
+> [Highlights](#-key-highlights) · [Language Switcher](#-bilingual-english--turkish-live-language-switcher) · [Performance Engine](#-performance--resource-engine) · [Quick Install](#-quick-install--standalone-installer-windows--linux) · [Build from Source](#-building-from-source) · [All 72 Plugins](#-built-in-original-plugins-72) · [Platform Matrix](#-windows-vs-linux-feature-matrix) · [License & Attribution](#-license--upstream-attribution) · [Türkçe Kılavuz](#-türkçe-kılavuz)
 
 ---
 
 ## ✨ Key Highlights
 
-- **71 Built-In Original Plugins:** Every user-facing plugin in `src/userplugins/` is written specifically for Ewog with clean, descriptive names, per-feature toggles, and zero third-party cloud dependencies.
+- **72 Built-In Original Plugins:** Every user-facing plugin in `src/userplugins/` is written specifically for Ewog with clean, descriptive names, per-feature toggles, and zero third-party cloud dependencies.
 - **Live Bilingual UI (English Default + Turkish):** Switch instantly between **English** and **Türkçe** in **Settings → Ewog → Language** — no restart required. Plugin titles, descriptions, settings, search, and custom panels all update live.
 - **Performance & Memory Engine (`ClientBoost` + `LiteMode`):** V8 heap cap (`--max-old-space-size=1024`), GPU rasterization, 100 MB disk cache ceiling, automatic background sleep on window blur/minimize (pausing videos, shaders, and CSS animations for ~0% idle GPU), 144 FPS isolated message scrolling (`content-visibility: auto`), and bounded history caches.
 - **WebGL GPU Aurora Shader (`CustomBackground`):** Smooth 30 FPS multi-ribbon northern-lights GPU shader using ~5 MB VRAM with zero video decoding, 4 color palettes, Chameleon theme color sync, and automatic sleep when unfocused or streaming — alongside full `.mp4`/`.webm`/`.gif`/`.png` custom and desktop wallpaper sync.
@@ -45,7 +45,7 @@ Classic Electron clients tend to grow unbounded in RAM and waste GPU cycles whil
 
 ## ⭐ Quick Install — Standalone Installer (Windows & Linux)
 
-No Git, Node.js, or pnpm required. The standalone Go installer bundles Ewog, all 71 plugins, and the `OWog.css` theme into a single binary:
+No Git, Node.js, or pnpm required. The standalone Go installer bundles Ewog, all 72 plugins, and the `OWog.css` theme into a single binary:
 
 1. Download the latest release binary from **[Releases](https://github.com/Gorkem-Taha/Ewog/releases/latest)**:
    - **Windows 10/11:** Download `EwogSetup.exe` and double-click it. *(If SmartScreen prompts, click **More info → Run anyway**.)*
@@ -57,7 +57,7 @@ No Git, Node.js, or pnpm required. The standalone Go installer bundles Ewog, all
 2. Press **`1`** (Enter) in the interactive menu — or run non-interactively with `--install`.
 3. The installer automatically:
    - Detects and cleanly closes Discord,
-   - Installs Ewog, all 71 built-in plugins, and `OWog.css`,
+   - Installs Ewog, all 72 built-in plugins, and `OWog.css`,
    - Enables `OWog.css` in settings automatically,
    - Optionally relaunches Discord right away.
 4. **In-app Updates:** `AutoUpdater` checks for new releases on startup and applies SHA-256 verified updates in one click. You can also update via CLI using `--update`.
@@ -102,9 +102,9 @@ Or run the guided script: `powershell -ExecutionPolicy Bypass -File .\scripts\in
 
 ---
 
-## 🧩 Built-In Original Plugins (71)
+## 🧩 Built-In Original Plugins (72)
 
-All 71 original plugins live in `src/userplugins/` and can be enabled, disabled, or customized under **Settings → Ewog → Plugins**. Existing users upgrading from earlier versions keep all settings automatically via built-in migration.
+All 72 original plugins live in `src/userplugins/` and can be enabled, disabled, or customized under **Settings → Ewog → Plugins**. Existing users upgrading from earlier versions keep all settings automatically via built-in migration.
 
 ### 1. Performance, Client Enhancements & Inspection
 | Plugin | Default | Description |
@@ -157,6 +157,7 @@ All 71 original plugins live in `src/userplugins/` and can be enabled, disabled,
 | **VoiceTimer** | Off | Displays live connected duration next to participants in voice channels. |
 | **WatchlistAlerts** | Off | Tracks selected users and notifies when they join/leave voice, stream, start games, or come online. |
 | **VoiceFollow** | On | Automatically follows a selected user across voice channels (via right-click, Friend Picker, or User ID) with customizable delay, random jitter, permission checks, and optional leave-follow. |
+| **VoiceSlotWatcher** | On | Right-click any full voice channel to automatically join (or notify) the moment a slot opens, with configurable delay, auto-retry, and a live header pill. |
 
 ### 4. Reports, Privacy, Security & Chat Utilities
 | Plugin | Default | Description |
@@ -188,7 +189,7 @@ All 71 original plugins live in `src/userplugins/` and can be enabled, disabled,
 
 | Capability | Linux | Windows 10/11 |
 | --- | --- | --- |
-| All 71 UI, performance, voice, privacy, and chat plugins | Full support | Full support |
+| All 72 UI, performance, voice, privacy, and chat plugins | Full support | Full support |
 | **CustomBackground** WebGL GPU Aurora Shader | WebGL1 (~5 MB VRAM) | WebGL1 (~5 MB VRAM) |
 | **CustomBackground** Desktop Wallpaper Sync | Caelestia, swww/awww, hyprpaper, mpvpaper, KDE, GNOME, XFCE, feh, nitrogen | Windows Wallpaper, Lively Wallpaper, Wallpaper Engine, CachedFiles |
 | **MusicControls** (Player + Synced Lyrics) | MPRIS2 (`gdbus`) + Spotify Connect + LRCLIB | Windows GSMTC (WinRT) + Spotify Connect + LRCLIB |
@@ -219,7 +220,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md), [SECURITY.md](./SECURITY.md), and [SET
 Ewog is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [LICENSE](./LICENSE).
 
 - **Upstream Projects:** Ewog's base client loader, webpack patcher, Electron bootstrap, and internal APIs (`src/api`, `src/webpack`, `src/main`, `src/components`, `src/plugins/_core`, `src/plugins/_api`, `src/ewogplugins/_api`) are derived from **[Equicord](https://github.com/Equicord/Equicord)** and **[Vencord](https://github.com/Vendicated/Vencord)** (both `GPL-3.0-or-later`). Full copyright and license notices are preserved in [NOTICE](./NOTICE).
-- **Original Works:** All 71 plugins in `src/userplugins/`, custom Ewog themes, the bilingual localization engine (`EwogI18n`), and the standalone Go installer (`installer/`) are original Ewog works.
+- **Original Works:** All 72 plugins in `src/userplugins/`, custom Ewog themes, the bilingual localization engine (`EwogI18n`), and the standalone Go installer (`installer/`) are original Ewog works.
 - **Additional Notices:** Embedded third-party libraries (`idb-keyval`, BetterDiscord theme parser, `turkish-deasciifier`) are documented in [NOTICE](./NOTICE).
 
 ---
@@ -234,7 +235,7 @@ Ewog is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-
 3. **Dil Değiştirme:** Ewog varsayılan olarak **İngilizce** açılır. **Ayarlar (⚙️) → Ewog → Language** alanından yeniden başlatmaya gerek kalmadan anında **Türkçe**'ye geçebilirsin.
 
 ### Öne Çıkan Yenilikler
-- **71 Temiz İsimli Özgün Eklenti:** `AccountGuard`, `VoiceFollow`, `ChannelTabs`, `MessageBookmarks`, `MessageReminders`, `QuickTranslate`, `ImageZoom`, `BiggerStreamPreview`, `CustomSounds`, `QuickStatusPresets`, `FriendsSince`, `ServerDock`, `DirectMessageUI`, `ReportsHub`, `CustomBackground`, `ClientBoost`, `LiteMode`, `HiddenChannels`, `MediaSaver`, `VoiceActivityLog`, `MusicControls`, `ScreenRecorder`, `PerformanceMonitor`, `PrivacyLock` ve daha fazlası.
+- **72 Temiz İsimli Özgün Eklenti:** `AccountGuard`, `VoiceFollow`, `VoiceSlotWatcher`, `ChannelTabs`, `MessageBookmarks`, `MessageReminders`, `QuickTranslate`, `ImageZoom`, `BiggerStreamPreview`, `CustomSounds`, `QuickStatusPresets`, `FriendsSince`, `ServerDock`, `DirectMessageUI`, `ReportsHub`, `CustomBackground`, `ClientBoost`, `LiteMode`, `HiddenChannels`, `MediaSaver`, `VoiceActivityLog`, `MusicControls`, `ScreenRecorder`, `PerformanceMonitor`, `PrivacyLock` ve daha fazlası.
 - **Performans & Bellek Motoru:** Electron bellek/GPU bayrakları (`1024 MB` V8 tavanı, `100 MB` disk önbellek sınırı, arka planda otomatik uyku), 144 FPS izole mesaj kaydırma, sınırlı bellek geçmişleri ve video çözmeden ~5 MB VRAM ile çalışan **WebGL GPU Aurora Shader** arka plan modu.
 - **Günlük Pratik Araçlar (`ClientBoost`):** Yanlışlıkla sese girme koruması (çift tık veya onay penceresi), DM 3 dk çağrı + AFK engeli, seslide Spotify durmama, konuşanların sesine dokunmadan Discord bildirim seslerini ayrı kısma, hızlı tepki artırıcı (`3 → 12`) ve takip parametresi temizleyici.
 - **Lisans ve Atıf:** `GPL-3.0-or-later` ([LICENSE](./LICENSE)); çekirdek yükleyici için şeffaf Equicord/Vencord atfı [NOTICE](./NOTICE) dosyasında yer alır.

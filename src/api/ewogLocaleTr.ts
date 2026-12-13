@@ -890,5 +890,15 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
             stopOnManualDisconnect: { description: "Sesten manuel olarak çıktığında takibi otomatik olarak durdur." },
             showToastFeedback: { description: "Takip başlatıldığında veya kanal değiştirildiğinde kısa bildirimler göster." }
         }
+    },
+    VoiceSlotWatcher: {
+        name: "Ses Kanalı Yer Gözcüsü",
+        description: "Dolu bir ses kanalına sağ tıklayıp yer açıldığı anda otomatik katılmanı veya bildirim almanı sağlar.",
+        settings: {
+            joinDelayMs: { description: "Boş yer açıldıktan sonra kanala katılmadan önce beklenecek gecikme (milisaniye)." },
+            notifyOnly: { description: "Otomatik katılmak yerine yalnızca boş yer açıldığında bildirim göster." },
+            retryIfTaken: { description: "Sen bağlanamadan yer başkası tarafından kapılırsa otomatik olarak beklemeye devam et." },
+            desktopNotification: { description: "İzlenen ses kanalında boş yer açıldığında masaüstü bildirimi gönder." }
+        }
     }
 };
