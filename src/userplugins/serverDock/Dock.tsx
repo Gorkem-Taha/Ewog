@@ -376,10 +376,43 @@ function openFolderMenu(event: MouseEvent, folder: FolderEntry, onOpen: () => vo
     ));
 }
 
-function HomeGlyph() {
+function DirectMessagesGlyph() {
     return (
-        <svg width={22} height={22} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12 3C6.75 3 2.5 6.81 2.5 11.5c0 2.47 1.19 4.7 3.09 6.24L4.7 21l3.77-1.99c1.11.32 2.3.49 3.53.49 5.25 0 9.5-3.81 9.5-8.5S17.25 3 12 3Zm-3.25 9.75a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm3.25 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm3.25 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Z" />
+        <svg width={23} height={23} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+                d="M15.2 3.5h2.3A3.5 3.5 0 0 1 21 7v4.4a3.5 3.5 0 0 1-3.5 3.5h-.95v2.2a.75.75 0 0 1-1.28.53l-2.17-2.17"
+                fill="currentColor"
+                fillOpacity={0.38}
+            />
+            <path
+                d="M6.5 6h8.2A3.3 3.3 0 0 1 18 9.3v4.4a3.3 3.3 0 0 1-3.3 3.3H9.35l-2.98 2.48a.75.75 0 0 1-1.23-.58V17H6.5A3.5 3.5 0 0 1 3 13.5V9.5A3.5 3.5 0 0 1 6.5 6Z"
+                fill="currentColor"
+            />
+            <rect x={6.4} y={9.8} width={8.2} height={1.6} rx={0.8} fill="#141622" fillOpacity={0.34} />
+            <rect x={6.4} y={12.6} width={5.4} height={1.6} rx={0.8} fill="#141622" fillOpacity={0.34} />
+        </svg>
+    );
+}
+
+function EwogReportsGlyph() {
+    return (
+        <svg width={22} height={22} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+                d="M12 2.75 19.25 5.9v5.45c0 4.58-3.04 8.58-7.25 9.9-4.21-1.32-7.25-5.32-7.25-9.9V5.9L12 2.75Z"
+                fill="currentColor"
+                fillOpacity={0.22}
+                stroke="currentColor"
+                strokeWidth={1.75}
+                strokeLinejoin="round"
+            />
+            <path
+                d="M7.6 12.6h2.25l1.55-3.45 2.1 5.35 1.45-2.65h1.55"
+                stroke="currentColor"
+                strokeWidth={1.9}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+            <circle cx={16.9} cy={11.85} r={1.25} fill="currentColor" />
         </svg>
     );
 }
@@ -967,17 +1000,6 @@ function DockInner() {
     const [dropHint, setDropHint] = useState<DropHint>(null);
     const [revealed, setRevealed] = useState(false);
     const [pathname, setPathname] = useState(() => location.pathname);
-    const [hasCustomHomeIcon, setHasCustomHomeIcon] = useState(false);
-
-    useEffect(() => {
-        const checkHomeIcon = () => {
-            const val = getComputedStyle(document.documentElement).getPropertyValue("--home-icon").trim();
-            setHasCustomHomeIcon(val.startsWith("url("));
-        };
-        checkHomeIcon();
-        const timer = setTimeout(checkHomeIcon, 1500);
-        return () => clearTimeout(timer);
-    }, []);
 
     const dockRef = useRef<HTMLDivElement>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -1368,8 +1390,8 @@ function DockInner() {
                         onFocus={event => showLabel("home", t("Direct Messages", "Direkt Mesajlar", lang), event.currentTarget)}
                         onBlur={() => setHoveredLabel(null)}
                     >
-                        <span className={cl("icon-box", "home-box", { "custom-home": hasCustomHomeIcon })}>
-                            {hasCustomHomeIcon ? null : <HomeGlyph />}
+                        <span className={cl("icon-box", "home-box")}>
+                            <DirectMessagesGlyph />
                         </span>
                         {!broadcast ? <Badge count={dmMentions} /> : null}
                         <span className={cl("dot", { active: onHome })} aria-hidden="true" />
@@ -1389,7 +1411,9 @@ function DockInner() {
                             onFocus={event => showLabel("reports", t("Ewog Reports", "Ewog Raporları", lang), event.currentTarget)}
                             onBlur={() => setHoveredLabel(null)}
                         >
-                            <span className={cl("icon-box", "reports-box")}>E</span>
+                            <span className={cl("icon-box", "reports-box")}>
+                                <EwogReportsGlyph />
+                            </span>
                             {!broadcast ? <Badge count={inboxUnread} /> : null}
                             <span className={cl("dot", { active: onInbox })} aria-hidden="true" />
                         </button>

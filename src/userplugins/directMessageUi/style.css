@@ -188,17 +188,22 @@
 }
 
 .vc-edmui-reports-emblem {
-    width: 17px;
-    height: 17px;
-    border-radius: 6px;
-    background: var(--ewog-accent, #9214c4);
+    width: 20px;
+    height: 20px;
+    border-radius: 7px;
+    background: linear-gradient(
+        145deg,
+        color-mix(in srgb, #c026d3 68%, var(--ewog-accent, #9214c4) 32%),
+        color-mix(in srgb, var(--ewog-accent, #7e22ce) 76%, #1e1036)
+    );
     color: #fff;
-    font-size: 11px;
-    font-weight: 800;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    box-shadow:
+        0 2px 8px color-mix(in srgb, var(--ewog-accent, #9214c4) 38%, rgba(0, 0, 0, 0.3)),
+        inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
 
 .vc-edmui-nav-badge {

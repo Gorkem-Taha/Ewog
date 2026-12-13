@@ -161,8 +161,23 @@ const NumberBadge = findComponentByCodeLazy<{ count: number; }>("BADGE_NOTIFICAT
 
 function InboxIcon(props: SVGProps<SVGSVGElement>) {
     return (
-        <svg {...props} width={20} height={20} viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 2C6.48 2 2 6.02 2 11c0 2.7 1.32 5.12 3.4 6.78L4.5 22l4.3-2.37c1 .25 2.08.37 3.2.37 5.52 0 10-4.02 10-9S17.52 2 12 2Zm-4 10a1.25 1.25 0 1 1 0-2.5A1.25 1.25 0 0 1 8 12Zm4 0a1.25 1.25 0 1 1 0-2.5A1.25 1.25 0 0 1 12 12Zm4 0a1.25 1.25 0 1 1 0-2.5A1.25 1.25 0 0 1 16 12Z" />
+        <svg {...props} width={20} height={20} viewBox="0 0 24 24" fill="none">
+            <path
+                d="M12 2.75 19.25 5.9v5.45c0 4.58-3.04 8.58-7.25 9.9-4.21-1.32-7.25-5.32-7.25-9.9V5.9L12 2.75Z"
+                fill="currentColor"
+                fillOpacity={0.2}
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinejoin="round"
+            />
+            <path
+                d="M7.6 12.6h2.25l1.55-3.45 2.1 5.35 1.45-2.65h1.55"
+                stroke="currentColor"
+                strokeWidth={1.9}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+            <circle cx={16.9} cy={11.85} r={1.2} fill="currentColor" />
         </svg>
     );
 }

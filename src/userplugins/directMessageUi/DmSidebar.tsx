@@ -698,7 +698,25 @@ function DmSidebarInner() {
                             className={cl("nav-tile", "reports", { active: onInbox })}
                             onClick={() => NavigationRouter.transitionTo(INBOX_ROUTE)}
                         >
-                            <span className={cl("reports-emblem")} aria-hidden="true">E</span>
+                            <span className={cl("reports-emblem")} aria-hidden="true">
+                                <svg width={13} height={13} viewBox="0 0 24 24" fill="none">
+                                    <path
+                                        d="M12 2.75 19.25 5.9v5.45c0 4.58-3.04 8.58-7.25 9.9-4.21-1.32-7.25-5.32-7.25-9.9V5.9L12 2.75Z"
+                                        fill="currentColor"
+                                        fillOpacity={0.22}
+                                        stroke="currentColor"
+                                        strokeWidth={1.9}
+                                        strokeLinejoin="round"
+                                    />
+                                    <path
+                                        d="M7.6 12.6h2.25l1.55-3.45 2.1 5.35 1.45-2.65h1.55"
+                                        stroke="currentColor"
+                                        strokeWidth={2}
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                    />
+                                </svg>
+                            </span>
                             <span>{t("Reports", "Raporlar", lang)}</span>
                             {inboxUnread > 0 ? <span className={cl("nav-badge", "accent")}>{inboxUnread > 99 ? "99+" : inboxUnread}</span> : null}
                         </button>

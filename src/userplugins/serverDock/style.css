@@ -196,32 +196,47 @@
 .vc-edock-home-box {
     background: linear-gradient(
         145deg,
-        color-mix(in srgb, var(--ewog-accent, #9214c4) 85%, #fff 15%),
-        color-mix(in srgb, var(--ewog-accent, #9214c4) 70%, #100818)
+        color-mix(in srgb, #6366f1 78%, var(--ewog-accent, #9214c4) 22%),
+        color-mix(in srgb, #3b82f6 52%, #1e1b4b)
     );
-    color: var(--ewog-on-accent, #fff);
+    color: #fff;
+    box-shadow:
+        0 4px 14px rgba(79, 70, 229, 0.36),
+        inset 0 1px 0 rgba(255, 255, 255, 0.28),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.22);
 }
 
-.vc-edock-home-box.vc-edock-custom-home {
-    background:
-        var(--home-icon) center / 76% no-repeat,
-        linear-gradient(
-            145deg,
-            color-mix(in srgb, var(--ewog-accent, #9214c4) 45%, #181920),
-            color-mix(in srgb, var(--ewog-accent, #9214c4) 30%, #100818)
-        );
+.vc-edock-item.vc-edock-home:hover .vc-edock-home-box {
+    box-shadow:
+        0 8px 20px rgba(99, 102, 241, 0.48),
+        inset 0 1px 0 rgba(255, 255, 255, 0.34);
 }
 
 .vc-edock-home-box svg {
-    opacity: 0.96;
+    filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.35));
 }
 
 .vc-edock-reports-box {
-    background: linear-gradient(145deg, #a634d8, var(--ewog-accent, #9214c4));
+    background: linear-gradient(
+        145deg,
+        color-mix(in srgb, #c026d3 68%, var(--ewog-accent, #9214c4) 32%),
+        color-mix(in srgb, var(--ewog-accent, #7e22ce) 74%, #1e1036)
+    );
     color: #fff;
-    font-weight: 800;
-    font-size: 18px;
-    letter-spacing: -0.02em;
+    box-shadow:
+        0 4px 14px color-mix(in srgb, var(--ewog-accent, #9214c4) 40%, rgba(0, 0, 0, 0.35)),
+        inset 0 1px 0 rgba(255, 255, 255, 0.26),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.24);
+}
+
+.vc-edock-item.vc-edock-reports:hover .vc-edock-reports-box {
+    box-shadow:
+        0 8px 20px color-mix(in srgb, var(--ewog-accent, #a855f7) 54%, rgba(0, 0, 0, 0.4)),
+        inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+.vc-edock-reports-box svg {
+    filter: drop-shadow(0 1px 2px rgba(15, 10, 30, 0.4));
 }
 
 .vc-edock-readall-box {
