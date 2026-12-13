@@ -31,7 +31,7 @@ if [ -d "$TEMA_DIR/.git" ]; then
     git -C "$TEMA_DIR" pull --ff-only
 else
     echo "==> DC-TEMA klonlanıyor ($TEMA_DIR)..."
-    git clone "$TEMA_REPO" "$TEMA_DIR"
+    git clone "$TEMA_REPO" "$TEMA_DIR" || echo "UYARI: DC-TEMA alınamadı; kurulum OWog teması olmadan devam ediyor." >&2
 fi
 
 echo "==> Bağımlılıklar kuruluyor ve Ewog derleniyor..."
@@ -40,15 +40,19 @@ pnpm install --frozen-lockfile || pnpm install
 pnpm buildStandalone
 pnpm build
 
-echo "==> OWog teması tema klasörlerine kopyalanıyor..."
-for target in "$CONFIG_HOME/Ewog/themes" "$CONFIG_HOME/ewog/themes" "$CONFIG_HOME/EwogDesktop/themes"; do
-    mkdir -p "$target"
-    cp -f "$TEMA_DIR/OWog.css" "$TEMA_DIR/ewog-home.png" "$target/"
-done
+if [ -f "$TEMA_DIR/OWog.css" ]; then
+    echo "==> OWog teması tema klasörlerine kopyalanıyor..."
+    for target in "$CONFIG_HOME/Ewog/themes" "$CONFIG_HOME/ewog/themes" "$CONFIG_HOME/EwogDesktop/themes"; do
+        mkdir -p "$target"
+        cp -f "$TEMA_DIR/OWog.css" "$TEMA_DIR/ewog-home.png" "$target/"
+    done
+fi
 
 echo ""
 echo "Kurulum tamamlandı!"
 echo "  - Ewog derlemesi: $EWOG_DIR/dist"
-echo "  - Tema dosyaları: $CONFIG_HOME/Ewog/themes (OWog.css + ewog-home.png)"
-echo "  - Resmi Discord istemcisine enjekte etmek için: cd \"$EWOG_DIR\" && pnpm inject"
+if [ -f "$TEMA_DIR/OWog.css" ]; then
+    echo "  - Tema dosyaları: $CONFIG_HOME/Ewog/themes (OWog.css + ewog-home.png)"
+fi
+echo "  - Resmi Discord istemcisine kurmak için (Go 1.22+ gerekir): cd \"$EWOG_DIR\" && pnpm build:installer && sudo ./dist/installer/ewog-setup-linux"
 echo "  - Ewog Desktop kullanıyorsan Ewog Desktop'ı yeniden başlat."

@@ -33,7 +33,7 @@ Original Ewog Works
 The following components in this repository are original works developed for
 Ewog (licensed under GPL-3.0-or-later as part of this distribution):
 
-  - All 60 plugins in src/userplugins/
+  - All 87 plugins in src/userplugins/
   - Custom Ewog themes (e.g., OWog.css / DC-TEMA)
   - The standalone Go installer in installer/
   - Bilingual English/Turkish localization layer (src/api/EwogI18n.ts,

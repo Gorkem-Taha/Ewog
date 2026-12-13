@@ -37,7 +37,7 @@ pnpm build:installer
 
 ## Coding Standards
 
-- Follow the repository engineering and plugin conventions documented in [CLAUDE.md](./CLAUDE.md) (`.rules`).
+- Match the structure and naming of the existing plugins in `src/userplugins/`.
 - Write code, comments, commit messages, and pull request descriptions in English.
 - All user-facing UI strings in Ewog settings and plugins should default to English and support Turkish via the built-in bilingual localization system.
 - Do not submit selfbots, API abuse, client state spoofing, or plugins that contact untrusted third-party endpoints.
