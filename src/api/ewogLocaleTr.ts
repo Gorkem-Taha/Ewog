@@ -86,14 +86,13 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
             noMessageFade: { description: "Mesaj ve açılır pencere geçiş efektlerini kapatarak arayüz tepkisini hızlandırır." },
             electronMemoryBoost: { description: "Başlangıçta Electron düşük bellek ve GPU optimizasyon bayraklarını etkinleştirir." },
             voiceJoinGuard: {
-                description: "Yanlışlıkla ses kanalına katılmayı önlemek için çift tıklama veya onay penceresi ister.",
+                description: "Yanlışlıkla ses kanalına katılmayı önlemek için ses kanalına girerken onay penceresi gösterir.",
                 options: {
                     off: "Kapalı",
-                    "double-click": "Çift Tık Koruması",
                     confirm: "Onay Penceresi"
                 }
             },
-            voiceGuardMinUsers: { description: "Ses kanalı korumasının devreye girmesi için kanalda bulunması gereken en az kişi sayısı." },
+            voiceGuardMinUsers: { description: "Ses kanalı uyarısının devreye girmesi için kanalda bulunması gereken en az kişi sayısı (0 = her zaman uyar)." },
             keepDmCalls: { description: "Özel mesaj aramalarında yalnız kalındığında otomatik zaman aşımını devre dışı bırakır." },
             noAfkMove: { description: "Hareketsiz kalındığında sunucunun seni otomatik olarak AFK ses kanalına taşımasını engeller." },
             spotifyKeepPlaying: { description: "Sesli sohbette konuşurken Spotify çalmasının otomatik duraklatılmasını önler." },

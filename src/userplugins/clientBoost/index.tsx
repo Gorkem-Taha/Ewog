@@ -12,7 +12,6 @@ import {
     ChannelActions,
     ChannelStore,
     SelectedChannelStore,
-    showToast,
     VoiceStateStore
 } from "@webpack/common";
 
@@ -23,8 +22,6 @@ const DOM_ATTRS = {
     scroll: "data-ewog-boost-scroll",
     noFade: "data-ewog-boost-nofade"
 } as const;
-
-const DOUBLE_CLICK_WINDOW_MS = 2500;
 
 const TRACKING_PARAMS = new Set([
     "fbclid",
@@ -65,7 +62,6 @@ let pluginRunning = false;
 let lastBroadcastSleeping: boolean | null = null;
 let originalSelectVoiceChannel: SelectVoiceChannelFn | null = null;
 let wrappedSelectVoiceChannel: SelectVoiceChannelFn | null = null;
-let pendingVoiceClick: { channelId: string; timestamp: number; } | null = null;
 
 function setOrRemoveAttr(attr: string, enabled: boolean) {
     const root = document.documentElement;
@@ -138,18 +134,17 @@ const settings = definePluginSettings({
     },
     voiceJoinGuard: {
         type: OptionType.SELECT,
-        description: "Require a double click or confirmation dialog before joining a voice channel to prevent accidental joins.",
+        description: "Show a confirmation warning dialog before joining a voice channel to prevent accidental joins.",
         options: [
             { label: "Off", value: "off" },
-            { label: "Double-Click Guard", value: "double-click", default: true },
-            { label: "Confirmation Dialog", value: "confirm" }
+            { label: "Confirmation Dialog", value: "confirm", default: true }
         ]
     },
     voiceGuardMinUsers: {
         type: OptionType.SLIDER,
-        description: "Minimum number of users in a voice channel before the join guard activates.",
+        description: "Minimum number of users in a voice channel before the join warning activates (0 = always warn).",
         markers: [0, 1, 2, 3, 5],
-        default: 1,
+        default: 0,
         stickToMarkers: false
     },
     keepDmCalls: {
@@ -313,43 +308,25 @@ function installVoiceJoinGuard() {
         const channel = ChannelStore.getChannel(channelId);
         const channelLabel = channel?.name ? `#${channel.name}` : t("voice channel", "ses kanalı");
         const usersEn = userCount === 1 ? "user" : "users";
+        const body = userCount > 0
+            ? t(
+                `Do you want to join ${channelLabel}? (${userCount} ${usersEn} inside)`,
+                `${channelLabel} kanalına katılmak istiyor musun? (${userCount} kişi içeride)`
+            )
+            : t(
+                `Do you want to join ${channelLabel}?`,
+                `${channelLabel} kanalına katılmak istiyor musun?`
+            );
 
-        if (mode === "double-click") {
-            const now = Date.now();
-            if (
-                pendingVoiceClick &&
-                pendingVoiceClick.channelId === channelId &&
-                now - pendingVoiceClick.timestamp <= DOUBLE_CLICK_WINDOW_MS
-            ) {
-                pendingVoiceClick = null;
-                return orig.call(this, channelId, ...rest);
+        Alerts.show({
+            title: t("Join voice channel", "Ses kanalına katıl"),
+            body,
+            confirmText: t("Join Voice", "Sese Katıl"),
+            cancelText: t("Cancel", "Vazgeç"),
+            onConfirm: () => {
+                orig.call(this, channelId, ...rest);
             }
-
-            pendingVoiceClick = { channelId, timestamp: now };
-            showToast({
-                text: t(
-                    `Click again to join ${channelLabel} (${userCount} ${usersEn})`,
-                    `Sese girmek için tekrar tıkla: ${channelLabel} (${userCount} kişi)`
-                ),
-                variant: "default"
-            });
-            return;
-        }
-
-        if (mode === "confirm") {
-            Alerts.show({
-                title: t("Join voice channel", "Ses kanalına katıl"),
-                body: t(
-                    `Do you want to join ${channelLabel}? (${userCount} ${usersEn} inside)`,
-                    `${channelLabel} kanalına katılmak istiyor musun? (${userCount} kişi içeride)`
-                ),
-                confirmText: t("Join Voice", "Sese Katıl"),
-                cancelText: t("Cancel", "Vazgeç"),
-                onConfirm: () => {
-                    orig.call(this, channelId, ...rest);
-                }
-            });
-        }
+        });
     };
 
     try {
@@ -362,7 +339,6 @@ function installVoiceJoinGuard() {
 }
 
 function restoreVoiceJoinGuard() {
-    pendingVoiceClick = null;
     if (originalSelectVoiceChannel === null) return;
 
     try {
