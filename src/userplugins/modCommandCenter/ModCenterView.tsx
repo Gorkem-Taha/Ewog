@@ -59,26 +59,93 @@ type MainTab = "scanner" | "audit" | "roles";
 type RiskFilter = "all" | "high" | "medium" | "newAccount";
 type RiskSort = "risk" | "newestAccount" | "recentJoin";
 type AuditCategory = "all" | "bansKicks" | "timeouts" | "roles" | "channels" | "messages";
-type DangerSeverity = "critical" | "high" | "medium" | "caution";
+type PermSeverity = "critical" | "high" | "medium" | "caution" | "normal";
 
-interface DangerousPermDef {
-    key: Permissions;
+interface PermMeta {
     label: string;
     labelTr: string;
-    severity: DangerSeverity;
+    severity: PermSeverity;
 }
 
-const DANGEROUS_PERMISSIONS: readonly DangerousPermDef[] = [
-    { key: "ADMINISTRATOR", label: "Administrator", labelTr: "Yönetici", severity: "critical" },
-    { key: "BAN_MEMBERS", label: "Ban Members", labelTr: "Üyeleri Yasakla", severity: "high" },
-    { key: "KICK_MEMBERS", label: "Kick Members", labelTr: "Üyeleri At", severity: "high" },
-    { key: "MANAGE_GUILD", label: "Manage Server", labelTr: "Sunucuyu Yönet", severity: "high" },
-    { key: "MANAGE_ROLES", label: "Manage Roles", labelTr: "Rolleri Yönet", severity: "high" },
-    { key: "MANAGE_CHANNELS", label: "Manage Channels", labelTr: "Kanalları Yönet", severity: "medium" },
-    { key: "MANAGE_WEBHOOKS", label: "Manage Webhooks", labelTr: "Webhook'ları Yönet", severity: "medium" },
-    { key: "MODERATE_MEMBERS", label: "Timeout Members", labelTr: "Üyelere Zaman Aşımı", severity: "medium" },
-    { key: "MENTION_EVERYONE", label: "Mention Everyone", labelTr: "@everyone Etiketle", severity: "caution" }
-];
+interface PermDef extends PermMeta {
+    key: string;
+}
+
+const SEVERITY_ORDER: Record<PermSeverity, number> = {
+    critical: 0,
+    high: 1,
+    medium: 2,
+    caution: 3,
+    normal: 4
+};
+
+const PERMISSION_META: Record<Permissions, PermMeta> = {
+    ADMINISTRATOR: { label: "Administrator", labelTr: "Yönetici", severity: "critical" },
+    MANAGE_GUILD: { label: "Manage Server", labelTr: "Sunucuyu Yönet", severity: "high" },
+    MANAGE_ROLES: { label: "Manage Roles", labelTr: "Rolleri Yönet", severity: "high" },
+    BAN_MEMBERS: { label: "Ban Members", labelTr: "Üyeleri Yasakla", severity: "high" },
+    KICK_MEMBERS: { label: "Kick Members", labelTr: "Üyeleri At", severity: "high" },
+    MANAGE_CHANNELS: { label: "Manage Channels", labelTr: "Kanalları Yönet", severity: "medium" },
+    MODERATE_MEMBERS: { label: "Timeout Members", labelTr: "Üyelere Zaman Aşımı", severity: "medium" },
+    MANAGE_MESSAGES: { label: "Manage Messages", labelTr: "Mesajları Yönet", severity: "medium" },
+    MANAGE_THREADS: { label: "Manage Threads", labelTr: "Alt Başlıkları Yönet", severity: "medium" },
+    MANAGE_WEBHOOKS: { label: "Manage Webhooks", labelTr: "Webhook'ları Yönet", severity: "medium" },
+    MENTION_EVERYONE: { label: "Mention Everyone", labelTr: "@everyone Etiketle", severity: "caution" },
+    MANAGE_NICKNAMES: { label: "Manage Nicknames", labelTr: "Takma Adları Yönet", severity: "caution" },
+    MANAGE_GUILD_EXPRESSIONS: { label: "Manage Expressions", labelTr: "İfadeleri Yönet", severity: "caution" },
+    MANAGE_EVENTS: { label: "Manage Events", labelTr: "Etkinlikleri Yönet", severity: "caution" },
+    VIEW_AUDIT_LOG: { label: "View Audit Log", labelTr: "Denetim Kaydını Görüntüle", severity: "caution" },
+    MUTE_MEMBERS: { label: "Mute Members", labelTr: "Üyeleri Sustur", severity: "caution" },
+    DEAFEN_MEMBERS: { label: "Deafen Members", labelTr: "Üyeleri Sağırlaştır", severity: "caution" },
+    MOVE_MEMBERS: { label: "Move Members", labelTr: "Üyeleri Taşı", severity: "caution" },
+    CREATE_GUILD_EXPRESSIONS: { label: "Create Expressions", labelTr: "İfade Oluştur", severity: "normal" },
+    CREATE_EVENTS: { label: "Create Events", labelTr: "Etkinlik Oluştur", severity: "normal" },
+    VIEW_GUILD_ANALYTICS: { label: "View Server Insights", labelTr: "Sunucu İstatistiklerini Gör", severity: "normal" },
+    VIEW_CREATOR_MONETIZATION_ANALYTICS: { label: "View Monetization Analytics", labelTr: "Gelir İstatistiklerini Gör", severity: "normal" },
+    PRIORITY_SPEAKER: { label: "Priority Speaker", labelTr: "Öncelikli Konuşmacı", severity: "normal" },
+    VIEW_CHANNEL: { label: "View Channels", labelTr: "Kanalları Görüntüle", severity: "normal" },
+    CREATE_INSTANT_INVITE: { label: "Create Invite", labelTr: "Davet Oluştur", severity: "normal" },
+    CHANGE_NICKNAME: { label: "Change Nickname", labelTr: "Takma Ad Değiştir", severity: "normal" },
+    SEND_MESSAGES: { label: "Send Messages", labelTr: "Mesaj Gönder", severity: "normal" },
+    SEND_MESSAGES_IN_THREADS: { label: "Send Messages in Threads", labelTr: "Alt Başlıklarda Mesaj Gönder", severity: "normal" },
+    CREATE_PUBLIC_THREADS: { label: "Create Public Threads", labelTr: "Herkese Açık Alt Başlık Oluştur", severity: "normal" },
+    CREATE_PRIVATE_THREADS: { label: "Create Private Threads", labelTr: "Özel Alt Başlık Oluştur", severity: "normal" },
+    EMBED_LINKS: { label: "Embed Links", labelTr: "Bağlantı Yerleştir", severity: "normal" },
+    ATTACH_FILES: { label: "Attach Files", labelTr: "Dosya Ekle", severity: "normal" },
+    ADD_REACTIONS: { label: "Add Reactions", labelTr: "Tepki Ekle", severity: "normal" },
+    USE_EXTERNAL_EMOJIS: { label: "Use External Emojis", labelTr: "Harici Emoji Kullan", severity: "normal" },
+    USE_EXTERNAL_STICKERS: { label: "Use External Stickers", labelTr: "Harici Çıkartma Kullan", severity: "normal" },
+    READ_MESSAGE_HISTORY: { label: "Read Message History", labelTr: "Mesaj Geçmişini Oku", severity: "normal" },
+    SEND_TTS_MESSAGES: { label: "Send TTS Messages", labelTr: "Metin Okuma Mesajı Gönder", severity: "normal" },
+    USE_APPLICATION_COMMANDS: { label: "Use Application Commands", labelTr: "Uygulama Komutlarını Kullan", severity: "normal" },
+    USE_EMBEDDED_ACTIVITIES: { label: "Use Activities", labelTr: "Etkinlikleri Kullan", severity: "normal" },
+    USE_EXTERNAL_APPS: { label: "Use External Apps", labelTr: "Harici Uygulamaları Kullan", severity: "normal" },
+    SEND_VOICE_MESSAGES: { label: "Send Voice Messages", labelTr: "Sesli Mesaj Gönder", severity: "normal" },
+    SEND_POLLS: { label: "Create Polls", labelTr: "Anket Oluştur", severity: "normal" },
+    PIN_MESSAGES: { label: "Pin Messages", labelTr: "Mesajları Sabitle", severity: "normal" },
+    BYPASS_SLOWMODE: { label: "Bypass Slowmode", labelTr: "Yavaş Modu Atla", severity: "normal" },
+    CONNECT: { label: "Connect", labelTr: "Bağlan", severity: "normal" },
+    SPEAK: { label: "Speak", labelTr: "Konuş", severity: "normal" },
+    STREAM: { label: "Video / Screen Share", labelTr: "Video / Ekran Paylaş", severity: "normal" },
+    USE_VAD: { label: "Use Voice Activity", labelTr: "Ses Eylemini Kullan", severity: "normal" },
+    USE_SOUNDBOARD: { label: "Use Soundboard", labelTr: "Ses Paneli Kullan", severity: "normal" },
+    USE_EXTERNAL_SOUNDS: { label: "Use External Sounds", labelTr: "Harici Sesler Kullan", severity: "normal" },
+    SET_VOICE_CHANNEL_STATUS: { label: "Set Voice Channel Status", labelTr: "Ses Kanalı Durumu Ayarla", severity: "normal" },
+    REQUEST_TO_SPEAK: { label: "Request to Speak", labelTr: "Konuşma İsteği Gönder", severity: "normal" }
+};
+
+const ALL_PERMISSIONS: readonly PermDef[] = Object.entries(PERMISSION_META).map(([key, meta]) => ({
+    key,
+    ...meta
+}));
+
+function formatUnknownPermKey(key: string): string {
+    return key
+        .split("_")
+        .filter(Boolean)
+        .map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+        .join(" ");
+}
 
 const AUDIT_ACTION = {
     GUILD_UPDATE: 1,
@@ -178,7 +245,8 @@ interface RoleMatrixRow {
     role: Role;
     memberCount: number;
     isEveryone: boolean;
-    dangerousPerms: DangerousPermDef[];
+    grantedPerms: PermDef[];
+    dangerousPerms: PermDef[];
     hasAdmin: boolean;
 }
 
@@ -1047,24 +1115,67 @@ function ModCenterInner() {
             }
         }
 
+        const bitsByKey = new Map<string, bigint>();
+        const extraEntries: Array<{ key: string; bit: bigint; }> = [];
+        if (PermissionsBits) {
+            for (const [key, bit] of Object.entries(PermissionsBits)) {
+                if (typeof bit === "bigint" && bit > 0n && (bit & (bit - 1n)) === 0n) {
+                    bitsByKey.set(key, bit);
+                    if (!(key in PERMISSION_META)) {
+                        extraEntries.push({ key, bit });
+                    }
+                }
+            }
+        }
+
         return sortedRoles.map(role => {
             const isEveryone = role.id === currentGuild.id;
             const perms = typeof role.permissions === "bigint" ? role.permissions : 0n;
-            const dangerousPerms = DANGEROUS_PERMISSIONS.filter(def => {
-                const bit = PermissionsBits?.[def.key];
-                return typeof bit === "bigint" && (perms & bit) === bit;
+            const grantedPerms: PermDef[] = [];
+            const seenBits = new Set<bigint>();
+
+            for (const def of ALL_PERMISSIONS) {
+                const bit = bitsByKey.get(def.key);
+                if (bit !== undefined && (perms & bit) === bit && !seenBits.has(bit)) {
+                    seenBits.add(bit);
+                    grantedPerms.push(def);
+                }
+            }
+
+            for (const { key, bit } of extraEntries) {
+                if ((perms & bit) === bit && !seenBits.has(bit)) {
+                    seenBits.add(bit);
+                    const formatted = formatUnknownPermKey(key);
+                    grantedPerms.push({
+                        key,
+                        label: formatted,
+                        labelTr: formatted,
+                        severity: "normal"
+                    });
+                }
+            }
+
+            grantedPerms.sort((a, b) => {
+                const sevDiff = SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
+                if (sevDiff !== 0) return sevDiff;
+                return lang === "tr"
+                    ? a.labelTr.localeCompare(b.labelTr, "tr")
+                    : a.label.localeCompare(b.label);
             });
-            const hasAdmin = dangerousPerms.some(p => p.key === "ADMINISTRATOR");
+
+            const dangerousPerms = grantedPerms.filter(p => p.severity !== "normal");
+            const hasAdmin = grantedPerms.some(p => p.key === "ADMINISTRATOR");
 
             return {
                 role,
                 memberCount: isEveryone ? members.length : (roleMemberCounts.get(role.id) ?? 0),
                 isEveryone,
+                grantedPerms,
                 dangerousPerms,
                 hasAdmin
             };
         });
-    }, [currentGuild, storeFingerprint]);
+    }, [currentGuild, storeFingerprint, lang]);
 
     const roleStats = useMemo(() => {
         let dangerousCount = 0;
@@ -1077,12 +1188,23 @@ function ModCenterInner() {
     }, [roleRows]);
 
     const filteredRoleRows = useMemo(() => {
-        const q = roleQuery.trim().toLowerCase();
+        const trimmed = roleQuery.trim();
+        const q = trimmed.toLowerCase();
+        const qTr = trimmed.toLocaleLowerCase("tr");
         return roleRows.filter(row => {
             if (onlyDangerousRoles && row.dangerousPerms.length === 0) return false;
-            if (!q) return true;
-            const permText = row.dangerousPerms.map(p => `${p.label} ${p.labelTr}`).join(" ").toLowerCase();
-            return row.role.name.toLowerCase().includes(q) || row.role.id.includes(q) || permText.includes(q);
+            if (!trimmed) return true;
+            const roleNameEn = row.role.name.toLowerCase();
+            const roleNameTr = row.role.name.toLocaleLowerCase("tr");
+            const permTextEn = row.grantedPerms.map(p => p.label.toLowerCase()).join(" ");
+            const permTextTr = row.grantedPerms.map(p => p.labelTr.toLocaleLowerCase("tr")).join(" ");
+            return (
+                roleNameEn.includes(q)
+                || roleNameTr.includes(qTr)
+                || row.role.id.includes(q)
+                || permTextEn.includes(q)
+                || permTextTr.includes(qTr)
+            );
         });
     }, [roleRows, onlyDangerousRoles, roleQuery]);
 
@@ -1592,7 +1714,7 @@ function ModCenterInner() {
                                 <div className={cl("switch-row")}>
                                     <Switch checked={onlyDangerousRoles} onChange={setOnlyDangerousRoles} />
                                     <span className={cl("switch-label")}>
-                                        {t("Only roles with dangerous permissions", "Yalnızca tehlikeli yetkili roller", lang)}
+                                        {t("Only elevated roles", "Yalnızca yüksek yetkili roller", lang)}
                                     </span>
                                 </div>
                             </div>
@@ -1602,7 +1724,7 @@ function ModCenterInner() {
                                     {t(`Total Roles: ${roleStats.total}`, `Toplam Rol: ${roleStats.total}`, lang)}
                                 </span>
                                 <span className={cl("badge", "badge-warn")}>
-                                    {t(`Elevated Roles: ${roleStats.dangerousCount}`, `Tehlikeli Yetkili Rol: ${roleStats.dangerousCount}`, lang)}
+                                    {t(`Elevated Roles: ${roleStats.dangerousCount}`, `Yüksek Yetkili Rol: ${roleStats.dangerousCount}`, lang)}
                                 </span>
                                 <span className={cl("badge", "badge-danger")}>
                                     {t(`Administrator Roles: ${roleStats.adminCount}`, `Yönetici Rolü: ${roleStats.adminCount}`, lang)}
@@ -1627,22 +1749,35 @@ function ModCenterInner() {
                                                     {row.isEveryone ? <span className={cl("badge")}>@everyone</span> : null}
                                                     {row.role.managed ? <span className={cl("badge")}>{t("Managed", "Entegrasyon", lang)}</span> : null}
                                                     {row.role.hoist ? <span className={cl("badge")}>{t("Hoisted", "Ayrı Gösterim", lang)}</span> : null}
+                                                    <span className={cl("badge")}>
+                                                        {t(`${row.grantedPerms.length} perms`, `${row.grantedPerms.length} yetki`, lang)}
+                                                    </span>
                                                 </div>
                                                 <span className={cl("role-members")}>
                                                     {t(`${row.memberCount} loaded members`, `${row.memberCount} yüklü üye`, lang)}
                                                 </span>
                                             </div>
 
+                                            {row.hasAdmin ? (
+                                                <span className={cl("admin-note")}>
+                                                    {t(
+                                                        "Administrator grants all server permissions",
+                                                        "Yönetici yetkisi sunucudaki tüm yetkileri otomatik verir",
+                                                        lang
+                                                    )}
+                                                </span>
+                                            ) : null}
+
                                             <div className={cl("perms-row")}>
-                                                {row.dangerousPerms.length > 0 ? (
-                                                    row.dangerousPerms.map(perm => (
+                                                {row.grantedPerms.length > 0 ? (
+                                                    row.grantedPerms.map(perm => (
                                                         <span key={perm.key} className={cl("perm-chip", `perm-${perm.severity}`)}>
                                                             {t(perm.label, perm.labelTr, lang)}
                                                         </span>
                                                     ))
                                                 ) : (
-                                                    <span className={cl("reason-clean")}>
-                                                        {t("No dangerous permissions", "Tehlikeli yetki yok", lang)}
+                                                    <span className={cl("perm-empty")}>
+                                                        {t("No permissions granted", "Atanmış yetki yok", lang)}
                                                     </span>
                                                 )}
                                             </div>

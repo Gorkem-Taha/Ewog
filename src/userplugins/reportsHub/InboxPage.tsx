@@ -95,7 +95,12 @@ const SPECIAL_VIEWS = {
 type SpecialView = keyof typeof SPECIAL_VIEWS;
 type View = Category | "all" | SpecialView;
 
-const DATA_LAB_VIEWS: ReadonlySet<SpecialView> = new Set<SpecialView>([
+type SidebarGroupId = "reports" | "dataLab" | "social" | "media" | "system";
+
+const SOCIAL_VIEWS: readonly SpecialView[] = ["watchlistHub", "friendsManager", "searchAndUsers", "voiceLog"];
+const MEDIA_VIEWS: readonly SpecialView[] = ["bookmarks", "mediaAlbums", "captures", "daily"];
+const SYSTEM_VIEWS: readonly SpecialView[] = ["accountSecurity", "modCenter", "notificationSettings", "automations", "perf", "storageCache"];
+const DATA_LAB_ORDER: readonly SpecialView[] = [
     "affinityRadar",
     "dataPackageWrapped",
     "serverPulse",
@@ -104,7 +109,33 @@ const DATA_LAB_VIEWS: ReadonlySet<SpecialView> = new Set<SpecialView>([
     "voiceSessionStats",
     "nitroBoostTracker",
     "activityHistory"
-]);
+];
+
+const SIDEBAR_COLLAPSE_KEY = "ewog_reports_sidebar_collapsed_v1";
+
+function loadCollapsedState(): Record<SidebarGroupId, boolean> {
+    const defaults: Record<SidebarGroupId, boolean> = {
+        reports: false,
+        dataLab: false,
+        social: false,
+        media: false,
+        system: false
+    };
+    try {
+        const raw = localStorage.getItem(SIDEBAR_COLLAPSE_KEY);
+        if (!raw) return defaults;
+        const parsed = JSON.parse(raw) as Partial<Record<SidebarGroupId, unknown>>;
+        return {
+            reports: typeof parsed.reports === "boolean" ? parsed.reports : false,
+            dataLab: typeof parsed.dataLab === "boolean" ? parsed.dataLab : false,
+            social: typeof parsed.social === "boolean" ? parsed.social : false,
+            media: typeof parsed.media === "boolean" ? parsed.media : false,
+            system: typeof parsed.system === "boolean" ? parsed.system : false
+        };
+    } catch {
+        return defaults;
+    }
+}
 
 const SPECIAL_KEYS = Object.keys(SPECIAL_VIEWS) as SpecialView[];
 const SPECIAL_SETTING_PATHS = SPECIAL_KEYS.map(view => `plugins.${SPECIAL_VIEWS[view].plugin}.enabled` as const);
@@ -742,22 +773,41 @@ function InboxPage() {
         return initial ?? "all";
     });
     const [date, setDate] = useState("");
-    const [collapsedSections, setCollapsedSections] = useState<{ views: boolean; dataLab: boolean; reports: boolean; }>({
-        views: false,
-        dataLab: false,
-        reports: false
-    });
+    const [sidebarQuery, setSidebarQuery] = useState("");
+    const [collapsedSections, setCollapsedSections] = useState<Record<SidebarGroupId, boolean>>(loadCollapsedState);
     const { notify } = reportsSettings.use(NOTIFY_MASTER_KEY);
     const reports = useVisibleReports();
     useSettings(SPECIAL_SETTING_PATHS);
     const specials = SPECIAL_KEYS.filter(v => (!IS_WEB || (v !== "mediaAlbums" && v !== "captures" && v !== "storageCache")) && (SPECIAL_VIEWS[v].plugin === "ReportsHub" || isPluginEnabled(SPECIAL_VIEWS[v].plugin)));
-    const coreSpecials = specials.filter(v => !DATA_LAB_VIEWS.has(v));
-    const dataLabSpecials = specials.filter(v => DATA_LAB_VIEWS.has(v));
+    const enabledSet = useMemo(() => new Set(specials), [specials]);
     const Special = isSpecial(view) && specials.includes(view) ? SPECIAL_VIEWS[view].Component : null;
 
-    const toggleSection = (key: "views" | "dataLab" | "reports") => {
-        setCollapsedSections(prev => ({ ...prev, [key]: !prev[key] }));
+    const toggleSection = (key: SidebarGroupId) => {
+        setCollapsedSections(prev => {
+            const next = { ...prev, [key]: !prev[key] };
+            try {
+                localStorage.setItem(SIDEBAR_COLLAPSE_KEY, JSON.stringify(next));
+            } catch {
+                // Ignore storage quota errors
+            }
+            return next;
+        });
     };
+
+    const q = sidebarQuery.trim().toLowerCase();
+    const matchesQuery = (v: View) => {
+        if (!q) return true;
+        const info = viewInfo(v);
+        const hay = `${info.name} ${info.nameTr} ${"preview" in info ? info.preview : ""} ${"previewTr" in info ? info.previewTr : ""}`.toLowerCase();
+        return hay.includes(q);
+    };
+
+    const reportItems = (["all", ...CATEGORY_KEYS] as const).filter(matchesQuery);
+    const dataLabItems = DATA_LAB_ORDER.filter(v => enabledSet.has(v) && matchesQuery(v));
+    const socialItems = SOCIAL_VIEWS.filter(v => enabledSet.has(v) && matchesQuery(v));
+    const mediaItems = MEDIA_VIEWS.filter(v => enabledSet.has(v) && matchesQuery(v));
+    const systemItems = SYSTEM_VIEWS.filter(v => enabledSet.has(v) && matchesQuery(v));
+    const hasSearchFilter = q.length > 0;
 
     useEffect(() => {
         const onSelect = (event: Event) => {
@@ -810,56 +860,105 @@ function InboxPage() {
                         {unread ? <span className={cl("chat-unread")}>{unread}</span> : null}
                     </div>
                 </div>
+                <div className={cl("sidebar-search")}>
+                    <TextInput
+                        value={sidebarQuery}
+                        onChange={setSidebarQuery}
+                        placeholder={t("Filter sections...", "Bölüm ara...", lang)}
+                    />
+                </div>
                 <div className={cl("chats")}>
-                    {coreSpecials.length ? (
+                    {reportItems.length > 0 ? (
                         <>
                             <button
                                 type="button"
-                                className={cl("section-toggle")}
-                                onClick={() => toggleSection("views")}
-                                aria-expanded={!collapsedSections.views}
+                                className={cl("section-toggle", "section-toggle-reports")}
+                                onClick={() => toggleSection("reports")}
+                                aria-expanded={hasSearchFilter || !collapsedSections.reports}
                             >
-                                <span className={cl("section-chevron")}>{collapsedSections.views ? "▸" : "▾"}</span>
-                                <span>{t("Views", "Görünümler", lang)}</span>
-                                <span className={cl("section-count")}>{coreSpecials.length}</span>
+                                <span className={cl("section-chevron")}>{!hasSearchFilter && collapsedSections.reports ? "▸" : "▾"}</span>
+                                <span>{t("Reports", "Raporlar", lang)}</span>
+                                <span className={cl("section-count")}>{reportItems.length}</span>
                             </button>
-                            {!collapsedSections.views && coreSpecials.map(v => <SpecialItem key={v} view={v} selected={view === v} onSelect={() => setView(v)} />)}
+                            {(hasSearchFilter || !collapsedSections.reports) && reportItems.map(v => (
+                                <ChatItem
+                                    key={v}
+                                    view={v}
+                                    reports={v === "all" ? reports : byCategory.get(v) ?? EMPTY_REPORTS}
+                                    selected={view === v}
+                                    onSelect={() => setView(v)}
+                                />
+                            ))}
                         </>
                     ) : null}
-                    {dataLabSpecials.length ? (
+
+                    {dataLabItems.length > 0 ? (
                         <>
                             <button
                                 type="button"
                                 className={cl("section-toggle", "section-toggle-lab")}
                                 onClick={() => toggleSection("dataLab")}
-                                aria-expanded={!collapsedSections.dataLab}
+                                aria-expanded={hasSearchFilter || !collapsedSections.dataLab}
                             >
-                                <span className={cl("section-chevron")}>{collapsedSections.dataLab ? "▸" : "▾"}</span>
+                                <span className={cl("section-chevron")}>{!hasSearchFilter && collapsedSections.dataLab ? "▸" : "▾"}</span>
                                 <span>{t("Discord Data Lab", "Discord Veri Laboratuvarı", lang)}</span>
-                                <span className={cl("section-count", "section-count-lab")}>{dataLabSpecials.length}</span>
+                                <span className={cl("section-count", "section-count-lab")}>{dataLabItems.length}</span>
                             </button>
-                            {!collapsedSections.dataLab && dataLabSpecials.map(v => <SpecialItem key={v} view={v} selected={view === v} onSelect={() => setView(v)} />)}
+                            {(hasSearchFilter || !collapsedSections.dataLab) && dataLabItems.map(v => <SpecialItem key={v} view={v} selected={view === v} onSelect={() => setView(v)} />)}
                         </>
                     ) : null}
-                    <button
-                        type="button"
-                        className={cl("section-toggle")}
-                        onClick={() => toggleSection("reports")}
-                        aria-expanded={!collapsedSections.reports}
-                    >
-                        <span className={cl("section-chevron")}>{collapsedSections.reports ? "▸" : "▾"}</span>
-                        <span>{t("Reports", "Raporlar", lang)}</span>
-                        <span className={cl("section-count")}>{CATEGORY_KEYS.length + 1}</span>
-                    </button>
-                    {!collapsedSections.reports && (["all", ...CATEGORY_KEYS] as const).map(v => (
-                        <ChatItem
-                            key={v}
-                            view={v}
-                            reports={v === "all" ? reports : byCategory.get(v) ?? EMPTY_REPORTS}
-                            selected={view === v}
-                            onSelect={() => setView(v)}
-                        />
-                    ))}
+
+                    {socialItems.length > 0 ? (
+                        <>
+                            <button
+                                type="button"
+                                className={cl("section-toggle", "section-toggle-social")}
+                                onClick={() => toggleSection("social")}
+                                aria-expanded={hasSearchFilter || !collapsedSections.social}
+                            >
+                                <span className={cl("section-chevron")}>{!hasSearchFilter && collapsedSections.social ? "▸" : "▾"}</span>
+                                <span>{t("People & Social", "Kişiler ve Sosyal", lang)}</span>
+                                <span className={cl("section-count")}>{socialItems.length}</span>
+                            </button>
+                            {(hasSearchFilter || !collapsedSections.social) && socialItems.map(v => <SpecialItem key={v} view={v} selected={view === v} onSelect={() => setView(v)} />)}
+                        </>
+                    ) : null}
+
+                    {mediaItems.length > 0 ? (
+                        <>
+                            <button
+                                type="button"
+                                className={cl("section-toggle", "section-toggle-media")}
+                                onClick={() => toggleSection("media")}
+                                aria-expanded={hasSearchFilter || !collapsedSections.media}
+                            >
+                                <span className={cl("section-chevron")}>{!hasSearchFilter && collapsedSections.media ? "▸" : "▾"}</span>
+                                <span>{t("Media & Saved", "Medya ve Kayıtlar", lang)}</span>
+                                <span className={cl("section-count")}>{mediaItems.length}</span>
+                            </button>
+                            {(hasSearchFilter || !collapsedSections.media) && mediaItems.map(v => <SpecialItem key={v} view={v} selected={view === v} onSelect={() => setView(v)} />)}
+                        </>
+                    ) : null}
+
+                    {systemItems.length > 0 ? (
+                        <>
+                            <button
+                                type="button"
+                                className={cl("section-toggle", "section-toggle-system")}
+                                onClick={() => toggleSection("system")}
+                                aria-expanded={hasSearchFilter || !collapsedSections.system}
+                            >
+                                <span className={cl("section-chevron")}>{!hasSearchFilter && collapsedSections.system ? "▸" : "▾"}</span>
+                                <span>{t("Control & System", "Yönetim ve Sistem", lang)}</span>
+                                <span className={cl("section-count")}>{systemItems.length}</span>
+                            </button>
+                            {(hasSearchFilter || !collapsedSections.system) && systemItems.map(v => <SpecialItem key={v} view={v} selected={view === v} onSelect={() => setView(v)} />)}
+                        </>
+                    ) : null}
+
+                    {hasSearchFilter && reportItems.length === 0 && dataLabItems.length === 0 && socialItems.length === 0 && mediaItems.length === 0 && systemItems.length === 0 ? (
+                        <div className={cl("sidebar-empty")}>{t("No matching sections.", "Eşleşen bölüm bulunamadı.", lang)}</div>
+                    ) : null}
                 </div>
             </aside>
             <section key={view} className={cl("pane")}>

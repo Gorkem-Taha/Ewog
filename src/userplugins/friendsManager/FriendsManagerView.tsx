@@ -14,9 +14,12 @@ import {
 import { toggleWatchedUser, useWatchedUserIds } from "@userplugins/watchlistAlerts";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openPrivateChannel, openUserProfile } from "@utils/discord";
+import { Logger } from "@utils/Logger";
+import { sleep } from "@utils/misc";
 import {
     ChannelStore,
     Clickable,
+    Constants,
     GuildMemberStore,
     GuildStore,
     IconUtils,
@@ -24,11 +27,14 @@ import {
     PresenceStore,
     React,
     RelationshipStore,
+    RestAPI,
     showToast,
     TextInput,
     Tooltip,
     useEffect,
     useMemo,
+    useRef,
+    UserProfileStore,
     UserStore,
     useState,
     useStateFromStores,
@@ -36,8 +42,170 @@ import {
 } from "@webpack/common";
 
 const cl = classNameFactory("vc-efriends-");
+const logger = new Logger("FriendsManager");
 const USER_OVERRIDES_KEY: ["userOverrides"] = ["userOverrides"];
 const PAGE_SIZE = 60;
+const MUTUAL_CACHE_TTL_MS = 10 * 60 * 1000;
+const FETCH_SPACING_MS = 450;
+const MAX_RATE_LIMIT_RETRIES = 3;
+
+interface CachedMutualEntry {
+    guildIds: string[];
+    fetchedAt: number;
+}
+
+const fetchedMutualGuildCache = new Map<string, CachedMutualEntry>();
+let activeFetchPromise: Promise<void> | null = null;
+let lastFetchCompletedAt = 0;
+
+function getFreshCachedMutualIds(userId: string): string[] | undefined {
+    const entry = fetchedMutualGuildCache.get(userId);
+    if (!entry) return undefined;
+    if (Date.now() - entry.fetchedAt > MUTUAL_CACHE_TTL_MS) {
+        fetchedMutualGuildCache.delete(userId);
+        return undefined;
+    }
+    return entry.guildIds;
+}
+
+function extractGuildIdFromMutual(item: unknown): string | null {
+    if (typeof item !== "object" || item === null) return null;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.id === "string" && rec.id.length > 0) return rec.id;
+    const guild = typeof rec.guild === "object" && rec.guild !== null
+        ? (rec.guild as Record<string, unknown>)
+        : null;
+    if (guild && typeof guild.id === "string" && guild.id.length > 0) return guild.id;
+    return null;
+}
+
+function parseMutualGuildIds(body: unknown): string[] {
+    if (typeof body !== "object" || body === null) return [];
+    const rec = body as Record<string, unknown>;
+    if (!Array.isArray(rec.mutual_guilds)) return [];
+    const ids: string[] = [];
+    for (const item of rec.mutual_guilds) {
+        const gid = extractGuildIdFromMutual(item);
+        if (gid) ids.push(gid);
+    }
+    return ids;
+}
+
+function extractRestErrorInfo(err: unknown): { status: number | null; retryAfterMs: number | null; message: string; } {
+    if (typeof err !== "object" || err === null) {
+        return { status: null, retryAfterMs: null, message: String(err) };
+    }
+    const rec = err as Record<string, unknown>;
+    const status = typeof rec.status === "number" ? rec.status : null;
+    const body = typeof rec.body === "object" && rec.body !== null
+        ? (rec.body as Record<string, unknown>)
+        : null;
+    let retryAfterMs: number | null = null;
+    if (body && typeof body.retry_after === "number" && Number.isFinite(body.retry_after)) {
+        retryAfterMs = Math.max(1000, Math.ceil(body.retry_after * 1000) + 300);
+    } else if (typeof rec.retry_after === "number" && Number.isFinite(rec.retry_after)) {
+        retryAfterMs = Math.max(1000, Math.ceil(rec.retry_after * 1000) + 300);
+    }
+    const message = (body && typeof body.message === "string" && body.message)
+        ? body.message
+        : (typeof rec.message === "string" && rec.message ? rec.message : "");
+    return { status, retryAfterMs, message };
+}
+
+async function cancellableSleep(ms: number, cancelledRef: { current: boolean; }): Promise<void> {
+    let remaining = ms;
+    while (remaining > 0 && !cancelledRef.current) {
+        const step = Math.min(remaining, 150);
+        await sleep(step);
+        remaining -= step;
+    }
+}
+
+function needsMutualFetch(userId: string): boolean {
+    if (UserProfileStore?.getMutualGuilds?.(userId) !== undefined) return false;
+    return getFreshCachedMutualIds(userId) === undefined;
+}
+
+type MutualFetchOutcome = "ok" | "rate_limited" | "failed" | "cancelled";
+
+async function fetchMutualGuildsForUser(
+    userId: string,
+    cancelledRef: { current: boolean; },
+    onRateLimit?: (waiting: boolean) => void
+): Promise<MutualFetchOutcome> {
+    const url = Constants.Endpoints.USER_PROFILE?.(userId) ?? `/users/${userId}/profile`;
+
+    for (let attempt = 0; attempt <= MAX_RATE_LIMIT_RETRIES; attempt++) {
+        if (cancelledRef.current) return "cancelled";
+
+        while (activeFetchPromise !== null) {
+            await activeFetchPromise;
+            if (cancelledRef.current) return "cancelled";
+        }
+
+        const elapsed = Date.now() - lastFetchCompletedAt;
+        if (elapsed < FETCH_SPACING_MS) {
+            await cancellableSleep(FETCH_SPACING_MS - elapsed, cancelledRef);
+            if (cancelledRef.current) return "cancelled";
+        }
+
+        while (activeFetchPromise !== null) {
+            await activeFetchPromise;
+            if (cancelledRef.current) return "cancelled";
+        }
+
+        const req = RestAPI.get({
+            url,
+            query: { with_mutual_guilds: true }
+        });
+        activeFetchPromise = req.then(
+            () => undefined,
+            () => undefined
+        );
+
+        let res: { body?: unknown; } | undefined;
+        let hasError = false;
+        let fetchErr: unknown;
+        try {
+            res = await req;
+        } catch (err) {
+            hasError = true;
+            fetchErr = err;
+        } finally {
+            activeFetchPromise = null;
+            lastFetchCompletedAt = Date.now();
+        }
+
+        if (cancelledRef.current) return "cancelled";
+
+        if (!hasError) {
+            const guildIds = parseMutualGuildIds(res?.body);
+            fetchedMutualGuildCache.set(userId, { guildIds, fetchedAt: Date.now() });
+            return "ok";
+        }
+
+        const info = extractRestErrorInfo(fetchErr);
+        if (info.status === 429) {
+            if (attempt < MAX_RATE_LIMIT_RETRIES) {
+                const waitMs = info.retryAfterMs ?? 2500;
+                onRateLimit?.(true);
+                await cancellableSleep(waitMs, cancelledRef);
+                onRateLimit?.(false);
+                continue;
+            }
+            logger.warn("Mutual guilds fetch rate limited after retries.", userId);
+            return "rate_limited";
+        }
+        if (info.status === 403 || info.status === 404) {
+            fetchedMutualGuildCache.set(userId, { guildIds: [], fetchedAt: Date.now() });
+            return "ok";
+        }
+        logger.debug("Mutual guilds fetch failed.", userId, info.status, info.message);
+        return "failed";
+    }
+
+    return "rate_limited";
+}
 
 const RELATIONSHIP_TYPE = {
     PENDING_INCOMING: 3,
@@ -71,6 +239,7 @@ interface RelationRecord {
     friendSinceMs: number | null;
     dmChannelId: string | null;
     mutualGuilds: MutualGuildInfo[];
+    mutualChecked: boolean;
     watched: boolean;
     notifyMode: UserNotifyOverride | "default";
     reportCount: number;
@@ -85,6 +254,7 @@ function getLiveStores() {
     return [
         RelationshipStore,
         UserStore,
+        UserProfileStore,
         PresenceStore,
         VoiceStateStore,
         GuildStore,
@@ -171,7 +341,9 @@ function computeStoresFingerprint(): string {
             const voice = VoiceStateStore?.getVoiceStateForUser?.(id);
             const dm = ChannelStore?.getDMFromUserId?.(id) ?? "";
             const since = includeSince ? (RelationshipStore?.getSince?.(id) ?? "") : "";
-            const token = `${id}|${user?.globalName ?? ""}|${user?.username ?? ""}|${user?.avatar ?? ""}|${status}|${act?.name ?? ""}|${act?.details ?? ""}|${voice?.channelId ?? ""}|${voice?.selfStream ? "1" : "0"}|${dm}|${since}`;
+            const profileMutual = UserProfileStore?.getMutualGuilds?.(id);
+            const mutualSig = profileMutual !== undefined ? String(profileMutual.length) : "u";
+            const token = `${id}|${user?.globalName ?? ""}|${user?.username ?? ""}|${user?.avatar ?? ""}|${status}|${act?.name ?? ""}|${act?.details ?? ""}|${voice?.channelId ?? ""}|${voice?.selfStream ? "1" : "0"}|${dm}|${since}|${mutualSig}`;
             h1 = mixHash(h1, token);
             h2 = ((h2 << 5) + h2 + h1) >>> 0;
         };
@@ -187,10 +359,21 @@ function computeStoresFingerprint(): string {
     }
 }
 
+function toMutualGuildInfo(guild: { id: string; name: string; icon?: string | null; }): MutualGuildInfo {
+    return {
+        id: guild.id,
+        name: guild.name,
+        iconUrl: guild.icon
+            ? (IconUtils.getGuildIconURL({ id: guild.id, icon: guild.icon, size: 64, canAnimate: false }) ?? null)
+            : null
+    };
+}
+
 function buildRelationRecord(
     id: string,
     includeSince: boolean,
-    guilds: { id: string; name: string; iconUrl: string | null; }[],
+    guilds: MutualGuildInfo[],
+    guildsById: Map<string, MutualGuildInfo>,
     watchedSet: Set<string>,
     reportCounts: Map<string, number>
 ): RelationRecord {
@@ -215,12 +398,46 @@ function buildRelationRecord(
     const friendSinceMs = Number.isFinite(parsedSince) ? parsedSince : null;
     const dmChannelId = ChannelStore?.getDMFromUserId?.(id) ?? null;
 
+    const seenGuildIds = new Set<string>();
     const mutualGuilds: MutualGuildInfo[] = [];
-    for (const guild of guilds) {
-        if (GuildMemberStore?.isMember?.(guild.id, id)) {
-            mutualGuilds.push(guild);
+    const addMutualGuildById = (guildId: string) => {
+        if (!guildId || seenGuildIds.has(guildId)) return;
+        let info = guildsById.get(guildId);
+        if (!info) {
+            const resolved = GuildStore?.getGuild?.(guildId);
+            if (resolved) info = toMutualGuildInfo(resolved);
+        }
+        if (!info) return;
+        seenGuildIds.add(guildId);
+        mutualGuilds.push(info);
+    };
+
+    const profileMutual = UserProfileStore?.getMutualGuilds?.(id);
+    if (Array.isArray(profileMutual)) {
+        for (const item of profileMutual) {
+            const gid = extractGuildIdFromMutual(item);
+            if (gid) addMutualGuildById(gid);
         }
     }
+
+    for (const guild of guilds) {
+        if (GuildMemberStore?.isMember?.(guild.id, id)) {
+            addMutualGuildById(guild.id);
+        }
+    }
+
+    if (voiceGuild?.id) {
+        addMutualGuildById(voiceGuild.id);
+    }
+
+    const cachedMutualIds = getFreshCachedMutualIds(id);
+    if (cachedMutualIds !== undefined) {
+        for (const gid of cachedMutualIds) {
+            addMutualGuildById(gid);
+        }
+    }
+
+    const mutualChecked = profileMutual !== undefined || cachedMutualIds !== undefined;
 
     const searchParts = [
         displayName,
@@ -249,6 +466,7 @@ function buildRelationRecord(
         friendSinceMs,
         dmChannelId,
         mutualGuilds,
+        mutualChecked,
         watched: watchedSet.has(id),
         notifyMode: getUserNotifyOverride(id),
         reportCount: reportCounts.get(id) ?? 0,
@@ -269,6 +487,7 @@ function openDmForRecord(record: RelationRecord): void {
 interface UserCardRowProps {
     record: RelationRecord;
     lang: EwogLanguage;
+    mutualChecking: boolean;
     showFriendshipSince: boolean;
     showNotifyControl: boolean;
     showDmButton: boolean;
@@ -281,6 +500,7 @@ interface UserCardRowProps {
 function UserCardRow({
     record,
     lang,
+    mutualChecking,
     showFriendshipSince,
     showNotifyControl,
     showDmButton,
@@ -298,12 +518,31 @@ function UserCardRow({
         ? moment(record.friendSinceMs).locale(lang === "tr" ? "tr" : "en").format("D MMM YYYY")
         : null;
 
-    const mutualTooltip = record.mutualGuilds.length > 0
+    const hasMutual = record.mutualGuilds.length > 0;
+    const confirmedNoMutual = !hasMutual && record.mutualChecked;
+
+    const mutualTooltip = hasMutual
         ? record.mutualGuilds.slice(0, 10).map(g => g.name).join(", ") +
             (record.mutualGuilds.length > 10
                 ? ` (+${record.mutualGuilds.length - 10})`
                 : "")
-        : t("You do not share any servers with this user.", "Bu kullanıcı ile ortak sunucunuz yok.", lang);
+        : confirmedNoMutual
+            ? t("You do not share any servers with this user.", "Bu kullanıcı ile ortak sunucunuz yok.", lang)
+            : mutualChecking
+                ? t("Checking mutual servers with Discord...", "Ortak sunucular kontrol ediliyor...", lang)
+                : t("Mutual servers not synced yet. Click Sync Mutual Servers to check.", "Ortak sunucular henüz taranmadı. Kontrol etmek için Ortak Sunucuları Tara butonuna tıkla.", lang);
+
+    const mutualLabel = hasMutual
+        ? t(
+            `🌐 ${record.mutualGuilds.length} ${record.mutualGuilds.length === 1 ? "server" : "servers"}`,
+            `🌐 ${record.mutualGuilds.length} sunucu`,
+            lang
+        )
+        : confirmedNoMutual
+            ? t("🌐 No mutual servers", "🌐 Ortak sunucu yok", lang)
+            : mutualChecking
+                ? t("⏳ Checking...", "⏳ Kontrol ediliyor...", lang)
+                : t("🌐 Not synced", "🌐 Taranmadı", lang);
 
     return (
         <div className={cl("row")}>
@@ -363,15 +602,13 @@ function UserCardRow({
                         {tooltipProps => (
                             <span
                                 {...tooltipProps}
-                                className={cl("pill", { "pill-warn": record.mutualGuilds.length === 0 })}
+                                className={cl("pill", {
+                                    "pill-warn": confirmedNoMutual,
+                                    "pill-checking": !hasMutual && !record.mutualChecked && mutualChecking,
+                                    "pill-unsynced": !hasMutual && !record.mutualChecked && !mutualChecking
+                                })}
                             >
-                                {record.mutualGuilds.length > 0
-                                    ? t(
-                                        `🌐 ${record.mutualGuilds.length} ${record.mutualGuilds.length === 1 ? "server" : "servers"}`,
-                                        `🌐 ${record.mutualGuilds.length} sunucu`,
-                                        lang
-                                    )
-                                    : t("🌐 No mutual servers", "🌐 Ortak sunucu yok", lang)}
+                                {mutualLabel}
                             </span>
                         )}
                     </Tooltip>
@@ -498,6 +735,21 @@ function FriendsManagerInner({ onInspect }: FriendsManagerViewProps) {
     const [sort, setSort] = useState<FriendSort>("oldest");
     const [query, setQuery] = useState("");
     const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+    const [cacheVersion, setCacheVersion] = useState(0);
+    const [autoQueueIds, setAutoQueueIds] = useState<Set<string>>(() => new Set());
+    const [fullSyncQueueIds, setFullSyncQueueIds] = useState<Set<string>>(() => new Set());
+    const [fullSync, setFullSync] = useState<{ active: boolean; done: number; total: number; rateLimited: boolean; }>({
+        active: false,
+        done: 0,
+        total: 0,
+        rateLimited: false
+    });
+    const fullSyncCancelledRef = useRef(false);
+    const autoFailedRef = useRef<Set<string>>(new Set());
+
+    useEffect(() => () => {
+        fullSyncCancelledRef.current = true;
+    }, []);
 
     useEffect(() => {
         setVisibleCount(PAGE_SIZE);
@@ -528,39 +780,38 @@ function FriendsManagerInner({ onInspect }: FriendsManagerViewProps) {
 
     const dataset = useMemo(() => {
         const { friendIds, incomingIds, outgoingIds, blockedIds } = collectRelationshipIds();
-        const guilds = (GuildStore?.getGuildsArray?.() ?? []).map(g => ({
-            id: g.id,
-            name: g.name,
-            iconUrl: g.icon ? (IconUtils.getGuildIconURL({ id: g.id, icon: g.icon, size: 64, canAnimate: false }) ?? null) : null
-        }));
+        const guilds = (GuildStore?.getGuildsArray?.() ?? []).map(toMutualGuildInfo);
+        const guildsById = new Map<string, MutualGuildInfo>();
+        for (const g of guilds) guildsById.set(g.id, g);
 
         const friends: RelationRecord[] = [];
         for (const id of friendIds) {
             if (isHiddenUser(id)) continue;
-            friends.push(buildRelationRecord(id, true, guilds, watchedSet, reportCounts));
+            friends.push(buildRelationRecord(id, true, guilds, guildsById, watchedSet, reportCounts));
         }
 
         const incoming: RelationRecord[] = [];
         for (const id of incomingIds) {
             if (isHiddenUser(id)) continue;
-            incoming.push(buildRelationRecord(id, false, guilds, watchedSet, reportCounts));
+            incoming.push(buildRelationRecord(id, false, guilds, guildsById, watchedSet, reportCounts));
         }
 
         const outgoing: RelationRecord[] = [];
         for (const id of outgoingIds) {
             if (isHiddenUser(id)) continue;
-            outgoing.push(buildRelationRecord(id, false, guilds, watchedSet, reportCounts));
+            outgoing.push(buildRelationRecord(id, false, guilds, guildsById, watchedSet, reportCounts));
         }
 
         const blocked: RelationRecord[] = [];
         for (const id of blockedIds) {
             if (isHiddenUser(id)) continue;
-            blocked.push(buildRelationRecord(id, false, guilds, watchedSet, reportCounts));
+            blocked.push(buildRelationRecord(id, false, guilds, guildsById, watchedSet, reportCounts));
         }
 
         let onlineCount = 0;
         let inVoiceCount = 0;
         let noMutualCount = 0;
+        let uncheckedMutualCount = 0;
         let watchlistCount = 0;
         let vipCount = 0;
         let mutedCount = 0;
@@ -568,7 +819,8 @@ function FriendsManagerInner({ onInspect }: FriendsManagerViewProps) {
         for (const f of friends) {
             if (f.status !== "offline") onlineCount++;
             if (f.voiceChannelId) inVoiceCount++;
-            if (f.mutualGuilds.length === 0) noMutualCount++;
+            if (f.mutualChecked && f.mutualGuilds.length === 0) noMutualCount++;
+            if (!f.mutualChecked) uncheckedMutualCount++;
             if (f.watched) watchlistCount++;
             if (f.notifyMode === "always") vipCount++;
             else if (f.notifyMode === "muted") mutedCount++;
@@ -584,6 +836,7 @@ function FriendsManagerInner({ onInspect }: FriendsManagerViewProps) {
                 online: onlineCount,
                 voice: inVoiceCount,
                 noMutual: noMutualCount,
+                uncheckedMutual: uncheckedMutualCount,
                 watchlist: watchlistCount,
                 vip: vipCount,
                 muted: mutedCount,
@@ -592,7 +845,7 @@ function FriendsManagerInner({ onInspect }: FriendsManagerViewProps) {
                 blocked: blocked.length
             }
         };
-    }, [fingerprint, concealKey, watchedSet, userOverrides, reportCounts]);
+    }, [fingerprint, concealKey, watchedSet, userOverrides, reportCounts, cacheVersion]);
 
     const normalizedQuery = query.trim().toLowerCase();
 
@@ -600,7 +853,7 @@ function FriendsManagerInner({ onInspect }: FriendsManagerViewProps) {
         const filtered = dataset.friends.filter(f => {
             if (filter === "online" && f.status === "offline") return false;
             if (filter === "voice" && !f.voiceChannelId) return false;
-            if (filter === "noMutual" && f.mutualGuilds.length > 0) return false;
+            if (filter === "noMutual" && (!f.mutualChecked || f.mutualGuilds.length > 0)) return false;
             if (filter === "watchlist" && !f.watched) return false;
             if (filter === "vip" && f.notifyMode !== "always") return false;
             if (filter === "muted" && f.notifyMode !== "muted") return false;
@@ -630,8 +883,11 @@ function FriendsManagerInner({ onInspect }: FriendsManagerViewProps) {
                 }
                 case "mostMutual":
                     return b.mutualGuilds.length - a.mutualGuilds.length || a.displayName.localeCompare(b.displayName, locale);
-                case "leastMutual":
-                    return a.mutualGuilds.length - b.mutualGuilds.length || a.displayName.localeCompare(b.displayName, locale);
+                case "leastMutual": {
+                    const aCount = a.mutualGuilds.length === 0 && !a.mutualChecked ? Number.POSITIVE_INFINITY : a.mutualGuilds.length;
+                    const bCount = b.mutualGuilds.length === 0 && !b.mutualChecked ? Number.POSITIVE_INFINITY : b.mutualGuilds.length;
+                    return aCount - bCount || a.displayName.localeCompare(b.displayName, locale);
+                }
                 case "name":
                     return a.displayName.localeCompare(b.displayName, locale);
             }
@@ -687,7 +943,166 @@ function FriendsManagerInner({ onInspect }: FriendsManagerViewProps) {
     const { stats } = dataset;
     const pendingTotal = stats.incoming + stats.outgoing;
     const visibleFriends = filteredFriends.slice(0, visibleCount);
+    const visibleIncoming = filteredIncoming.slice(0, visibleCount);
+    const visibleOutgoing = filteredOutgoing.slice(0, visibleCount);
     const visibleBlocked = filteredBlocked.slice(0, visibleCount);
+
+    const visibleRowIds = mode === "friends"
+        ? visibleFriends.map(r => r.id)
+        : mode === "pending"
+            ? [...visibleIncoming.map(r => r.id), ...visibleOutgoing.map(r => r.id)]
+            : visibleBlocked.map(r => r.id);
+    const visibleRowIdsKey = visibleRowIds.join(",");
+
+    useEffect(() => {
+        if (fullSync.active) {
+            setAutoQueueIds(prev => (prev.size > 0 ? new Set() : prev));
+            return;
+        }
+
+        const ids = visibleRowIdsKey ? visibleRowIdsKey.split(",") : [];
+        const pending = ids.filter(id => needsMutualFetch(id) && !autoFailedRef.current.has(id));
+        if (pending.length === 0) {
+            setAutoQueueIds(prev => (prev.size > 0 ? new Set() : prev));
+            return;
+        }
+
+        const cancelledRef = { current: false };
+        setAutoQueueIds(new Set(pending));
+
+        void (async () => {
+            for (const userId of pending) {
+                if (cancelledRef.current) break;
+                if (!needsMutualFetch(userId)) {
+                    setAutoQueueIds(prev => {
+                        if (!prev.has(userId)) return prev;
+                        const next = new Set(prev);
+                        next.delete(userId);
+                        return next;
+                    });
+                    continue;
+                }
+
+                const outcome = await fetchMutualGuildsForUser(userId, cancelledRef);
+                if (cancelledRef.current) break;
+
+                if (outcome === "ok") {
+                    setCacheVersion(v => v + 1);
+                    setAutoQueueIds(prev => {
+                        if (!prev.has(userId)) return prev;
+                        const next = new Set(prev);
+                        next.delete(userId);
+                        return next;
+                    });
+                } else if (outcome === "rate_limited") {
+                    setAutoQueueIds(new Set());
+                    break;
+                } else if (outcome === "failed") {
+                    autoFailedRef.current.add(userId);
+                    setAutoQueueIds(prev => {
+                        if (!prev.has(userId)) return prev;
+                        const next = new Set(prev);
+                        next.delete(userId);
+                        return next;
+                    });
+                }
+            }
+            if (!cancelledRef.current) {
+                setAutoQueueIds(prev => (prev.size > 0 ? new Set() : prev));
+            }
+        })();
+
+        return () => {
+            cancelledRef.current = true;
+        };
+    }, [visibleRowIdsKey, fullSync.active]);
+
+    function handleCancelFullSync() {
+        fullSyncCancelledRef.current = true;
+    }
+
+    function handleStartFullSync() {
+        if (fullSync.active) return;
+        const allFriendIds = dataset.friends.map(f => f.id);
+        if (allFriendIds.length === 0) return;
+
+        const unchecked = allFriendIds.filter(needsMutualFetch);
+        const isRefresh = unchecked.length === 0;
+        const targets = isRefresh ? allFriendIds : unchecked;
+
+        if (isRefresh) {
+            for (const id of targets) fetchedMutualGuildCache.delete(id);
+        }
+        for (const id of targets) autoFailedRef.current.delete(id);
+
+        fullSyncCancelledRef.current = false;
+        setFullSyncQueueIds(new Set(targets));
+        setFullSync({ active: true, done: 0, total: targets.length, rateLimited: false });
+
+        void (async () => {
+            let hitRateLimit = false;
+            try {
+                for (let i = 0; i < targets.length; i++) {
+                    if (fullSyncCancelledRef.current) break;
+                    const userId = targets[i];
+
+                    if (!isRefresh && !needsMutualFetch(userId)) {
+                        setFullSync(prev => ({ ...prev, done: i + 1 }));
+                        setFullSyncQueueIds(prev => {
+                            if (!prev.has(userId)) return prev;
+                            const next = new Set(prev);
+                            next.delete(userId);
+                            return next;
+                        });
+                        continue;
+                    }
+
+                    const outcome = await fetchMutualGuildsForUser(
+                        userId,
+                        fullSyncCancelledRef,
+                        waiting => setFullSync(prev => (prev.active ? { ...prev, rateLimited: waiting } : prev))
+                    );
+
+                    if (fullSyncCancelledRef.current) break;
+
+                    if (outcome === "ok") {
+                        setCacheVersion(v => v + 1);
+                    } else if (outcome === "rate_limited") {
+                        hitRateLimit = true;
+                        showToast({
+                            text: t(
+                                "Rate limited by Discord. Sync paused, try again shortly.",
+                                "Discord hız sınırına ulaşıldı. Tarama duraklatıldı, birazdan tekrar dene.",
+                                lang
+                            ),
+                            variant: "default"
+                        });
+                        break;
+                    }
+
+                    setFullSync(prev => ({ ...prev, done: i + 1, rateLimited: false }));
+                    setFullSyncQueueIds(prev => {
+                        if (!prev.has(userId)) return prev;
+                        const next = new Set(prev);
+                        next.delete(userId);
+                        return next;
+                    });
+                }
+
+                if (!fullSyncCancelledRef.current && !hitRateLimit) {
+                    showToast({
+                        text: t("Mutual servers synced for all friends.", "Tüm arkadaşların ortak sunucuları tarandı.", lang),
+                        variant: "success"
+                    });
+                }
+            } finally {
+                setFullSync({ active: false, done: 0, total: 0, rateLimited: false });
+                setFullSyncQueueIds(new Set());
+            }
+        })();
+    }
+
+    const isRowChecking = (userId: string) => (fullSync.active ? fullSyncQueueIds.has(userId) : autoQueueIds.has(userId));
 
     const filterChips: { key: FriendFilter; label: string; count: number; }[] = [
         { key: "all", label: t("All", "Tümü", lang), count: stats.total },
@@ -827,6 +1242,63 @@ function FriendsManagerInner({ onInspect }: FriendsManagerViewProps) {
                                     <option value="name">{t("Name A–Z", "Ada Göre A–Z", lang)}</option>
                                 </select>
                             ) : null}
+
+                            {fullSync.active ? (
+                                <div className={cl("sync-progress")}>
+                                    <span className={cl("sync-status")}>
+                                        {fullSync.rateLimited
+                                            ? t(
+                                                `⏳ Rate limited… ${fullSync.done}/${fullSync.total}`,
+                                                `⏳ Hız sınırı bekleniyor… ${fullSync.done}/${fullSync.total}`,
+                                                lang
+                                            )
+                                            : t(
+                                                `⏳ Syncing ${fullSync.done}/${fullSync.total}`,
+                                                `⏳ Taranıyor ${fullSync.done}/${fullSync.total}`,
+                                                lang
+                                            )}
+                                    </span>
+                                    <Button
+                                        size="small"
+                                        variant="dangerSecondary"
+                                        onClick={handleCancelFullSync}
+                                    >
+                                        {t("Cancel", "İptal", lang)}
+                                    </Button>
+                                </div>
+                            ) : (
+                                <Tooltip
+                                    text={stats.uncheckedMutual > 0
+                                        ? t(
+                                            `Check mutual servers for ${stats.uncheckedMutual} unsynced friends.`,
+                                            `Henüz taranmamış ${stats.uncheckedMutual} arkadaşın ortak sunucularını kontrol et.`,
+                                            lang
+                                        )
+                                        : t(
+                                            "Refresh mutual servers for all friends.",
+                                            "Tüm arkadaşların ortak sunucularını yeniden tara.",
+                                            lang
+                                        )}
+                                >
+                                    {tooltipProps => (
+                                        <Button
+                                            {...tooltipProps}
+                                            size="small"
+                                            variant="secondary"
+                                            disabled={stats.total === 0}
+                                            onClick={handleStartFullSync}
+                                        >
+                                            {stats.uncheckedMutual > 0
+                                                ? t(
+                                                    `🔄 Sync Mutual Servers (${stats.uncheckedMutual})`,
+                                                    `🔄 Ortak Sunucuları Tara (${stats.uncheckedMutual})`,
+                                                    lang
+                                                )
+                                                : t("🔄 Sync Mutual Servers", "🔄 Ortak Sunucuları Tara", lang)}
+                                        </Button>
+                                    )}
+                                </Tooltip>
+                            )}
                         </div>
                     </div>
 
@@ -852,7 +1324,13 @@ function FriendsManagerInner({ onInspect }: FriendsManagerViewProps) {
                             <div className={cl("empty")}>
                                 {stats.total === 0
                                     ? t("No friends found on this account.", "Bu hesapta henüz arkadaş bulunamadı.", lang)
-                                    : t("No friends match the active filter and search.", "Etkin filtre ve aramaya uyan arkadaş bulunamadı.", lang)}
+                                    : filter === "noMutual" && stats.uncheckedMutual > 0 && !normalizedQuery
+                                        ? t(
+                                            `No confirmed friends without mutual servers yet (${stats.uncheckedMutual} not synced yet — use Sync Mutual Servers to check everyone).`,
+                                            `Henüz ortak sunucusu olmayan doğrulanmış arkadaş yok (${stats.uncheckedMutual} arkadaş henüz taranmadı — hepsini kontrol etmek için Ortak Sunucuları Tara butonunu kullan).`,
+                                            lang
+                                        )
+                                        : t("No friends match the active filter and search.", "Etkin filtre ve aramaya uyan arkadaş bulunamadı.", lang)}
                             </div>
                         ) : (
                             <>
@@ -862,6 +1340,7 @@ function FriendsManagerInner({ onInspect }: FriendsManagerViewProps) {
                                             key={record.id}
                                             record={record}
                                             lang={lang}
+                                            mutualChecking={isRowChecking(record.id)}
                                             showFriendshipSince
                                             showNotifyControl
                                             showDmButton
@@ -910,11 +1389,12 @@ function FriendsManagerInner({ onInspect }: FriendsManagerViewProps) {
                                 </div>
                             ) : (
                                 <div className={cl("list")}>
-                                    {filteredIncoming.slice(0, visibleCount).map(record => (
+                                    {visibleIncoming.map(record => (
                                         <UserCardRow
                                             key={record.id}
                                             record={record}
                                             lang={lang}
+                                            mutualChecking={isRowChecking(record.id)}
                                             showFriendshipSince={false}
                                             showNotifyControl={false}
                                             showDmButton
@@ -939,11 +1419,12 @@ function FriendsManagerInner({ onInspect }: FriendsManagerViewProps) {
                                 </div>
                             ) : (
                                 <div className={cl("list")}>
-                                    {filteredOutgoing.slice(0, visibleCount).map(record => (
+                                    {visibleOutgoing.map(record => (
                                         <UserCardRow
                                             key={record.id}
                                             record={record}
                                             lang={lang}
+                                            mutualChecking={isRowChecking(record.id)}
                                             showFriendshipSince={false}
                                             showNotifyControl={false}
                                             showDmButton
@@ -985,6 +1466,7 @@ function FriendsManagerInner({ onInspect }: FriendsManagerViewProps) {
                                             key={record.id}
                                             record={record}
                                             lang={lang}
+                                            mutualChecking={isRowChecking(record.id)}
                                             showFriendshipSince={false}
                                             showNotifyControl={false}
                                             showDmButton={false}
