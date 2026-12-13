@@ -7,7 +7,15 @@ import { allowNotification } from "@userplugins/notificationRules/rules";
 import { isHiddenTarget, isLocked, isProtectedTarget, settings as lockSettings } from "@userplugins/privacyLock/state";
 import { proxyLazy } from "@utils/lazy";
 import { OptionType } from "@utils/types";
-import { NavigationRouter, SnowflakeUtils, zustandCreate } from "@webpack/common";
+import {
+    ApplicationStreamingStore,
+    NavigationRouter,
+    PresenceStore,
+    RunningGameStore,
+    SnowflakeUtils,
+    UserStore,
+    zustandCreate
+} from "@webpack/common";
 
 export const ROUTE = "/ewog-raporlar";
 export const OFFLINE_MENTION_LINE = "Received while Discord was closed.";
@@ -121,13 +129,179 @@ function trimReports(reports: Report[]): { kept: Report[]; evictedIds: string[];
     return { kept, evictedIds };
 }
 
+export type UserNotifyOverride = "always" | "muted";
+export type CategoryNotifyMap = Partial<Record<Category, boolean>>;
+export type UserNotifyOverrideMap = Record<string, UserNotifyOverride>;
+
+export const DEFAULT_CATEGORY_NOTIFY: Record<Category, boolean> = {
+    mention: true,
+    friends: true,
+    watch: true,
+    profiles: true,
+    roles: true,
+    moderation: true,
+    focus: true,
+    userSummary: false,
+    other: true
+};
+
 export const settings = definePluginSettings({
     notify: {
         type: OptionType.BOOLEAN,
-        description: "Show a desktop notification when a new report arrives.",
+        description: "Show desktop notifications for new Ewog Reports (reports are always saved even when off).",
         default: true
+    },
+    muteWhileGaming: {
+        type: OptionType.BOOLEAN,
+        description: "Silence desktop notifications automatically while you are playing a game.",
+        default: false
+    },
+    vipBypassGameMute: {
+        type: OptionType.BOOLEAN,
+        description: "Allow users set to Always Notify (VIP) to still notify while gaming.",
+        default: true
+    },
+    muteWhenDnd: {
+        type: OptionType.BOOLEAN,
+        description: "Silence desktop notifications while your Discord status is Do Not Disturb.",
+        default: false
+    },
+    muteWhileStreaming: {
+        type: OptionType.BOOLEAN,
+        description: "Silence desktop notifications while you are sharing your screen.",
+        default: true
+    },
+    quietHoursEnabled: {
+        type: OptionType.BOOLEAN,
+        description: "Silence desktop notifications automatically during quiet hours.",
+        default: false
+    },
+    quietStart: {
+        type: OptionType.SELECT,
+        description: "Quiet hours start hour.",
+        options: Array.from({ length: 24 }, (_, hour) => ({
+            label: `${String(hour).padStart(2, "0")}:00`,
+            value: hour,
+            default: hour === 23
+        }))
+    },
+    quietEnd: {
+        type: OptionType.SELECT,
+        description: "Quiet hours end hour.",
+        options: Array.from({ length: 24 }, (_, hour) => ({
+            label: `${String(hour).padStart(2, "0")}:00`,
+            value: hour,
+            default: hour === 8
+        }))
+    },
+    categoryNotify: {
+        type: OptionType.CUSTOM,
+        description: "Per-category desktop notification toggles.",
+        default: { ...DEFAULT_CATEGORY_NOTIFY } as CategoryNotifyMap
+    },
+    userOverrides: {
+        type: OptionType.CUSTOM,
+        description: "Per-user desktop notification overrides (always notify or mute).",
+        default: {} as UserNotifyOverrideMap
     }
 });
+
+export function isCategoryNotifyEnabled(category: Category): boolean {
+    const map = settings.store.categoryNotify;
+    if (map && typeof map[category] === "boolean") return map[category];
+    return DEFAULT_CATEGORY_NOTIFY[category] ?? true;
+}
+
+export function setCategoryNotify(category: Category, enabled: boolean): void {
+    settings.store.categoryNotify = {
+        ...DEFAULT_CATEGORY_NOTIFY,
+        ...(settings.store.categoryNotify ?? {}),
+        [category]: enabled
+    };
+}
+
+export function setAllCategoriesNotify(enabled: boolean): void {
+    const next: CategoryNotifyMap = {};
+    for (const key of CATEGORY_KEYS) next[key] = enabled;
+    settings.store.categoryNotify = next;
+}
+
+export function getUserNotifyOverride(userId: string): UserNotifyOverride | "default" {
+    const val = settings.store.userOverrides?.[userId];
+    return val === "always" || val === "muted" ? val : "default";
+}
+
+export function setUserNotifyOverride(userId: string, mode: UserNotifyOverride | "default"): void {
+    const current = { ...(settings.store.userOverrides ?? {}) };
+    if (mode === "default") {
+        delete current[userId];
+    } else {
+        current[userId] = mode;
+    }
+    settings.store.userOverrides = current;
+}
+
+export function isCurrentlyGaming(): boolean {
+    try {
+        if (RunningGameStore?.getVisibleGame?.()) return true;
+        const games = RunningGameStore?.getRunningGames?.();
+        return Array.isArray(games) && games.length > 0;
+    } catch {
+        return false;
+    }
+}
+
+export function isCurrentlyStreaming(): boolean {
+    try {
+        return Boolean(ApplicationStreamingStore?.getCurrentUserActiveStream?.());
+    } catch {
+        return false;
+    }
+}
+
+export function isCurrentlyDnd(): boolean {
+    try {
+        const me = UserStore?.getCurrentUser?.()?.id;
+        if (!me) return false;
+        return PresenceStore?.getStatus?.(me) === "dnd";
+    } catch {
+        return false;
+    }
+}
+
+export function isCurrentlyInQuietHours(now = new Date()): boolean {
+    if (!settings.store.quietHoursEnabled) return false;
+    const start = Number(settings.store.quietStart ?? 23);
+    const end = Number(settings.store.quietEnd ?? 8);
+    if (start === end) return false;
+    const hour = now.getHours();
+    return start < end ? (hour >= start && hour < end) : (hour >= start || hour < end);
+}
+
+export function shouldSendReportNotification(report: NewReport, catKey: Category): boolean {
+    if (!settings.store.notify) return false;
+    if (isProtectedTarget(report)) return false;
+
+    const userMode = report.userId ? getUserNotifyOverride(report.userId) : "default";
+    if (userMode === "muted") return false;
+
+    if (settings.store.muteWhileStreaming && isCurrentlyStreaming()) return false;
+
+    if (userMode === "always") {
+        if (settings.store.muteWhileGaming && isCurrentlyGaming() && !settings.store.vipBypassGameMute) {
+            return false;
+        }
+        return true;
+    }
+
+    if (!isCategoryNotifyEnabled(catKey)) return false;
+    if (settings.store.muteWhileGaming && isCurrentlyGaming()) return false;
+    if (settings.store.muteWhenDnd && isCurrentlyDnd()) return false;
+    if (isCurrentlyInQuietHours()) return false;
+    if (!allowNotification(report)) return false;
+
+    return true;
+}
 
 export const useInbox: InboxHook = proxyLazy(() => zustandCreate(() => ({ reports: [], lastSeen: {} })));
 
@@ -260,7 +434,8 @@ export async function addReport(report: NewReport, { silent = false } = {}) {
         return kept;
     });
 
-    if (silent || !settings.store.notify || isProtectedTarget(report) || !allowNotification(report)) return;
+    const catKey = categoryOf(saved);
+    if (silent || !shouldSendReportNotification(report, catKey)) return;
     const { jump } = report;
     const hideContent = isLocked() && lockSettings.store.sanitizeNotifications;
     const { title, text, lines = [], members = [] } = report;
@@ -274,7 +449,6 @@ export async function addReport(report: NewReport, { silent = false } = {}) {
             )
             : ""
     ].filter(Boolean).join("\n");
-    const catKey = categoryOf(saved);
     const cat = CATEGORIES[catKey];
     showNotification({
         title: hideContent ? "Ewog" : title ? `${cat.icon} ${title}` : `Ewog · ${getCategoryName(catKey)}`,

@@ -8,10 +8,7 @@ html[data-ewog-boost-scroll="true"] [class*="messageListItem_"] {
 
 html[data-ewog-boost-nofade="true"] [class*="messageListItem_"],
 html[data-ewog-boost-nofade="true"] [class*="message_"],
-html[data-ewog-boost-nofade="true"] [class*="popout_"],
-html[data-ewog-boost-nofade="true"] [class*="layer_"],
-html[data-ewog-boost-nofade="true"] [class*="menu_"],
 html[data-ewog-boost-nofade="true"] [class*="tooltip_"] {
-    animation-duration: 0.001ms !important; /* Overrides slow Discord fade-in animations on messages and popouts */
-    transition-duration: 0.001ms !important; /* Overrides slow Discord fade transitions on messages and popouts */
+    animation-duration: 0.001ms !important; /* Overrides slow Discord fade-in animations on messages and tooltips */
+    transition-duration: 0.001ms !important; /* Overrides slow Discord fade transitions on messages and tooltips */
 }

@@ -31,10 +31,11 @@ import {
 import { openAvatarLightbox, toHighResAvatarUrl } from "./InboxPage";
 import { PaneHeader } from "./PaneHeader";
 import { reportSearch } from "./search";
-import { categoryOf, getCategoryName, jumpTo, type Report, reportTime, useInbox } from "./store";
+import { categoryOf, getCategoryName, getUserNotifyOverride, jumpTo, type Report, reportTime, settings as reportsSettings, setUserNotifyOverride, useInbox } from "./store";
 import { consumePendingInboxTarget } from "./viewMeta";
 
 const cl = classNameFactory("vc-einbox-");
+const USER_OVERRIDES_KEY: ["userOverrides"] = ["userOverrides"];
 
 type PersonTab = "all" | "watch" | "profiles" | "roles" | "mentions" | "bookmarks" | "voiceLog";
 
@@ -179,6 +180,21 @@ function WatchlistUserDetail({ userId, reports, voiceEvents, onBack }: {
     const currentUserId = UserStore.getCurrentUser()?.id;
     const noteEntry = personNotes.useList(s => s.items.find(item => item.ownerId === currentUserId && item.userId === userId));
     const userBookmarks = useBookmarks(userId);
+    reportsSettings.use(USER_OVERRIDES_KEY);
+    const notifyMode = getUserNotifyOverride(userId);
+
+    function cycleUserNotify() {
+        const next = notifyMode === "default" ? "always" : notifyMode === "always" ? "muted" : "default";
+        setUserNotifyOverride(userId, next);
+        showToast({
+            text: next === "always"
+                ? t("Notifications set to Always Notify (VIP).", "Bildirimler: Her zaman bildir (VIP) yapıldı.", lang)
+                : next === "muted"
+                    ? t("Notifications muted for this person.", "Bu kişi için bildirimler sessize alındı.", lang)
+                    : t("Notifications reset to Default.", "Bildirimler varsayılana döndürüldü.", lang),
+            variant: next === "always" ? "success" : "default"
+        });
+    }
 
     useEffect(() => {
         void personNotes.load().catch(() => {});
@@ -332,6 +348,17 @@ function WatchlistUserDetail({ userId, reports, voiceEvents, onBack }: {
                             </Button>
                             <Button size="small" variant="secondary" onClick={copyDossier}>
                                 {t("Copy Dossier", "Özeti Kopyala", lang)}
+                            </Button>
+                            <Button
+                                size="small"
+                                variant={notifyMode === "always" ? "primary" : notifyMode === "muted" ? "dangerSecondary" : "secondary"}
+                                onClick={cycleUserNotify}
+                            >
+                                {notifyMode === "always"
+                                    ? t("⭐ VIP Notify", "⭐ VIP Bildirim", lang)
+                                    : notifyMode === "muted"
+                                        ? t("🔕 Muted", "🔕 Sessizde", lang)
+                                        : t("🔔 Notify: Default", "🔔 Bildirim: Varsayılan", lang)}
                             </Button>
                             <Button
                                 size="small"

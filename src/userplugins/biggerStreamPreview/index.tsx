@@ -299,6 +299,14 @@ function processPointerMove() {
 
     if (pointerInsideOverlay) return;
 
+    const hasStreams =
+        ApplicationStreamingStore.getAllApplicationStreams().length > 0 ||
+        ApplicationStreamingStore.getAllActiveStreams().length > 0;
+    if (!hasStreams) {
+        if (currentTargetImg) scheduleHide();
+        return;
+    }
+
     const match = findStreamPreviewAtPoint(lastMoveX, lastMoveY);
     if (match) {
         showFloatingButtonFor(match.img, match.url);
@@ -308,6 +316,11 @@ function processPointerMove() {
 }
 
 function handlePointerMove(e: PointerEvent) {
+    if (!settings.plain.showFloatingButton) return;
+    if (e.target instanceof Element && e.target.closest('[role="dialog"], [aria-modal="true"]')) {
+        if (currentTargetImg) scheduleHide();
+        return;
+    }
     lastMoveX = e.clientX;
     lastMoveY = e.clientY;
     if (pendingMoveFrame !== null) return;

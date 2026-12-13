@@ -465,9 +465,18 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
     },
     ReportsHub: {
         name: "Raporlar Merkezi",
-        description: "Etiketler, rol değişimleri, moderasyon radarı, ses günlüğü, ekran kayıtları ve performans verilerini tek yerel merkezde toplar.",
+        description: "Etiketler, rol değişimleri, moderasyon radarı, ses günlüğü, ekran kayıtları, hesap güvenliği ve performans verilerini tek yerel merkezde toplar.",
         settings: {
-            notify: { description: "Yeni rapor geldiğinde masaüstü bildirimi göster." }
+            notify: { description: "Yeni Ewog raporu geldiğinde masaüstü bildirimi göster (kapalıyken de raporlar kaydedilir)." },
+            muteWhileGaming: { description: "Bir oyun oynarken masaüstü bildirimlerini otomatik olarak sustur." },
+            vipBypassGameMute: { description: "Her zaman bildir (VIP) olarak işaretlenen kişilerin oyundayken de bildirim göndermesine izin ver." },
+            muteWhenDnd: { description: "Discord durumun Rahatsız Etmeyin (DND) iken bildirimleri sustur." },
+            muteWhileStreaming: { description: "Ekran paylaşırken / yayındayken bildirimleri sustur." },
+            quietHoursEnabled: { description: "Sessiz saat aralığında masaüstü bildirimlerini otomatik sustur." },
+            quietStart: { description: "Sessiz saat başlangıç saati." },
+            quietEnd: { description: "Sessiz saat bitiş saati." },
+            categoryNotify: { description: "Kategori bazlı bildirim anahtarları." },
+            userOverrides: { description: "Kişiye özel bildirim kuralları." }
         }
     },
     RoleChanges: {

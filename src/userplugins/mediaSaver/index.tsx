@@ -68,6 +68,7 @@ const PROFILE_CONTAINER_SELECTOR = [
 
 const PROFILE_INTERACTIVE_IGNORE = [
     "button",
+    '[role="button"]',
     "a",
     "input",
     "textarea",

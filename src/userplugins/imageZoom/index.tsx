@@ -19,7 +19,7 @@ const HOLD_DELAY_MS = 130;
 const CLICK_SUPPRESS_WINDOW_MS = 120;
 
 const MODAL_SELECTOR = '[role="dialog"], [aria-modal="true"]';
-const INTERACTIVE_IGNORE_SELECTOR = 'button, input, textarea, [role="menuitem"], [role="slider"], [role="tab"]';
+const INTERACTIVE_IGNORE_SELECTOR = 'button, [role="button"], input, textarea, [role="menuitem"], [role="slider"], [role="tab"]';
 
 const settings = definePluginSettings({
     triggerMode: {

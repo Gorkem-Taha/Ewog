@@ -373,12 +373,14 @@ async function updateStatusAndCustom(status: OnlineStatus, emoji: string, text: 
             if (!hasCustom) {
                 await CustomStatusSetting.updateSetting(undefined);
             } else {
-                await CustomStatusSetting.updateSetting({
+                const payload: CustomStatusValue = {
                     text: customText,
-                    emojiId: "0",
-                    emojiName: customEmoji,
                     expiresAtMs: "0"
-                });
+                };
+                if (customEmoji) {
+                    payload.emojiName = customEmoji;
+                }
+                await CustomStatusSetting.updateSetting(payload);
             }
             return;
         }

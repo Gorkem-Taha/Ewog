@@ -23,17 +23,20 @@ import { AccountSecurityView } from "./AccountSecurityView";
 import { parseJump, replyTo } from "./actions";
 import { DateFilter } from "./DateFilter";
 import { exportHistoryFile, importHistoryFile } from "./historyBackup";
+import { NotificationSettingsView } from "./NotificationSettingsView";
 import { PaneHeader } from "./PaneHeader";
 import { reportSearch } from "./search";
 import { SearchAndUserView } from "./SearchAndUserView";
-import { CATEGORIES, Category, CATEGORY_KEYS, categoryOf, clearReports, deleteReport, getCategoryName, isUnread, jumpTo, markSeen, Report, reportTime, ROUTE, toggleStar, type Tone, TONES, useInbox } from "./store";
+import { CATEGORIES, Category, CATEGORY_KEYS, categoryOf, clearReports, deleteReport, getCategoryName, isUnread, jumpTo, markSeen, Report, reportTime, ROUTE, settings as reportsSettings, toggleStar, type Tone, TONES, useInbox } from "./store";
 import { consumePendingInboxView, VIEW_META } from "./viewMeta";
 import { WatchlistHubView } from "./WatchlistHubView";
 
 const cl = classNameFactory("vc-einbox-");
+const NOTIFY_MASTER_KEY: ["notify"] = ["notify"];
 
 const SPECIAL_VIEWS = {
     accountSecurity: { ...VIEW_META.accountSecurity, Component: AccountSecurityView },
+    notificationSettings: { ...VIEW_META.notificationSettings, Component: NotificationSettingsView },
     watchlistHub: { ...VIEW_META.watchlistHub, Component: WatchlistHubView },
     searchAndUsers: { ...VIEW_META.searchAndUsers, Component: SearchAndUserView },
     bookmarks: { ...VIEW_META.bookmarks, Component: BookmarksView },
@@ -692,6 +695,7 @@ function InboxPage() {
         return initial ?? "all";
     });
     const [date, setDate] = useState("");
+    const { notify } = reportsSettings.use(NOTIFY_MASTER_KEY);
     const reports = useVisibleReports();
     useSettings(SPECIAL_SETTING_PATHS);
     const specials = SPECIAL_KEYS.filter(v => (!IS_WEB || (v !== "mediaAlbums" && v !== "captures")) && (SPECIAL_VIEWS[v].plugin === "ReportsHub" || isPluginEnabled(SPECIAL_VIEWS[v].plugin)));
@@ -731,7 +735,22 @@ function InboxPage() {
             <aside className={cl("sidebar")}>
                 <div className={cl("sidebar-header")}>
                     <span>{t("Ewog Reports", "Ewog Raporları", lang)}</span>
-                    {unread ? <span className={cl("chat-unread")}>{unread}</span> : null}
+                    <div className={cl("sidebar-header-right")}>
+                        <Tooltip text={notify ? t("Notifications ON — click to mute all", "Bildirimler AÇIK — susturmak için tıkla", lang) : t("Notifications MUTED — click to unmute", "Bildirimler SESSİZDE — açmak için tıkla", lang)}>
+                            {tooltipProps => (
+                                <Clickable
+                                    {...tooltipProps}
+                                    className={cl("notify-quick-btn", { muted: !notify })}
+                                    onClick={() => {
+                                        reportsSettings.store.notify = !notify;
+                                    }}
+                                >
+                                    {notify ? "🔔" : "🔕"}
+                                </Clickable>
+                            )}
+                        </Tooltip>
+                        {unread ? <span className={cl("chat-unread")}>{unread}</span> : null}
+                    </div>
                 </div>
                 <div className={cl("chats")}>
                     {specials.length ? <div className={cl("section-label")}>{t("Views", "Görünümler", lang)}</div> : null}

@@ -1,13 +1,56 @@
 import "./style.css";
 
+import type { NavContextMenuPatchCallback } from "@api/ContextMenu";
+import { t } from "@api/EwogI18n";
 import { addSurfacePropsProvider, notifySurfaceClassesChanged } from "@api/SurfaceClasses";
+import type { User } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import definePlugin from "@utils/types";
+import { Menu, showToast, UserStore } from "@webpack/common";
 
 import { renderInboxLink, renderInboxPage } from "./InboxPage";
-import { loadInbox, ROUTE, settings } from "./store";
+import { getUserNotifyOverride, loadInbox, ROUTE, settings, setUserNotifyOverride } from "./store";
 
 export { addReport, type Category, jumpTo, type NewReport, type ReportMember, ROUTE, type Tone } from "./store";
+
+const userNotifyContextMenu: NavContextMenuPatchCallback = (children, { user }: { user?: User; }) => {
+    if (!user || user.id === UserStore.getCurrentUser()?.id) return;
+    const current = getUserNotifyOverride(user.id);
+    children.push(
+        <Menu.MenuItem id="vc-einbox-user-notify" label={t("Ewog Notifications", "Ewog Bildirimleri")}>
+            <Menu.MenuRadioItem
+                id="vc-einbox-user-notify-default"
+                group="vc-einbox-user-notify-group"
+                label={t("Default (follow category)", "Varsayılan (kategoriye göre)")}
+                checked={current === "default"}
+                action={() => {
+                    setUserNotifyOverride(user.id, "default");
+                    showToast({ text: t("Reset to default notification rule.", "Varsayılan bildirim kuralına sıfırlandı."), variant: "default" });
+                }}
+            />
+            <Menu.MenuRadioItem
+                id="vc-einbox-user-notify-always"
+                group="vc-einbox-user-notify-group"
+                label={t("Always Notify (VIP)", "Her zaman bildir (VIP)")}
+                checked={current === "always"}
+                action={() => {
+                    setUserNotifyOverride(user.id, "always");
+                    showToast({ text: t("Set to Always Notify (VIP).", "Her zaman bildir (VIP) olarak ayarlandı."), variant: "success" });
+                }}
+            />
+            <Menu.MenuRadioItem
+                id="vc-einbox-user-notify-muted"
+                group="vc-einbox-user-notify-group"
+                label={t("Mute Notifications", "Bildirimleri sessize al")}
+                checked={current === "muted"}
+                action={() => {
+                    setUserNotifyOverride(user.id, "muted");
+                    showToast({ text: t("Ewog notifications muted for this user.", "Bu kişi için Ewog bildirimleri sessize alındı."), variant: "default" });
+                }}
+            />
+        </Menu.MenuItem>
+    );
+};
 
 let cleanupSidebar: (() => void) | undefined;
 
@@ -22,6 +65,10 @@ export default definePlugin({
     authors: [EwogDevs.OWog],
     dependencies: ["SurfaceClassesAPI"],
     settings,
+
+    contextMenus: {
+        "user-context": userNotifyContextMenu
+    },
 
     patches: [
         {

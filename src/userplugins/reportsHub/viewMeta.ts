@@ -8,6 +8,15 @@ export const VIEW_META = {
         preview: "Badges, account details & security shield",
         previewTr: "Rozetler, hesap detayları ve güvenlik kalkanı"
     },
+    notificationSettings: {
+        plugin: "ReportsHub",
+        name: "Notification Settings",
+        nameTr: "Bildirim ayarları",
+        icon: "🔔",
+        color: "#f59e0b",
+        preview: "Per-category, per-person & gaming mute rules",
+        previewTr: "Kategori, kişi ve oyun modu bildirim ayarları"
+    },
     watchlistHub: {
         plugin: "WatchlistAlerts",
         name: "Watchlist Pages",
