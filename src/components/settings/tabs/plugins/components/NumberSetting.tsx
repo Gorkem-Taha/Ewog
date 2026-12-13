@@ -40,7 +40,7 @@ export function NumberSetting({ setting, pluginSettings, definedSettings, id, on
     }
 
     return (
-        <SettingsSection name={setting.displayName} id={id} description={setting.description} error={error}>
+        <SettingsSection name={setting.displayName} id={id} pluginName={definedSettings.pluginName} description={setting.description} error={error}>
             <TextInput
                 type="number"
                 pattern="-?[0-9]+"

@@ -23,11 +23,11 @@ app.setAppPath(asarPath);
 
 if (!IS_VANILLA) {
     const settings = RendererSettings.store;
-    const electronMemoryBoost = settings.plugins?.EPhoenixAraclari?.electronMemoryBoost !== false;
+    const electronMemoryBoost = settings.plugins?.ClientBoost?.electronMemoryBoost !== false;
 
     if (electronMemoryBoost) {
         try {
-            const phoenixSwitches: readonly (readonly [string, string?])[] = [
+            const memorySwitches: readonly (readonly [string, string?])[] = [
                 ["js-flags", "--max-old-space-size=1024"],
                 ["enable-gpu-rasterization"],
                 ["disable-metrics"],
@@ -35,16 +35,16 @@ if (!IS_VANILLA) {
                 ["disk-cache-size", "104857600"]
             ];
             let applied = false;
-            for (const [flag, value] of phoenixSwitches) {
+            for (const [flag, value] of memorySwitches) {
                 if (!app.commandLine.hasSwitch(flag)) {
                     if (value !== undefined) app.commandLine.appendSwitch(flag, value);
                     else app.commandLine.appendSwitch(flag);
                     applied = true;
                 }
             }
-            if (applied) console.log("[Ewog] Phoenix memory/GPU flags active");
+            if (applied) console.log("[Ewog] Memory/GPU performance flags active");
         } catch (err) {
-            console.warn("[Ewog] Failed to apply Phoenix memory/GPU flags", err);
+            console.warn("[Ewog] Failed to apply memory/GPU performance flags", err);
         }
     }
 

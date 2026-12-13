@@ -1,0 +1,728 @@
+export interface SettingLocaleEntry {
+    name?: string;
+    description?: string;
+    options?: Record<string, string>;
+}
+
+export interface PluginLocaleEntry {
+    name?: string;
+    description: string;
+    settings?: Record<string, SettingLocaleEntry>;
+}
+
+export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
+    ActivityIcons: {
+        name: "Etkinlik Simgeleri",
+        description: "Sohbet ve üye listesinde kullanıcı adlarının yanında oynanan oyun veya etkinlik simgesi gösterir; üzerine gelince ayrıntıyı açar.",
+        settings: {
+            inChat: { description: "Sohbet mesajlarında kullanıcı adlarının yanında etkinlik simgesi göster." },
+            inMemberList: { description: "Üye listesinde kullanıcı adlarının yanında etkinlik simgesi göster." },
+            inDmList: { description: "DM listesinde kullanıcı adlarının yanında etkinlik simgesi göster." },
+            size: {
+                description: "Yuvarlak etkinlik simgesinin boyutu.",
+                options: {
+                    16: "Küçük (16px)",
+                    18: "Dengeli (18px)",
+                    20: "Büyük (20px)"
+                }
+            }
+        }
+    },
+    ActivityToggle: {
+        name: "Etkinlik Paylaşım Düğmesi",
+        description: "Sustur ve sağırlaştır düğmelerinin yanına oyun/etkinlik durumunu tek tıkla açıp kapatan bir düğme ekler."
+    },
+    AutoBackup: {
+        name: "Otomatik Yedekleme",
+        description: "Ewog ayarlarını ve yerel verilerini belirlediğin aralıklarla otomatik olarak diske yedekler.",
+        settings: {
+            hours: {
+                description: "Otomatik yedekleme aralığı.",
+                options: {
+                    6: "6 saat",
+                    12: "12 saat",
+                    24: "24 saat",
+                    168: "7 gün"
+                }
+            }
+        }
+    },
+    AutoUpdater: {
+        name: "Otomatik Güncelleyici",
+        description: "Yeni Ewog sürümlerini açılışta kontrol eder ve tek tıkla uygulama içinden günceller.",
+        settings: {
+            autoCheck: { description: "Açılışta yeni Ewog güncellemesi olup olmadığını otomatik kontrol et." },
+            repo: { description: "Güncellemelerin kontrol edileceği GitHub reposu (sahip/repo)." },
+            githubToken: { description: "İsteğe bağlı GitHub erişim anahtarı (yalnızca özel repolar için gerekir)." }
+        }
+    },
+    ChannelListUI: {
+        name: "Kanal Listesi Arayüzü",
+        description: "Kanal listesinin üstüne hızlı arama, okunmamış ve sesli kanal filtre çubuğu ile modern kart görünümü ekler.",
+        settings: {
+            showQuickFilter: { description: "Kanal listesinin üstünde hızlı arama ve okunmamış/sesli kanal filtre çubuğunu göster." },
+            modernChannelRows: { description: "Sunucu kanal listesine modern buzlu cam satır görünümü uygula." }
+        }
+    },
+    ChatArchive: {
+        name: "Sohbet Arşivi",
+        description: "Herhangi bir DM, grup sohbeti veya sunucu kanalını mesajları ve ekleriyle birlikte bilgisayarına dışa aktarır."
+    },
+    ChatInputUI: {
+        name: "Sohbet Çubuğu Arayüzü",
+        description: "Mesaj yazma çubuğuna modern yüzen buzlu cam görünümü ve sadeleştirilmiş düzen uygular.",
+        settings: {
+            floatingComposer: { description: "Mesaj yazma çubuğunu yüzen buzlu cam görünümüne geçir." },
+            modernReplies: { description: "Yanıt önizlemelerine vurgu çizgili modern kart görünümü uygula." },
+            glassCodeblocks: { description: "Kod bloklarını yuvarlatılmış buzlu cam çerçeve ile güzelleştir." }
+        }
+    },
+    ClientBoost: {
+        name: "İstemci Hızlandırıcı ve Araçlar",
+        description: "Arka plan uyku modu, 144 FPS izole kaydırma, düşük bellek Electron bayrakları, yanlışlıkla sese girme koruması, DM/AFK engeli, Spotify durmama, sistem ses düzeyi, hızlı tepki artırıcı ve takip link temizleyici sunar.",
+        settings: {
+            sleepOnBlur: { description: "Pencere odak dışına çıktığında veya gizlendiğinde arka plan animasyonlarını ve medyayı duraklatır." },
+            isolatedScrolling: { description: "Mesaj öğelerini CSS yalıtımıyla ayırarak uzun kanallarda daha akıcı kaydırma sağlar." },
+            noMessageFade: { description: "Mesaj ve açılır pencere geçiş efektlerini kapatarak arayüz tepkisini hızlandırır." },
+            electronMemoryBoost: { description: "Başlangıçta Electron düşük bellek ve GPU optimizasyon bayraklarını etkinleştirir." },
+            voiceJoinGuard: {
+                description: "Yanlışlıkla ses kanalına katılmayı önlemek için çift tıklama veya onay penceresi ister.",
+                options: {
+                    off: "Kapalı",
+                    "double-click": "Çift Tık Koruması",
+                    confirm: "Onay Penceresi"
+                }
+            },
+            voiceGuardMinUsers: { description: "Ses kanalı korumasının devreye girmesi için kanalda bulunması gereken en az kişi sayısı." },
+            keepDmCalls: { description: "Özel mesaj aramalarında yalnız kalındığında otomatik zaman aşımını devre dışı bırakır." },
+            noAfkMove: { description: "Hareketsiz kalındığında sunucunun seni otomatik olarak AFK ses kanalına taşımasını engeller." },
+            spotifyKeepPlaying: { description: "Sesli sohbette konuşurken Spotify çalmasının otomatik duraklatılmasını önler." },
+            keepSpotifyActivity: { description: "Hareketsiz durumda olsan bile Spotify dinleme etkinliğinin görünmeye devam etmesini sağlar." },
+            systemSoundVolume: { description: "Sesli sohbeti etkilemeden Discord sistem ve bildirim seslerinin düzeyini yüzde olarak ayarlar." },
+            quickReactionsCount: { description: "Mesaj üzerine gelindiğinde hızlı tepki çubuğunda gösterilecek emoji sayısını belirler." },
+            cleanTrackingLinks: { description: "Gönderilen mesajlardaki bağlantılardan izleme parametrelerini temizler; kod bloklarına dokunmaz." }
+        }
+    },
+    CommandSpotlight: {
+        name: "Komut Paleti (Spotlight)",
+        description: "Ctrl+Shift+P kısayoluyla kanallar, sunucular, tema paletleri ve hızlı eylemler arasında anlık arama açar.",
+        settings: {
+            shortcutCtrlShiftP: { description: "Ctrl+Shift+P kısayolu ile Spotlight komut paletini aç." },
+            shortcutAltSpace: { description: "Alt+Space kısayolu ile Spotlight komut paletini aç." }
+        }
+    },
+    CustomBackground: {
+        name: "Özel Arka Plan",
+        description: "Masaüstü duvar kağıdı senkronizasyonu, WebGL GPU Aurora shader, özel video/GIF/resim arka planları, Bukalemun tema uyumu ve akıllı otomatik duraklatma sunar.",
+        settings: {
+            mode: {
+                description: "Aktif arka plan kaynağını seç.",
+                options: {
+                    default: "Varsayılan (Tema)",
+                    aurora: "Aurora GPU Shader (WebGL)",
+                    desktop: "Masaüstü Duvar Kağıdı (Otomatik Senkron)",
+                    custom: "Özel Dosya veya Bağlantı"
+                }
+            },
+            autoPauseOnBlur: { description: "Pencere arka plandayken video ve GPU shader arka planını otomatik duraklat." },
+            autoPauseOnStream: { description: "Ekran paylaşımı yaparken video ve GPU shader arka planını otomatik duraklat." },
+            desktopSyncIntervalSec: { description: "Masaüstü duvar kağıdı değişiklik kontrol aralığı (saniye, 5-300)." }
+        }
+    },
+    DailySummary: {
+        name: "Günlük Özet",
+        description: "Her günün ilk açılışında bir önceki günün etkinlik özetini Raporlar Merkezine ekler.",
+        settings: {
+            summary: { description: "Her günün ilk açılışında dünün özetini Raporlar Merkezine gönder." },
+            games: { description: "Oynadığın oyunların süresini say." }
+        }
+    },
+    DirectMessageUI: {
+        name: "Gelişmiş DM Arayüzü",
+        description: "DM kenar çubuğunu anlık arama, okunmamış/çevrimiçi filtreleri, favori sohbetler ve modern kart tasarımıyla yeniler.",
+        settings: {
+            density: {
+                description: "DM kartlarının görünüm yoğunluğu.",
+                options: {
+                    comfortable: "Rahat (modern kartlar)",
+                    compact: "Kompakt (daha fazla sohbet)"
+                }
+            },
+            favoriteOrder: {
+                description: "Favori DM'lerin sıralama biçimi.",
+                options: {
+                    custom: "Özel sıra (eklediğin / taşıdığın sıra)",
+                    recent: "Son mesaja göre"
+                }
+            },
+            showStatusText: { description: "DM kartlarında özel durum, oyun veya kullanıcı adı alt satırını göster." },
+            favoritesCollapsed: { description: "Favoriler bölümünü daralt." }
+        }
+    },
+    EndToEndEncryption: {
+        name: "Uçtan Uca Şifreleme",
+        description: "Seçili DM sohbetleri için cihaz içi anahtar değişimiyle yerel uçtan uca mesaj şifrelemesi sağlar.",
+        settings: {
+            off: { description: "Şifrelemenin kapatıldığı DM'ler." }
+        }
+    },
+    EnhancedRoleStyles: {
+        name: "Gelişmiş Rol Stilleri",
+        description: "Gelişmiş ve gradyan rol renk stillerini sohbet, üye listesi, ses kanalları ve etiketlerde görünür kılar.",
+        settings: {
+            styleMode: {
+                description: "Gelişmiş rol renklerinin nasıl uygulanacağını seç.",
+                options: {
+                    "auto-gradient": "Otomatik Gradyan (Herkes İçin Gelişmiş Rol Stili)",
+                    holographic: "Holografik Parlama (Tüm Roller)",
+                    "discord-only": "Yalnızca Sunucunun Kendi Gelişmiş Rolleri"
+                }
+            },
+            chatMentions: { description: "Sohbet bahsetmelerinde ve mesaj kutusunda rol rengi ve gradyanı göster." },
+            memberList: { description: "Üye listesi rol başlıklarında rol rengi ve gradyanı göster." },
+            voiceUsers: { description: "Sesli kanaldaki kullanıcı adlarında rol rengi ve gradyanı göster." },
+            reactorsList: { description: "Tepki verenler listesinde rol rengi ve gradyanı göster." },
+            pollResults: { description: "Anket sonuçlarında rol rengi ve gradyanı göster." },
+            bothRoleDotAndColor: { description: "Hem rol noktasını hem renkli veya gradyanlı ismi birlikte göster ve noktaya tıklayınca rengi panoya kopyala." },
+            animateGradient: { description: "Gradyan rol renklerinde hafif akıcı kayma animasyonu oynat." },
+            colorChatMessages: { description: "Mesaj metinlerini de yazarın rol rengiyle hafifçe renklendir." },
+            messageSaturation: { description: "Mesaj metni renklendirme yoğunluğu." }
+        }
+    },
+    FocusMode: {
+        name: "Odak Modu",
+        description: "Belirlediğin süre boyunca dikkat dağıtıcı bildirimleri susturur ve süre bitince kaçırdıklarını özetler.",
+        settings: {
+            duration: {
+                description: "Odak modu ne kadar sürsün?",
+                options: {
+                    0: "Ben kapatana kadar",
+                    25: "25 dakika",
+                    50: "50 dakika",
+                    90: "90 dakika"
+                }
+            },
+            dms: { description: "Odak modundayken gelen DM'ler için bildirim göster." },
+            quietHours: { description: "Sessiz saatlerde odak modunu kendiliğinden aç ve kapat." },
+            quietStart: { description: "Sessiz saatlerin başlangıcı (SS:DD)." },
+            quietEnd: { description: "Sessiz saatlerin bitişi (SS:DD)." },
+            quietWeekdays: { description: "Sessiz saatleri sadece hafta içi başlayan gecelerde uygula." }
+        }
+    },
+    HeaderBarUI: {
+        name: "Üst Çubuk Arayüzü",
+        description: "Pencere ve kanal başlık çubuğuna modern buzlu cam görünümü ve temiz hizalama uygular.",
+        settings: {
+            glassBar: { description: "Üst pencere ve kanal başlık çubuğuna buzlu cam görünümü uygula." },
+            showVoicePill: { description: "Sesteyken üst çubukta tıklanabilir canlı ses kapsülünü göster." },
+            showPing: { description: "Ses kapsülünde anlık gecikmeyi (ms) göster." },
+            showDuration: { description: "Ses kapsülünde seste geçen süreyi göster." }
+        }
+    },
+    HiddenChannels: {
+        name: "Gizli Kanallar",
+        description: "Erişiminin olmadığı gizli ve kilitli sunucu kanallarını izin dökümü, rol listesi ve canlı ses bilgisiyle gösterir.",
+        settings: {
+            showMode: {
+                description: "Gizli kanalların kanal listesinde nasıl işaretleneceğini seç.",
+                options: {
+                    0: "Kanal ikonu yerine kilit simgesi",
+                    2: "Sağda göz simgesi",
+                    1: "Sağda kilit simgesi"
+                }
+            },
+            channelStyle: {
+                description: "Gizli kanalların görünüm stilini seç.",
+                options: {
+                    0: "Klasik",
+                    1: "Soluk (Susturulmuş gibi)",
+                    2: "Okunmamış Göster",
+                    3: "Soluk ve Okunmamış Göster"
+                }
+            },
+            showHiddenVoiceMembers: { description: "Gizli veya kilitli ses kanallarında o an seste olan kullanıcıları canlı göster." },
+            showDeniedOverrides: { description: "İzin dökümünde açıkça engellenen (DENY) rol ve kullanıcıları da göster." },
+            defaultDropdownOpen: { description: "Gizli kanal inceleme ekranında izin dökümü varsayılan olarak açık gelsin." },
+            showHeaderButton: { description: "Üst çubukta 'Sunucudaki Gizli Kanallar' özet butonunu göster." },
+            showGuildContextMenu: { description: "Sunucu sağ tık menüsüne 'Gizli Kanalları Listele' seçeneği ekle." }
+        }
+    },
+    LinkShield: {
+        name: "Bağlantı Kalkanı",
+        description: "Maskelenmiş kimlik avı bağlantıları, riskli dosya uzantıları ve kısaltılmış linkler için mesaj altında uyarı gösterir.",
+        settings: {
+            warnings: { description: "Riskli link ve dosya içeren mesajların altında uyarı göster." },
+            confirmRisky: { description: "Riskli bir linke tıklayınca açmadan önce gerçek adresi göster ve onay iste." },
+            quarantine: { description: "Arkadaşın olmayan birinin DM'indeki linkleri açmadan önce onay iste." },
+            trusted: { description: "Arkadaşın olmasa da güvendiğin kişiler." }
+        }
+    },
+    LiteMode: {
+        name: "Hafif ve Oyun Modu",
+        description: "Düşük donanımlı sistemler ve oyun sırası için animasyon, bulanıklık, gölge, hareketli varlık ve arka plan medyasını tek tıkla veya oyundayken otomatik kapatır.",
+        settings: {
+            activationMode: {
+                description: "Hafif Modun ne zaman devreye gireceğini belirle.",
+                options: {
+                    always: "Her Zaman Aktif (En Düşük Kaynak Kullanımı)",
+                    "game-only": "Yalnızca Oyun Açıkken Otomatik Aktif",
+                    manual: "Yalnızca Üst Çubuktan Elle Açılınca"
+                }
+            },
+            showHeaderButton: { description: "Üst çubukta tek tıkla Hafif Mod aç-kapa butonu göster." },
+            gameToast: { description: "Oyun algılanınca Hafif Mod açılıp kapandığında kısa bildirim göster." },
+            disableAnimations: { description: "Tüm CSS animasyonlarını ve geçiş efektlerini kapat." },
+            disableBlurAndShadows: { description: "Tüm bulanıklık (backdrop-filter/blur) ve gölge efektlerini kapat." },
+            disableAnimatedAssets: { description: "Hareketli profil efektlerini, çerçeveleri, afişleri ve rozet parlamalarını kapat." },
+            disableRoleStyles: { description: "Discord'un gelişmiş/gradyan rol renk stillerini ve isim plakalarını kapat." },
+            disableGifAndEmojiEffects: { description: "GIF, çıkartma ve tepki hover/animasyon efektlerini sadeleştir." },
+            pauseBackgroundMedia: { description: "Özel Arka Plan video/duvar kağıdını duraklat ve gizle." },
+            simplifyLayout: { description: "Sohbet, üye listesi ve kenar çubuğunu sadeleştir (düşük GPU/DOM yükü)." },
+            sleepOnBlur: { description: "Pencere arka plana veya simge durumuna alındığında animasyonları ve arka plan medyasını otomatik uyut." },
+            smoothScrollIsolation: { description: "Mesaj listesini tarayıcı katmanında izole et (144 FPS akıcı kaydırma ve düşük bellek)." },
+            noMessageFade: { description: "Yeni ve silinen mesajlardaki yavaş solma geçişlerini kaldır." }
+        }
+    },
+    MediaAlbum: {
+        name: "Medya Albümü",
+        description: "Beğendiğin avatar, fotoğraf ve medyaları cihazında şifreli veya düzenli yerel albümlerde saklar.",
+        settings: {
+            activeAlbum: { description: "Yeni medyanın kaydedileceği albüm." }
+        }
+    },
+    MediaSaver: {
+        name: "Medya Kaydedici",
+        description: "Büyütülmüş resim ve videolara sağ tıkla kaydetme, panoya kopyalama ve orijinal çözünürlük indirme desteği ekler.",
+        settings: {
+            preferOriginalQuality: { description: "Discord medya proxy bağlantılarından boyut kırpmasını kaldırıp orijinal çözünürlükte kaydet." },
+            enableLightboxFallback: { description: "Büyütülmüş video ve resimlerde Discord sağ tık menüsü açılmazsa Ewog kaydetme menüsünü aç." }
+        }
+    },
+    MemberListUI: {
+        name: "Üye Listesi Arayüzü",
+        description: "Üye listesine modern buzlu cam kart görünümü ve sadeleştirilmiş satır vurgusu uygular.",
+        settings: {
+            glassMembers: { description: "Üye listesine buzlu cam kart görünümü uygula." },
+            showVoiceMiniCard: { description: "Sesteyken sol altta profilinin üstünde canlı ses odası mini kartını göster." }
+        }
+    },
+    MentionTracker: {
+        name: "Etiket Takipçisi",
+        description: "Seni veya sahip olduğun rolleri etiketleyen mesajları anlık olarak yakalar ve Raporlar Merkezine kaydeder.",
+        settings: {
+            roles: { description: "Sahip olduğun rollerin etiketlenmesini de raporla." },
+            everyone: { description: "@everyone ve @here etiketlerini de raporla." },
+            keywords: { description: "Sunucularda ve gruplarda geçtiğinde raporlanacak kelimeler. Her satıra bir kelime yaz." }
+        }
+    },
+    MessageLogger: {
+        name: "Mesaj Kayıt Defteri",
+        description: "Silinen ve düzenlenen mesajları yerel olarak kaydeder ve sohbette kırmızı/vurgulu biçimde görünür tutar.",
+        settings: {
+            logDeletes: { description: "Silinen mesajları sohbette kırmızı vurgulu olarak tut." },
+            logEdits: { description: "Düzenlenen mesajların eski hâllerini kaydet ve göster." },
+            logDeletedAttachments: { description: "Düzenleme veya silme sırasında kaldırılan ekleri görünür tut." },
+            deleteStyle: {
+                description: "Silinen mesaj görünüm stili.",
+                options: {
+                    overlay: "Kırmızı Arka Plan (Önerilen)",
+                    text: "Kırmızı Metin"
+                }
+            },
+            inlineEdits: { description: "Eski düzenleme sürümlerini doğrudan mesajın üstünde göster." },
+            ignoreBots: { description: "Bot mesajlarını yoksay." },
+            ignoreSelf: { description: "Kendi sildiğin/düzenlediğin mesajları yoksay." },
+            ignoreSelfEdits: { description: "Kendi düzenlemelerini yoksay (silmeleri yine tut)." }
+        }
+    },
+    MessageTemplates: {
+        name: "Mesaj Şablonları",
+        description: "Sık kullandığın doldurulabilir mesaj şablonlarını saklar ve tek tıkla sohbet kutusuna yerleştirir."
+    },
+    MetadataGuard: {
+        name: "EXIF ve Meta Veri Koruması",
+        description: "Gönderdiğin fotoğraf ve videolardaki konum, cihaz ve EXIF meta verilerini göndermeden önce tespit edip temizler.",
+        settings: {
+            mode: {
+                description: "Gönderdiğin fotoğraf ve videolarda gizli bilgi bulununca ne yapılsın?",
+                options: {
+                    clean: "Temizle ve bildir",
+                    ask: "Göndermeden önce sor",
+                    warn: "Sadece uyar, temizleme"
+                }
+            },
+            archive: { description: "Gönderdiğin dosyaları Raporlar Merkezinde arşivle." },
+            thumbnails: { description: "Arşivde fotoğraflar için küçük önizleme sakla." }
+        }
+    },
+    ModerationRadar: {
+        name: "Moderasyon Radarı",
+        description: "Arkadaşlıktan çıkarılma, zaman aşımı, sunucu susturması ve sunucudan çıkarılma olaylarını takip edip raporlar.",
+        settings: {
+            friends: { description: "Seni arkadaşlıktan çıkaranları raporla." },
+            requests: { description: "Geri çekilen ve reddedilen arkadaşlık isteklerini raporla." },
+            voice: { description: "Sesli kanalda susturulma, sağırlaştırılma, taşınma veya çıkarılma olaylarını raporla." },
+            timeouts: { description: "Zaman aşımı aldığında veya kaldırıldığında raporla." },
+            lookupActor: { description: "Denetim kaydı yetkin olan sunucularda işlemi kimin yaptığını göster." },
+            offline: { description: "Discord kapalıyken olanları açılışta raporla." }
+        }
+    },
+    MusicControls: {
+        name: "Müzik Kontrolleri",
+        description: "Sol alt profil alanının üstüne sistem medya oynatıcı kontrolleri (Spotify/MPRIS2/GSMTC) ve canlı senkron şarkı sözleri ekler.",
+        settings: {
+            showWhenPaused: { description: "Müzik duraklatıldığında da oynatıcıyı göster." },
+            preferSpotifyConnect: { description: "Spotify açıkken Discord Spotify Connect API'sini (çalma listesi + ses/karıştır/tekrar) tercih et." },
+            showVolume: { description: "Ses seviyesi kontrolünü göster." },
+            showPlaylists: { description: "Çalma listesi seçici butonunu göster." },
+            showLyrics: { description: "Şarkı sözleri (senkron karaoke) butonunu göster." }
+        }
+    },
+    NotificationRules: {
+        name: "Bildirim Kuralları",
+        description: "Sohbet ve sunucu bildirimlerini anında göster, sustur veya günlük özete yönlendir şeklinde kural bazlı yönetir.",
+        settings: {
+            rules: { description: "Kanal ve sunucu bildirim kuralları." },
+            hour: { description: "Biriken bildirimlerin özet saati." }
+        }
+    },
+    PerformanceMonitor: {
+        name: "Performans İzleyici",
+        description: "Her eklentinin tahmini CPU, GPU, bellek ve IPC tüketimini canlı FPS/RAM metrikleriyle Raporlar Merkezinde gösterir."
+    },
+    PermissionPreview: {
+        name: "İzin Önizleme",
+        description: "Kanal rol izinlerini kaydetmeden önce hangi üyelerin erişim kazanıp kaybedeceğini önizler."
+    },
+    PlatformIndicators: {
+        name: "Platform Göstergeleri",
+        description: "Kullanıcıların Masaüstü, Mobil veya Tarayıcı üzerinden çevrimiçi olduğunu adlarının yanında küçük simgelerle gösterir.",
+        settings: {
+            inChat: { description: "Sohbet mesajlarında platform simgesi göster." },
+            inMemberList: { description: "Üye listesinde platform simgesi göster." },
+            inProfile: { description: "Kullanıcı profillerinde platform simgesi göster." },
+            inDmList: { description: "DM listesinde platform simgesi göster." },
+            showBots: { description: "Bot hesapları için de platform simgesi göster." },
+            colorMobileIndicator: { description: "Mobil durum simgesini kullanıcının durum rengiyle uyumlu yap." }
+        }
+    },
+    PrivacyLock: {
+        name: "Gizlilik Kilidi",
+        description: "İstemciye PIN kilidi ekler; açılışta ve boşta kalınca kilitler, seçtiğin sunucu, kanal ve DM'leri gizler.",
+        settings: {
+            lockOnStart: { description: "Ewog açılınca otomatik olarak kilitle." },
+            idleMinutes: {
+                description: "Belirli bir süre işlem yapılmazsa otomatik olarak kilitle.",
+                options: {
+                    0: "Kapalı",
+                    5: "5 dakika",
+                    10: "10 dakika",
+                    15: "15 dakika",
+                    30: "30 dakika",
+                    60: "1 saat"
+                }
+            },
+            lockOnHide: { description: "Pencere küçültülünce ya da sistem tepsisine gizlenince kilitle." },
+            hotkey: { description: "Ctrl+L kısayolu ile hemen kilitle." },
+            lockSettings: { description: "Ayarları açmadan önce PIN iste." },
+            secretsMinutes: {
+                description: "Kilidi açılan gizli sunucu ve sohbetlerin görünür kalma süresi.",
+                options: {
+                    5: "5 dakika",
+                    15: "15 dakika",
+                    30: "30 dakika",
+                    60: "1 saat"
+                }
+            },
+            voiceOnLock: {
+                description: "Sesli kanaldayken kilitlenince yapılacak işlem. Kilit açılınca eski haline döner.",
+                options: {
+                    mute: "Mikrofonu kapat",
+                    deafen: "Sağırlaştır",
+                    disconnect: "Sesten çık",
+                    none: "Hiçbir şey yapma"
+                }
+            },
+            systemLock: { description: "Sistem ekranı kilitlenince Ewog'u da otomatik olarak kilitle." },
+            sanitizeNotifications: { description: "Kilitliyken bildirimlerde göndereni ve mesaj içeriğini gizle." },
+            anonymousDmNotifications: { description: "Gizli DM ve gruplara mesaj gelince gönderen ve içeriği göstermeden bildir." },
+            hiddenGuilds: { description: "Gizli sunucular." },
+            hiddenChannels: { description: "Gizli DM ve grup sohbetleri." }
+        }
+    },
+    ProfileHistory: {
+        name: "Profil Geçmişi",
+        description: "Arkadaşlarının ad, kullanıcı adı ve profil fotoğrafı değişikliklerini kaydeder; büyük önizleme ve indirme sunar.",
+        settings: {
+            report: { description: "Arkadaşların adını veya profil resmini değiştirdiğinde Raporlar Merkezine raporla." },
+            offline: { description: "Discord kapalıyken yapılan profil değişikliklerini açılışta raporla." }
+        }
+    },
+    ReplyThreads: {
+        name: "Sohbet Dalları",
+        description: "Mesajlara verilen doğrudan ve iç içe yanıtları okunabilir bir konuşma ağacı görünümünde açar."
+    },
+    ReportsHub: {
+        name: "Raporlar Merkezi",
+        description: "Etiketler, rol değişimleri, moderasyon radarı, ses günlüğü, ekran kayıtları ve performans verilerini tek yerel merkezde toplar.",
+        settings: {
+            notify: { description: "Yeni rapor geldiğinde masaüstü bildirimi göster." }
+        }
+    },
+    RoleChanges: {
+        name: "Rol Değişimleri",
+        description: "Sunucularda eklenen ve kaldırılan rolleri yeşil/kırmızı vurgulu olarak ve mümkünse kimin değiştirdiğiyle birlikte kaydeder.",
+        settings: {
+            offline: { description: "Discord kapalıyken yapılan rol değişimlerini açılışta raporla." },
+            lookupActor: { description: "Denetim kaydı yetkin olan sunucularda rolü kimin eklediğini veya aldığını göster." }
+        }
+    },
+    ScreenRecorder: {
+        name: "Ekran ve Ses Kaydedici",
+        description: "Kısayollarla ekran görüntüsü ve mikrofon + sistem sesi destekli ekran kaydı alıp Raporlar galerisine kaydeder.",
+        settings: {
+            onlyInVoice: { description: "Yakalama kısayollarını yalnızca sesli kanaldayken etkinleştir." },
+            screenshotShortcut: { description: "Ekran görüntüsü alma kısayolu (örn. Alt+Shift+S)." },
+            recordShortcut: { description: "Ekran kaydını başlatma/durdurma kısayolu (örn. Alt+Shift+R)." },
+            copyScreenshot: { description: "Alınan ekran görüntüsünü panoya da kopyala." },
+            recordFps: {
+                description: "Ekran kaydı kare hızı (FPS).",
+                options: {
+                    30: "30 FPS",
+                    60: "60 FPS"
+                }
+            },
+            recordQuality: {
+                description: "Ekran kaydı görüntü kalitesi.",
+                options: {
+                    medium: "Orta (4 Mbps)",
+                    high: "Yüksek (8 Mbps)"
+                }
+            },
+            captureMicAudio: { description: "Ekran kaydına kendi mikrofon sesini dahil et." },
+            captureOthersAudio: { description: "Ekran kaydına sistem ve ses kanalı sesini dahil et." }
+        }
+    },
+    SendConfirmation: {
+        name: "Gönderim Onayı",
+        description: "Seçtiğin sohbetlerde ve @everyone/@here içeren mesajlarda göndermeden önce hedef kanal onayı ister.",
+        settings: {
+            channels: { description: "Her gönderimde onay istenecek sohbetler." },
+            bulkMentions: { description: "Toplu etiket içeren sunucu mesajlarını göndermeden önce onay iste." },
+            similarChannels: { description: "Erişebildiğin başka bir sunucuda aynı adlı kanal varsa onay iste." }
+        }
+    },
+    SensitiveDataGuard: {
+        name: "Hassas Veri Koruması",
+        description: "Göndermeden önce mesajında kimlik no, IBAN, kart numarası, parola veya API anahtarı tespit ederse uyarır.",
+        settings: {
+            contacts: { description: "Telefon numarası ve e-posta adresleri için de uyar." },
+            edits: { description: "Düzenlenen mesajları da tara." }
+        }
+    },
+    ServerBots: {
+        name: "Sunucudaki Botlar",
+        description: "Aktif sunucudaki tüm botları yönetici yetkisi, risk düzeyi, doğrulama durumu ve rolleriyle listeler.",
+        settings: {
+            showHeaderButton: { description: "Üst çubukta 'Sunucudaki Botlar' düğmesini göster." },
+            highlightAdminBots: { description: "Yönetici yetkisine sahip botları uyarı etiketiyle vurgula." }
+        }
+    },
+    ServerChannelMap: {
+        name: "Sunucu Kanal Haritası",
+        description: "Sunucudaki tüm erişilebilir kanalları kategorilere göre düzenli bir harita görünümünde listeler."
+    },
+    ServerDock: {
+        name: "Sunucu Dock",
+        description: "Sunucu listesini ekranın altına dock biçiminde taşır; sürükle-bırak klasörleme, ses önizleme ve tek tıkla okundu işaretleme sunar.",
+        settings: {
+            iconSize: {
+                description: "Dock sunucu simgelerinin boyutu.",
+                options: {
+                    40: "Kompakt (40px)",
+                    46: "Dengeli (46px)",
+                    52: "Büyük (52px)"
+                }
+            },
+            magnify: { description: "Fare üzerine geldiğinde dock simgelerini akıcı biçimde büyüt." },
+            autoHide: { description: "Dock'u otomatik gizle; fareyi ekranın alt kenarına getirince göster." },
+            showReportsShortcut: { description: "Dock'ta Ewog Raporları kısayol simgesini göster." }
+        }
+    },
+    SettingsBackup: {
+        name: "Ayar Yedekleme",
+        description: "Tüm Ewog eklenti ayarlarını, raporlarını ve yerel verilerini tek bir yedek dosyasına aktarır ve geri yükler."
+    },
+    StreamPrivacy: {
+        name: "Yayın Gizlilik Modu",
+        description: "Ekran paylaşımı sırasında DM'leri, kullanıcı adlarını, avatarları ve bildirimleri tek tıkla gizler."
+    },
+    StreamViewers: {
+        name: "Yayın İzleyicileri",
+        description: "Ekran paylaştığında sol altta profilinin üstünde yayınını kimlerin izlediğini küçük avatarlarıyla gösterir.",
+        settings: {
+            showWhenEmpty: { description: "Henüz kimse yayını izlemiyorken de 'Henüz izleyen yok' çubuğunu göster." },
+            maxAvatars: {
+                description: "Aynı anda gösterilecek en fazla izleyici profil fotoğrafı sayısı.",
+                options: {
+                    4: "4 avatar",
+                    7: "7 avatar (Varsayılan)",
+                    10: "10 avatar"
+                }
+            }
+        }
+    },
+    ThemePalette: {
+        name: "Tema Paleti",
+        description: "Tema renk paletini canlı olarak değiştirir ve Özel Arka Plan ile uyumlu Bukalemun otomatik renk modunu sunar.",
+        settings: {
+            palette: {
+                description: "Ewog arayüzü için aktif tema paletini seç.",
+                options: {
+                    default: "Varsayılan (Ewog Teması)",
+                    "purple-neon": "Mor Neon",
+                    "night-teal": "Gece Turkuazı",
+                    "obsidian-rose": "Koyu Obsidyen",
+                    dynamic: "Dinamik Sunucu Rengi",
+                    chameleon: "Bukalemun (Duvar Kağıdı Rengi)"
+                }
+            }
+        }
+    },
+    TimestampBuilder: {
+        name: "Zaman Damgası Oluşturucu",
+        description: "Sohbet çubuğundan veya /zaman komutuyla canlı önizlemeli dinamik Discord zaman damgaları ve geri sayımlar oluşturur."
+    },
+    TurkishTextFixer: {
+        name: "Türkçe Karakter Düzeltici",
+        description: "Gönderilen mesajlardaki Türkçe karakter hatalarını isteğe bağlı olarak otomatik düzeltir.",
+        settings: {
+            active: { description: "Gönderilen mesajlardaki Türkçe karakterleri düzelt. Sohbet kutusundaki Ç düğmesiyle de açılıp kapanır." },
+            edits: { description: "Düzenlenen mesajlara da uygula." }
+        }
+    },
+    UndoSend: {
+        name: "Gönderimi Geri Al",
+        description: "Mesajları göndermeden önce birkaç saniye bekletir ve bu süre içinde tek tıkla iptal etmeni sağlar.",
+        settings: {
+            seconds: {
+                description: "Mesajlar gönderilmeden önce kaç saniye beklensin?",
+                options: {
+                    3: "3 saniye",
+                    5: "5 saniye",
+                    10: "10 saniye",
+                    20: "20 saniye"
+                }
+            },
+            scope: {
+                description: "Nerede uygulansın?",
+                options: {
+                    all: "Her yerde",
+                    guilds: "Sadece sunucularda",
+                    dms: "Sadece DM ve gruplarda"
+                }
+            }
+        }
+    },
+    UnifiedSearch: {
+        name: "Birleşik Arama",
+        description: "Kayıtlı raporları, bildirim geçmişini ve gönderilen dosyaları tek bir arama ekranında filtreler."
+    },
+    UserNotes: {
+        name: "Kişi Notları",
+        description: "Kullanıcı profillerine yalnızca cihazında saklanan özel notlar ekler ve aramanı sağlar."
+    },
+    UserSummary: {
+        name: "Kullanıcı Özeti",
+        description: "Herhangi bir kullanıcı kimliği için etkileşim istatistiklerini, rapor kayıtlarını ve geçmiş özetini tek pencerede gösterir."
+    },
+    UsernameDisplay: {
+        name: "Kullanıcı Adı ve Renkler",
+        description: "Sohbette görünen adın yanında kullanıcı adını gösterir ve arkadaş/engelli/normal kullanıcıları özel renklerle ayırır.",
+        settings: {
+            inChat: { description: "Sohbet mesajlarında görünen adın yanında kullanıcı adını göster." },
+            relationshipColors: { description: "Arkadaşları mor, engellenenleri koyu kırmızı, diğer kişileri turkuaz renklendir." },
+            colorPriority: {
+                description: "Sunucu rol renkleri ile ilişki renklerinin öncelik sırasını seç.",
+                options: {
+                    "role-first": "Sunucu Rol Rengi Öncelikli (Rolü yoksa ilişki rengi)",
+                    "relationship-always": "Her Zaman İlişki Rengi (Arkadaş Mor / Engelli Kırmızı / Diğer Turkuaz)"
+                }
+            },
+            parentheses: { description: "Kullanıcı adını parantez içinde göster: (@kullanici)." }
+        }
+    },
+    VoiceActivityLog: {
+        name: "Ses Günlüğü",
+        description: "Ses kanallarındaki giriş, çıkış, susturma, kamera ve yayın hareketlerini kaydeder; hızlı gir-çık trollerini işaretler.",
+        settings: {
+            trackScope: {
+                description: "Hangi ses kanallarındaki hareketler kaydedilsin?",
+                options: {
+                    current: "Yalnızca bulunduğum ses kanalı (Önerilen)",
+                    all: "Tüm görünür ses kanalları"
+                }
+            },
+            logJoinLeave: { description: "Sese giriş, çıkış ve kanal değişimlerini kaydet." },
+            logMuteDeaf: { description: "Mikrofon susturma ve sağırlaştırma değişimlerini kaydet." },
+            logCameraStream: { description: "Kamera ve ekran paylaşımı (yayın) açma/kapatma değişimlerini kaydet." },
+            trollThreshold: {
+                description: "Hızlı giriş/çıkış (troll) uyarı eşiği (60 sn içinde).",
+                options: {
+                    3: "3 hareket (Önerilen)",
+                    4: "4 hareket",
+                    5: "5 hareket"
+                }
+            },
+            showTopLeftButton: { description: "Sesteyken sol üstte canlı 'Ses Günlüğü' butonunu göster." }
+        }
+    },
+    VoiceFriendsTracker: {
+        name: "Sesteki Arkadaşlar",
+        description: "Üst çubukta sesli kanallarda aktif olan arkadaşlarının sayısını ve bulundukları odaları tek panelde gösterir.",
+        settings: {
+            showBadgeCount: { description: "Üst çubuk butonunda sesteki arkadaş sayısını göster." },
+            showJoinButton: { description: "Kanallarda doğrudan 'Katıl' butonunu göster." }
+        }
+    },
+    VoiceIndicators: {
+        name: "Ses Göstergesi",
+        description: "Sesli kanalda bulunan kullanıcıların yanında hoparlör simgesi gösterir; üzerine gelince kanalı ve kişileri listeler.",
+        settings: {
+            inChat: { description: "Sohbet mesajlarında seste olan kişilerin adının sonunda ses simgesi göster." },
+            inMemberList: { description: "Üye listesinde seste olan kişilerin adının sonunda ses simgesi göster." },
+            inDmList: { description: "DM listesinde seste olan kişilerin adının sonunda ses simgesi göster." },
+            inProfile: { description: "Kullanıcı profillerinde seste olan kişilerin yanında ses simgesi göster." },
+            inFriendsList: { description: "Arkadaşlar listesinde seste olan kişilerin satırında ses simgesi göster." }
+        }
+    },
+    VoiceTimer: {
+        name: "Ses Süresi Sayacı",
+        description: "Sesli kanaldaki kullanıcıların ve kendinin ne kadar süredir seste olduğunu canlı olarak gösterir.",
+        settings: {
+            showSelf: { description: "Kendi ses süreni de göster." }
+        }
+    },
+    VoiceVolumeMemory: {
+        name: "Kişi Ses Hafızası",
+        description: "Kişiler için ayarladığın özel ses seviyelerini hatırlar ve sesli kanala girdiğinde otomatik uygular.",
+        settings: {
+            autoApplyVolumes: { description: "Sese girdiğinde kayıtlı kişi ses seviyelerini otomatik uygula." },
+            showNoteInChat: { description: "Sohbette kişisel notu olan kişilerin yanında not simgesi göster." },
+            showNoteInMemberList: { description: "Üye listesinde kişisel notu olan kişilerin yanında not simgesi göster." },
+            showNoteInProfile: { description: "Kullanıcı profilinde not ve kayıtlı ses simgesi göster." }
+        }
+    },
+    WatchlistAlerts: {
+        name: "Ses İzleme Listesi",
+        description: "Sesli kanala girince içeride kimlerin olduğunu ve takip ettiğin kişiler sese katıldığında bildirim gösterir.",
+        settings: {
+            voice: { description: "Sesli kanala girince seste kimlerin olduğu ve odanın ne zamandır açık olduğuyla birlikte raporla." },
+            voiceLeave: { description: "Sesli kanaldan çıkınca orada ne kadar kaldığını raporla." },
+            stream: { description: "Yayın açınca raporla." },
+            games: { description: "Bir oyuna başlayınca raporla." },
+            online: { description: "Çevrimiçi olunca raporla." },
+            users: { description: "İzlenen kullanıcılar." }
+        }
+    }
+};

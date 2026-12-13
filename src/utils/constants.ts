@@ -1,17 +1,5 @@
 export const REACT_GLOBAL = "Ewog.Webpack.Common.React";
 
-// Ewog
-export const VC_SUPPORT_CHANNEL_ID = "1026515880080842772";
-export const VC_GUILD_ID = "1015060230222131221";
-export const VENBOT_USER_ID = "1017176847865352332";
-export const VC_DONOR_ROLE_ID = "1042507929485586532";
-export const VC_CONTRIB_ROLE_ID = "1026534353167208489";
-export const VC_REGULAR_ROLE_ID = "1026504932959977532";
-export const VC_SUPPORT_CATEGORY_ID = "1108135649699180705";
-export const VC_KNOWN_ISSUES_CHANNEL_ID = "1257025907625951423";
-export const VESKTOP_SUPPORT_CHANNEL_ID = "1345457031426871417";
-export const VC_SUPPORT_CHANNEL_IDS = [VC_SUPPORT_CHANNEL_ID, VESKTOP_SUPPORT_CHANNEL_ID];
-
 const platform = navigator.platform.toLowerCase();
 export const IS_WINDOWS = platform.startsWith("win");
 export const IS_MAC = platform.startsWith("mac");

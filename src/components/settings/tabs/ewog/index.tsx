@@ -1,5 +1,6 @@
 import "./EwogTab.css";
 
+import { type EwogLanguage, setEwogLanguage, t, useEwogLanguage } from "@api/EwogI18n";
 import { openNotificationLogModal } from "@api/Notifications/notificationLog";
 import { useSettings } from "@api/Settings";
 import { Divider } from "@components/Divider";
@@ -17,7 +18,7 @@ import { IS_WINDOWS } from "@utils/constants";
 import { Margins } from "@utils/margins";
 import { relaunch } from "@utils/native";
 import { promptToRestart } from "@utils/promptToRestart";
-import { React } from "@webpack/common";
+import { React, Select } from "@webpack/common";
 
 import { MacOSVibrancySettings } from "./MacVibrancySettings";
 import { NotificationSection } from "./NotificationSettings";
@@ -150,42 +151,81 @@ function Switches() {
     });
 }
 
+const LANGUAGE_OPTIONS: Array<{ label: string; value: EwogLanguage }> = [
+    { label: "English (Default)", value: "en" },
+    { label: "Türkçe", value: "tr" }
+];
+
+function LanguageSection() {
+    const lang = useEwogLanguage();
+
+    return (
+        <div className={Margins.bottom20}>
+            <Heading>{t("Language", "Dil", lang)}</Heading>
+            <Paragraph className={Margins.bottom8}>
+                {t(
+                    "Choose the display language for Ewog settings, plugins, and custom panels. Changes apply immediately.",
+                    "Ewog ayarları, eklentiler ve özel paneller için görüntüleme dilini seç. Değişiklik anında uygulanır.",
+                    lang
+                )}
+            </Paragraph>
+            <Select
+                options={LANGUAGE_OPTIONS}
+                select={(value: EwogLanguage) => setEwogLanguage(value)}
+                isSelected={(value: EwogLanguage) => value === lang}
+                serialize={(value: EwogLanguage) => value}
+                closeOnSelect={true}
+            />
+        </div>
+    );
+}
+
 function EwogSettings() {
+    const lang = useEwogLanguage();
+
     return (
         <SettingsTab>
-            <Heading>Quick Actions</Heading>
+            <LanguageSection />
+
+            <Divider className={Margins.bottom20} />
+
+            <Heading>{t("Quick Actions", "Hızlı İşlemler", lang)}</Heading>
             <Paragraph className={Margins.bottom16}>
-                Common actions you might want to perform. These shortcuts give you quick access to frequently used features without navigating through menus.
+                {t(
+                    "Common actions you might want to perform. These shortcuts give you quick access to frequently used features without navigating through menus.",
+                    "Sık kullanılan özelliklere menülerde dolaşmadan tek tıkla ulaşmak için hızlı kısayollar.",
+                    lang
+                )}
             </Paragraph>
 
             <QuickActionCard>
                 <QuickAction
                     Icon={LogIcon}
-                    text="Notification Log"
+                    text={t("Notification Log", "Bildirim Günlüğü", lang)}
                     action={openNotificationLogModal}
                 />
                 <QuickAction
                     Icon={PaintbrushIcon}
-                    text="Edit QuickCSS"
+                    text={t("Edit QuickCSS", "QuickCSS Düzenle", lang)}
                     action={() => EwogNative.quickCss.openEditor()}
                 />
                 {!IS_WEB && (
                     <QuickAction
                         Icon={RestartIcon}
-                        text="Relaunch Discord"
+                        text={t("Relaunch Discord", "Discord'u Yeniden Başlat", lang)}
                         action={relaunch}
                     />
                 )}
                 {!IS_WEB && (
                     <QuickAction
                         Icon={FolderIcon}
-                        text="Open Settings Folder"
+                        text={t("Open Settings Folder", "Ayar Klasörünü Aç", lang)}
                         action={() => EwogNative.settings.openFolder()}
                     />
                 )}
                 <QuickAction
                     Icon={GithubIcon}
-                    text="View Source Code"
+                    text={t("View Source Code", "Kaynak Kodunu Görüntüle", lang)}
                     action={() =>
                         EwogNative.native.openExternal(
                             "https://github.com/" + gitRemote,
@@ -201,19 +241,28 @@ function EwogSettings() {
 
             <Divider className={Margins.top20} />
 
-            <Heading className={Margins.top20}>Client Settings</Heading>
+            <Heading className={Margins.top20}>{t("Client Settings", "İstemci Ayarları", lang)}</Heading>
             <Paragraph className={Margins.bottom16}>
-                Configure how Ewog behaves and integrates with Discord. These settings affect the Discord client's appearance and behavior.
+                {t(
+                    "Configure how Ewog behaves and integrates with Discord. These settings affect the Discord client's appearance and behavior.",
+                    "Ewog'un Discord ile nasıl bütünleşeceğini ve istemci görünümünü yapılandır.",
+                    lang
+                )}
             </Paragraph>
             <Notice.Info className={Margins.bottom20} style={{ width: "100%" }}>
-                You can customize where this settings section appears in Discord's settings menu by configuring the{" "}
+                {t(
+                    "You can customize where this settings section appears in Discord's settings menu by configuring the ",
+                    "Bu ayarlar bölümünün Discord menüsünde nerede görüneceğini ",
+                    lang
+                )}
                 <a
                     role="button"
                     onClick={() => openPluginModal(SettingsPlugin)}
                     style={{ cursor: "pointer", color: "var(--text-link)" }}
                 >
-                    Settings Plugin
-                </a>.
+                    {t("Settings Plugin", "Ayarlar Eklentisi", lang)}
+                </a>
+                {t(".", " üzerinden özelleştirebilirsin.", lang)}
             </Notice.Info>
 
             <Switches />

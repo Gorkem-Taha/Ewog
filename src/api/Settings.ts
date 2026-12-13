@@ -22,6 +22,7 @@ export type SettingsPluginUiElements = {
 };
 
 export interface Settings {
+    language: "en" | "tr";
     autoUpdate: boolean;
     autoUpdateNotification: boolean;
     useQuickCss: boolean;
@@ -79,6 +80,7 @@ export interface Settings {
 }
 
 const DefaultSettings: Settings = {
+    language: "en",
     autoUpdate: true,
     autoUpdateNotification: true,
     useQuickCss: true,
@@ -118,6 +120,81 @@ const DefaultSettings: Settings = {
 
 const settings = !IS_REPORTER ? EwogNative.settings.get() : {} as Settings;
 mergeDefaults(settings, DefaultSettings);
+
+export const EWOG_PLUGIN_RENAMES: ReadonlyArray<readonly [string, string]> = [
+    ["ChatArchive", "EArchive"],
+    ["CustomBackground", "EArkaPlan"],
+    ["SettingsBackup", "EBackup"],
+    ["NotificationRules", "EBildirimKurallari"],
+    ["UnifiedSearch", "EBirlesikArama"],
+    ["DailySummary", "EDaily"],
+    ["DirectMessageUI", "EDmUi"],
+    ["ServerDock", "EDock"],
+    ["EndToEndEncryption", "EEncrypt"],
+    ["ActivityIcons", "EEtkinlikIkonu"],
+    ["ActivityToggle", "EEtkinlikPaylas"],
+    ["FocusMode", "EFocus"],
+    ["EnhancedRoleStyles", "EGelistirilmisRol"],
+    ["HiddenChannels", "EGizliKanallar"],
+    ["SendConfirmation", "EGonderim"],
+    ["AutoUpdater", "EGuncelleme"],
+    ["ReportsHub", "EInbox"],
+    ["PermissionPreview", "EIzinOnizleme"],
+    ["ChannelListUI", "EKanalUi"],
+    ["UserNotes", "EKisiNotlari"],
+    ["TimestampBuilder", "EKonuZamanDamgasi"],
+    ["UsernameDisplay", "EKullaniciAdi"],
+    ["UserSummary", "EKullaniciOzeti"],
+    ["LiteMode", "ELiteMod"],
+    ["PrivacyLock", "ELock"],
+    ["MediaAlbum", "EMedyaAlbumu"],
+    ["MediaSaver", "EMedyaKaydet"],
+    ["MentionTracker", "EMention"],
+    ["MessageLogger", "EMesajKayit"],
+    ["MetadataGuard", "EMetadata"],
+    ["MusicControls", "EMuzikKontrol"],
+    ["AutoBackup", "EOtomatikYedek"],
+    ["PerformanceMonitor", "EPerformans"],
+    ["ClientBoost", "EPhoenixAraclari"],
+    ["PlatformIndicators", "EPlatformIkon"],
+    ["ProfileHistory", "EProfileHistory"],
+    ["ModerationRadar", "ERadar"],
+    ["RoleChanges", "ERolDegisimleri"],
+    ["MessageTemplates", "ESablon"],
+    ["SensitiveDataGuard", "ESensitive"],
+    ["VoiceIndicators", "ESesGosterge"],
+    ["VoiceActivityLog", "ESesGunlugu"],
+    ["ScreenRecorder", "ESesKayit"],
+    ["VoiceVolumeMemory", "ESesKisiHafizasi"],
+    ["VoiceFriendsTracker", "ESesTakip"],
+    ["LinkShield", "EShield"],
+    ["ReplyThreads", "ESohbetDallari"],
+    ["ChatInputUI", "ESohbetUi"],
+    ["CommandSpotlight", "ESpotlight"],
+    ["ServerBots", "ESunucuBotlari"],
+    ["ServerChannelMap", "ESunucuHaritasi"],
+    ["ThemePalette", "ETemaPaleti"],
+    ["TurkishTextFixer", "ETurkish"],
+    ["UndoSend", "EUndo"],
+    ["HeaderBarUI", "EUstBar"],
+    ["MemberListUI", "EUyeUi"],
+    ["VoiceTimer", "EVoiceTime"],
+    ["WatchlistAlerts", "EWatchlist"],
+    ["StreamPrivacy", "EYayinGorunumu"],
+    ["StreamViewers", "EYayinIzleyiciler"]
+];
+
+let migratedLegacyNames = false;
+for (const [newName, oldName] of EWOG_PLUGIN_RENAMES) {
+    if (settings.plugins && oldName in settings.plugins && !(newName in settings.plugins)) {
+        settings.plugins[newName] = settings.plugins[oldName];
+        delete settings.plugins[oldName];
+        migratedLegacyNames = true;
+    }
+}
+if (migratedLegacyNames && !IS_REPORTER) {
+    EwogNative.settings.set(settings);
+}
 
 export const SettingsStore = new SettingsStoreClass(settings, {
     readOnly: true,

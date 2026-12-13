@@ -1,3 +1,4 @@
+import { getLocalizedPluginDescription, getLocalizedPluginTitle, useEwogLanguage } from "@api/EwogI18n";
 import { showNotice } from "@api/Notices";
 import { hasAnyVisibleSettings, isPluginEnabled, pluginRequiresRestart, startDependenciesRecursive, startPlugin, stopPlugin } from "@api/PluginManager";
 import { Settings } from "@api/Settings";
@@ -23,6 +24,7 @@ interface PluginCardProps extends React.HTMLProps<HTMLDivElement> {
 }
 
 export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, onMouseLeave, isNew }: PluginCardProps) {
+    const lang = useEwogLanguage();
     const settings = Settings.plugins[plugin.name];
 
     const isEnabled = () => isPluginEnabled(plugin.name);
@@ -84,8 +86,8 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
 
     return (
         <AddonCard
-            name={plugin.name}
-            description={plugin.description}
+            name={getLocalizedPluginTitle(plugin.name, lang)}
+            description={getLocalizedPluginDescription(plugin.name, plugin.description, lang)}
             isNew={isNew}
             enabled={isEnabled()}
             setEnabled={toggleEnabled}

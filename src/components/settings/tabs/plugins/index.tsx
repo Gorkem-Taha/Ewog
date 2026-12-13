@@ -1,6 +1,7 @@
 import "./styles.css";
 
 import * as DataStore from "@api/DataStore";
+import { getLocalizedPluginDescription, getLocalizedPluginTitle, getPluginLocale } from "@api/EwogI18n";
 import { isPluginEnabled, pluginRequiresRestart, startDependenciesRecursive, startPlugin, stopPlugin } from "@api/PluginManager";
 import { useSettings } from "@api/Settings";
 import { Button } from "@components/Button";
@@ -219,10 +220,17 @@ export default function PluginSettings() {
 
         if (!search.length) return true;
 
+        const trLocale = getPluginLocale(plugin.name);
+        const trName = getLocalizedPluginTitle(plugin.name, "tr").toLowerCase();
+        const trDesc = getLocalizedPluginDescription(plugin.name, "", "tr").toLowerCase();
+
         return (
             plugin.name.toLowerCase().includes(search.replace(/\s+/g, "")) ||
-            plugin.name.match(/[A-Z]/g)?.join("").toLowerCase().includes(search) || // acronyms like BF for BetterFolders
+            plugin.name.match(/[A-Z]/g)?.join("").toLowerCase().includes(search) ||
             plugin.description.toLowerCase().includes(search) ||
+            trName.includes(search) ||
+            trDesc.includes(search) ||
+            Boolean(trLocale?.name?.toLowerCase().replace(/\s+/g, "").includes(search.replace(/\s+/g, ""))) ||
             plugin.searchTerms?.some(t => t.toLowerCase().includes(search))
         );
     }, [searchValue, search]);

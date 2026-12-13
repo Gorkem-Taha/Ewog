@@ -1,13 +1,12 @@
 {
     "name": "ewog",
     "version": "1.15.17.4",
-    "private": "true",
-    "description": "The other cutest Discord client mod",
+    "description": "A customizable, bilingual (EN/TR) Discord desktop client mod with 60 built-in original plugins, custom themes, and performance optimizations.",
     "homepage": "https://github.com/Gorkem-Taha/Ewog#readme",
     "bugs": {
         "url": "https://github.com/Gorkem-Taha/Ewog/issues"
     },
-    "license": "UNLICENSED",
+    "license": "GPL-3.0-or-later",
     "author": "Ewog",
     "repository": {
         "type": "git",

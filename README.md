@@ -1,235 +1,216 @@
-# Ewog — Kişisel Discord İstemcisi (Windows & Linux)
+# Ewog — Customizable Bilingual Discord Desktop Client Mod
 
-**Ewog**, hız, gizlilik ve modern arayüz odaklı kişisel Discord istemci modudur. İçinde **59 özel Türkçe eklenti**, macOS tarzı alt sunucu dock'u, yenilenmiş DM arayüzü, evrensel müzik + canlı senkron şarkı sözleri, canlı video/masaüstü duvar kağıdı, Bukalemun renk uyumu, sesli ekran kaydı/ekran görüntüsü, yerel silinen/düzenlenen mesaj kaydı, gizli kanal tarayıcısı, büyütülmüş resim/video sağ tık kaydetme, canlı ses günlüğü, ultra hafif Lite/Oyun Modu, eklenti performans merkezi ve tek tıkla uygulama içi güncelleme bulunur.
+> [Features](#-featured-plugins--capabilities) · [Installation](#-quick-install--standalone-installer-windows--linux) · [Build from Source](#-building-from-source) · [Language Switcher](#-bilingual-english--turkish-live-language-switcher) · [License & Attribution](#-license--upstream-attribution) · [Türkçe Özet](#-türkçe-özet)
 
-Hem **Windows 10/11** hem **Linux** üzerinde sorunsuz çalışır.
+**Ewog** is a fast, privacy-focused, bilingual (**English / Turkish**) Discord desktop client mod for **Windows 10/11** and **Linux**. It ships with **60 built-in original plugins**, custom theme support (`OWog.css`), a macOS-style bottom server dock, a redesigned DM sidebar, universal music controls with live synced lyrics, animated desktop/video wallpapers, local message logging, voice activity logs, screen/audio recording, an ultra-lightweight Lite/Gaming mode, a performance monitor, and SHA-256 verified one-click in-app updates.
 
 ---
 
-## En Kolay Kurulum — Tek Dosya Kurucu (`.exe` / Linux) ⭐
+## 🌐 Bilingual (English & Turkish) Live Language Switcher
 
-**Git, Node.js, pnpm veya komut yazmaya gerek yok!** Ewog + 59 eklenti + `OWog.css` teması tek dosyanın içine gömülüdür:
+Ewog defaults to **English** and includes a built-in live language switcher:
 
-1. Bu reponun **[Releases](https://github.com/Gorkem-Taha/Ewog/releases/latest)** sayfasına git:
-   - **Windows:** `EwogSetup.exe` dosyasını indir ve çift tıkla. *(Windows SmartScreen çıkarsa "Ek bilgi → Yine de çalıştır" de.)*
-   - **Linux:** `ewog-setup-linux` dosyasını indir, çalıştırılabilir yap ve çalıştır:
+1. Open **Settings (⚙️) → Ewog → Language**.
+2. Switch between **English** (default) and **Türkçe**.
+3. Changes apply **immediately** across Ewog settings, plugin descriptions, and custom panels — no restart required.
+
+---
+
+## ⭐ Quick Install — Standalone Installer (Windows & Linux)
+
+No Git, Node.js, or pnpm required. The standalone installer bundles Ewog, all 60 plugins, and the `OWog.css` theme in a single binary:
+
+1. Download the latest binary from **[Releases](https://github.com/Gorkem-Taha/Ewog/releases/latest)**:
+   - **Windows:** Download `EwogSetup.exe` and double-click it. *(If Windows SmartScreen appears, click "More info → Run anyway".)*
+   - **Linux:** Download `ewog-setup-linux`, make it executable, and run it:
      ```bash
      chmod +x ewog-setup-linux && ./ewog-setup-linux
      ```
-2. Açılan menüde **`1`** (Enter) tuşuna bas.
-3. Kurucu otomatik olarak:
-   - Kurulu Discord sürümünü bulur ve kapatır,
-   - Ewog'u, tüm 59 eklentiyi ve **`OWog.css`** temasını kurar,
-   - `OWog.css` temasını ayarlarda **otomatik etkinleştirir**,
-   - İstersen Discord'u hemen başlatır.
-4. **Sonraki güncellemeler tek tıkla:** Yeni sürüm çıktığında üst çubukta **`⬇ Güncelleme`** simgesi belirir (`EGuncelleme`). Tek tıkla tüm dosyalar SHA-256 doğrulamalı olarak iner ve Discord yeniden başlar. Alternatif olarak aynı kurucuda **`5`** (veya `--update`) ile GitHub'dan en son sürümü çekebilirsin.
-5. İstediğin zaman aynı `.exe` içinden **`2`** ile Ewog'u kaldırıp orijinal Discord'a dönebilir, ya da Discord güncellenirse **`1`** ile saniyeler içinde onarabilirsin.
+2. Press **`1`** (Enter) in the interactive menu (or run non-interactively with `--install`).
+3. The installer automatically:
+   - Detects and closes your Discord installation,
+   - Installs Ewog, all 60 built-in plugins, and `OWog.css`,
+   - Enables `OWog.css` automatically,
+   - Optionally relaunches Discord right away.
+4. **One-click updates:** When a new release is published, **`AutoUpdater`** displays a badge in the top bar and downloads SHA-256 verified files in one click. You can also run the installer with **`5`** (or `--update`).
+5. Use **`2`** (or `--uninstall`) at any time to restore stock Discord cleanly, or re-run **`1`** after a major Discord update.
 
 ---
 
-## 1. Kaynak Koddan Kurulum Gereksinimleri (İsteğe Bağlı)
+## 🛠 Building from Source
 
-Kuruluma başlamadan önce bilgisayarında şu 3 aracın kurulu olması gerekir:
+### Prerequisites
 
-1. **Git** — [git-scm.com](https://git-scm.com/downloads)
-2. **Node.js (v20 veya üzeri)** — [nodejs.org](https://nodejs.org/)
-3. **pnpm** — Node.js kurulduktan sonra terminale şu komutu yaz:
-   ```bash
-   npm install -g pnpm
-   ```
-4. **Discord Masaüstü Uygulaması** (veya Linux'ta Ewog Desktop) kurulu ve en az bir kez açılmış olmalıdır.
+- **Git** — [git-scm.com](https://git-scm.com/downloads)
+- **Node.js (v22 or later)** — [nodejs.org](https://nodejs.org/)
+- **pnpm** — `corepack enable` or `npm install -g pnpm`
+- **Go (v1.22+)** — optional, only needed to compile `EwogSetup.exe` / `ewog-setup-linux`
+- **Discord Desktop** (or Ewog Desktop on Linux), launched at least once.
 
----
+> Completely quit Discord from the system tray before installing or updating.
 
-## 2. Windows Kurulumu (Adım Adım)
+### Windows (PowerShell)
 
-> **Önemli:** Kuruluma başlamadan önce Discord'u **sağ alttaki sistem tepsisinden tamamen kapat** (Sağ tık → Quit Discord).
-
-### Yöntem A — Tek Komutla Otomatik Kurulum (Önerilen)
-
-**PowerShell** aç ve aşağıdaki komutları sırayla çalıştır:
+**Automated script:**
 
 ```powershell
 git clone https://github.com/Gorkem-Taha/Ewog.git "$HOME\projects\Ewog"
 powershell -ExecutionPolicy Bypass -File "$HOME\projects\Ewog\scripts\install-ewog.ps1"
 ```
 
-Bu betik otomatik olarak:
-- `Ewog` ve `DC-TEMA` (`OWog.css` + `ewog-home.png`) repolarını indirir/günceller,
-- Bağımlılıkları kurar ve Ewog'u derler,
-- Tema dosyalarını `%APPDATA%\Ewog\themes` ve `%APPDATA%\EwogDesktop\themes` klasörlerine kopyalar.
-
-Ardından Ewog'u Discord'a enjekte et:
-
-```powershell
-cd "$HOME\projects\Ewog"
-pnpm inject
-```
-
-Açılan ekranda Discord sürümünü (genellikle `Stable`) seçip onayla, sonra Discord'u aç.
-
-### Yöntem B — Manuel Kurulum
+**Manual build:**
 
 ```powershell
 git clone https://github.com/Gorkem-Taha/Ewog.git "$HOME\projects\Ewog"
-git clone https://github.com/Gorkem-Taha/DC-TEMA.git "$HOME\projects\DC-TEMA"
-
 cd "$HOME\projects\Ewog"
 pnpm install
 pnpm buildStandalone
 pnpm build
-pnpm inject
 ```
 
-Tema dosyalarını elle kopyalamak için:
-- `DC-TEMA\OWog.css` ve `DC-TEMA\ewog-home.png` dosyalarını `%APPDATA%\Ewog\themes\` klasörüne at (klasör yoksa oluştur).
+To also build the standalone installer (`dist/installer/EwogSetup.exe` and `ewog-setup-linux`):
 
----
+```powershell
+pnpm build:installer
+```
 
-## 3. Linux Kurulumu (Adım Adım)
+### Linux
 
-> Kuruluma başlamadan önce Discord / Ewog Desktop'ı tamamen kapat.
-
-### Yöntem A — Tek Komutla Otomatik Kurulum (Önerilen)
-
-Terminali aç ve çalıştır:
+**Automated script:**
 
 ```bash
 git clone https://github.com/Gorkem-Taha/Ewog.git ~/projects/Ewog
 bash ~/projects/Ewog/scripts/install-ewog.sh
 ```
 
-Bu betik `Ewog` + `DC-TEMA` repolarını indirir, Ewog'u derler ve `OWog.css` + `ewog-home.png` dosyalarını `~/.config/Ewog/themes` ve `~/.config/ewog/themes` içine yerleştirir.
+**Manual build:**
 
-### Discord'a Bağlama
-- **Resmi Discord istemcisi kullanıyorsan:**
-  ```bash
-  cd ~/projects/Ewog
-  pnpm inject
-  ```
-- **Ewog Desktop kullanıyorsan:**
-  `~/.config/ewog/state.json` dosyasında `"ewogDir": "/home/<kullanici>/projects/Ewog/dist"` satırının tanımlı olduğundan emin ol ve Ewog Desktop'ı yeniden başlat.
-
----
-
-## 4. Temayı (`OWog.css`) ve Eklentileri Etkinleştirme
-
-Discord / Ewog açıldıktan sonra:
-
-1. **Ayarlar (⚙️) → Ewog → Temalar** sekmesine gir.
-2. **Yerel Temalar** listesinde **`OWog.css`** temasını aç (görünmüyorsa **"Tema Klasörünü Aç"** butonuna tıkla ve `OWog.css` + `ewog-home.png` dosyalarının orada olduğunu kontrol et, sonra **"Yenile"** de).
-3. **Ayarlar → Ewog → Eklentiler** sekmesinden eklentileri istediğin gibi açıp kapatabilirsin.
-   - Tüm temel arayüz, müzik, ses, duvar kağıdı, kayıt ve rapor eklentileri **varsayılan olarak açık** gelir; ekstra ayar yapmana gerek yoktur.
-4. Başka bir cihazdan `.ewogbak` yedeğin varsa **EBackup** üzerinden tüm ayar ve verilerini tek tıkla geri yükleyebilirsin.
-
----
-
-## 5. Öne Çıkan Eklentiler & Kısayollar
-
-### Arayüz & Görünüm
-| Eklenti | Ne İşe Yarar? |
-| --- | --- |
-| **EDock** | Sunucuları ekranın altına macOS Dock biçiminde taşır. Büyütme animasyonu, sürükle-bırak klasör birleştirme, favori sunucular, **tam yerel Discord sağ tık menüsü + Ewog seçenekleri**, hem ana sunucu hem **klasör içi sunucu hover'ında canlı sesli odalar/kişiler** ve **Tüm Sunucuları Okundu Yap (`✓✓`)** butonu içerir. |
-| **EDmUi** | Modern DM kenar çubuğu: anlık arama, `Tümü / Favoriler / Yeni / Grup` sekmeleri, **tam yerel Discord kullanıcı/grup sağ tık menüsü + Ewog eklentileri**, yazıyor göstergesi, ilişki renkleri, platform, ses ve etkinlik rozetleri. |
-| **ETemaPaleti** | Üst çubuktan tek tıkla geçiş yapılabilen 6 tema paleti: `Varsayılan`, `Mor Neon`, `Gece Turkuazı`, `Koyu Obsidyen`, `Dinamik Sunucu Rengi` ve **`Bukalemun (Duvar Kağıdı Rengi)`**. |
-| **EArkaPlan** | Üst çubuktan **Masaüstü Duvar Kağıdı** (Windows + Linux otomatik senkron) veya özel **`.mp4`, `.webm`, `.gif`, `.png`, `.jpg`, `.webp`** dosyası/URL seçmeni sağlar. Video hız/duraklat/döngü, karartma, bulanıklık, **Bukalemun tema uyumu** ve arka planda/yayında/Lite Mod'da akıllı otomatik duraklatma içerir. |
-| **EUstBar / ESohbetUi / EKanalUi / EUyeUi** | Modern cam üst çubuk (canlı ping/süre ses kapsülü), yüzen sohbet yazma kutusu, kanal içi hızlı arama/filtre (`Okunmamış` / `Sesli`), üye listesi görünümü ve sol alt canlı ses odası mini kartı — her biri ayarlardan tek tek özelleştirilebilir. |
-| **EGelistirilmisRol** | Herkesi Discord'un **Gelişmiş Rol Stilleri** (gradyan ve holografik rol renkleri) ile gösterir; rol renklerini etiketlere, ses listesine, tepkilere ve anketlere uygular. |
-| **EPlatformIkon** | Sohbet, üye listesi, DM listesi ve kullanıcı profillerinde adların yanında **Bilgisayar / Mobil / Tarayıcı / Konsol / VR** durum simgelerini gösterir. |
-| **EKullaniciAdi** | Sohbette görünen adın yanında `(@kullanici)` gösterir; arkadaşları **mor**, engellenenleri **koyu kırmızı**, diğer kişileri **turkuaz** renklendirir (rol rengi önceliği ayarlardan seçilebilir). |
-| **EEtkinlikIkonu** | İsimlerin sonunda aktif oyun/Spotify/yayın etkinliğini yuvarlak küçük simge olarak gösterir; fareyle üzerine gelince etkinlik kartı açılır. |
-| **ESpotlight** | **`Ctrl+Shift+P`** veya **`Alt+Space`** ile tüm sunucu, kanal, DM ve hızlı eylemlerde anında arama yapan komut paleti. |
-
-### Ses, Yayın & Kayıt
-| Eklenti | Ne İşe Yarar? |
-| --- | --- |
-| **ESesGunlugu** | Sesteyken sol üstte canlı **📋 Ses Günlüğü** butonu ve **Ewog Raporları → Ses günlüğü** altında **her ses kanalı için ayrı sohbet** sunar. Giriş, çıkış, oda taşıma, kamera, yayın, mikrofon susturma/sağırlaştırma hareketlerini tarih/saat, kullanıcı adı ve kopyalanabilir ID ile kaydeder; hızlı girip çıkan troll kullanıcıları otomatik işaretler. |
-| **ESesKayit** | Sesteyken (ayarlardan her zaman açılabilir) kısayolla **`Alt+Shift+S`** ekran görüntüsü (`Pictures/Ewog` + panoya kopyala) ve **`Alt+Shift+R`** **sesli ekran kaydı** (`Videos/Ewog`, `.webm` 30/60 FPS). **Kullanıcı sesi (mikrofon)** ve **Diğerlerinin sesi (sistem/ses kanalı)** ayrı ayrı açılıp kapatılabilir. Kayıtlar **Ewog Raporları → Ekran görüntüsü ve kayıt** galerisinden izlenebilir. |
-| **ESesGosterge** | Seste olan kişilerin adının yanında (sohbet, üye listesi, DM listesi, **kullanıcı profili** ve **Arkadaşlar listesi**) 🔊 simgesi gösterir. Hover'da kanaldaki herkesi listeler; tıklayınca **sese girmeden** o kanala gider. |
-| **ESesTakip** | Üst çubukta seste olan arkadaş sayısını gösteren sessiz canlı panel (bildirim üretmez); sunucu/kanal gruplu görünümde tek tıkla **Kanala Git** veya **Katıl**. |
-| **ESesKisiHafizasi** | Kullanıcılara sağ tık → **Ses Seviyesi (Ewog)** ile `%25–%200` tek tık ön ayar ve kalıcı ses hafızası; ayrıca **EKisiNotlari** notlarını sohbet/üye listesi/profilde `📝` rozetiyle gösterir. |
-| **EYayinIzleyiciler** | Ekran paylaşırken sol alt profilinin üstünde kaç kişinin izlediğini ve izleyicilerin küçük profil fotoğraflarını gösterir. |
-| **EEtkinlikPaylas** | Sustur/sağırlaştır butonlarının yanında tek tıkla etkinlik paylaşımını açıp kapatan buton (kapalıyken kırmızı üstü çizili). |
-| **EVoiceTime** | Sesli kanaldaki herkesin yanında ne kadar süredir seste olduğunu gösterir. |
-
-### Performans, Güncelleme & Yönetim
-| Eklenti | Ne İşe Yarar? |
-| --- | --- |
-| **ELiteMod** *(varsayılan kapalı)* | Düşük donanımlı bilgisayarlar ve oyun sırası için **Ultra Hafif / Oyun Modu**. Animasyonlar, bulanıklık/gölgeler, hareketli avatar/efektler, gelişmiş rol stilleri, GIF/emoji efektleri, video duvar kağıdı ve arayüz süslemeleri tek tek kapatılabilir; **oyun açılınca otomatik devreye girme** ve üst çubuktan tek tıkla aç-kapa desteği vardır. |
-| **EPerformans** | **Ewog Raporları → Performans ve eklentiler** sayfasında canlı **FPS, RAM ve DOM** ölçümüyle birlikte her eklentinin kaynak tüketimini (`Çok Düşük`–`Yüksek` + CPU/GPU/RAM/Ağ etiketleri) gösterir; her satırdan tek tıkla eklentiyi açıp kapatabilir veya ayar penceresini açabilirsin. |
-| **EGuncelleme** | GitHub Releases üzerinden yeni sürümleri otomatik kontrol eder. Yeni sürüm varsa üst çubukta rozet gösterir ve **SHA-256 doğrulamalı** tek tıkla güncelleme + yeniden başlatma sunar (özel repolar için isteğe bağlı GitHub token destekli). |
-| **ESunucuBotlari** | Aktif sunucudaki tüm botları doğrulanmış rozeti, çevrimiçi durumu, rolleri ve **Yönetici / yüksek yetki uyarılarıyla** listeler (üst çubuk 🤖 butonu veya sunucuya sağ tık). |
-| **EGizliKanallar** | Erişimin olmayan gizli ve kilitli kanalları kanal listesinde gösterir; tıklayınca son aktivite, konu, yavaş mod, canlı sesteki kullanıcılar, erişebilen/yönetici/engellenen (`DENY`) roller ve kullanıcıları inceleme ekranında sunar; üst çubuk veya sunucu sağ tık menüsünden tüm gizli kanalları kategorilere göre filtreleyebilirsin. |
-| **EMedyaKaydet** | Büyütülmüş resim ve videolara sağ tıkla **Resmi Kaydet / Videoyu Kaydet**, **Resmi Kopyala** ve orijinal çözünürlükte kaydetme desteği ekler (hem Discord Masaüstü hem Ewog-Desktop). |
-| **EMesajKayit** | Silinen mesajları yerelde sohbette görünür tutar ve düzenlenen mesajların eski sürümlerini satır içi + geçmiş penceresiyle gösterir (temizleme ve stil ayarlarıyla). |
-
-### Müzik & Medya
-| Eklenti | Ne İşe Yarar? |
-| --- | --- |
-| **EMuzikKontrol** | Sol alt profilinin hemen üstünde evrensel müzik kontrolcüsü: **Spotify Connect** + **Linux MPRIS2** + **Windows GSMTC** (Spotify, YouTube Music, Firefox, Chrome/Edge, VLC, Apple Music, Tidal vb.). Oynat/duraklat, ileri/geri, zaman çubuğu, ses, karıştır/tekrar, oynatıcı değiştirici, çalma listesi seçici (sabitli Spotify listeleri destekli) ve **♪ LRCLIB canlı senkron karaoke şarkı sözleri** (sen kapatana kadar açık kalır, satıra tıklayınca o saniyeye sarar). |
-| **EMedyaAlbumu** | Fotoğraf veya videonun üzerindeyken **`Ctrl+X`** ile yerel (isteğe bağlı şifreli) albümlere kaydetme. |
-
-### Ewog Raporları, Gizlilik & Sohbet Araçları
-| Eklenti | Ne İşe Yarar? |
-| --- | --- |
-| **EInbox (Ewog Raporları)** | Tüm raporların toplandığı özel merkez: **Ses günlüğü** (her ses kanalı için ayrı sohbet), **Performans ve eklentiler**, **Etiketler**, **Arkadaşlık**, **İzleme listesi**, **Profil değişiklikleri** (168×168 büyük yeni avatar önizleme, 1024px büyütme, Albüme Kaydet & İndir), **Rol değişimleri**, **Susturma ve zaman aşımı**, **Günlük**, **Medya albümleri** ve **Ekran görüntüsü ve kayıt**. |
-| **ERolDegisimleri** | Sunucularda sana rol eklendiğinde **yeşil**, rol alındığında **kırmızı** rapor düşer (Denetim Kaydı yetkin varsa işlemi kimin yaptığını da gösterir). |
-| **ERadar** | Arkadaşlıktan çıkarılma, sunucuda susturulma/sağırlaştırılma, zaman aşımı, sesten atılma/taşınma olaylarını yakalar (yetkin varsa yetkiliyi gösterir). |
-| **ELock** | PIN korumalı ekran kilidi ve gizli sunucu/DM/kişi kasası. |
-| **EYayinGorunumu** | Ekran paylaşırken hassas DM ve bildirimleri tek tıkla gizler. |
-| **EKonuZamanDamgasi** | Sohbet çubuğundaki `🕐` butonu veya **`/zaman`** komutuyla dinamik Discord tarih/geri sayım damgaları (`<t:...:R>`) oluşturur. |
-| **EShield / EEncrypt / EBackup / EOtomatikYedek** | Riskli link koruması, mesaj şifreleme ve parolalı `.ewogbak` yerel/otomatik yedekleme. |
-
----
-
-## 6. Windows vs Linux Özellik Karşılaştırması
-
-| Özellik | Linux | Windows 10/11 |
-| --- | --- | --- |
-| Tüm arayüz, rapor, ses, sohbet eklentileri | Tam destek | Tam destek |
-| `EMuzikKontrol` (Müzik + Şarkı Sözleri) | MPRIS2 (D-Bus) + Spotify Connect + LRCLIB | Windows GSMTC (WinRT) + Spotify Connect + LRCLIB |
-| `EArkaPlan` (Masaüstü Duvar Kağıdı + `.mp4`/`.gif`/`.png`) | Caelestia, swww/awww, hyprpaper, mpvpaper, KDE, GNOME, XFCE, feh, nitrogen + Özel Dosya | Windows Masaüstü Duvar Kağıdı, Lively Wallpaper (canlı `.mp4`), Wallpaper Engine, CachedFiles + Özel Dosya |
-| `ESesKayit` (`Alt+Shift+S` / `Alt+Shift+R`) | `~/Pictures/Ewog` & `~/Videos/Ewog` | `%USERPROFILE%\Pictures\Ewog` & `%USERPROFILE%\Videos\Ewog` |
-| `EMedyaAlbumu` & `EOtomatikYedek` | Tam destek (sistem parola kasası) | Tam destek (Windows DPAPI) |
-
-> **Küçük notlar:**
-> - **Windows'ta `EMuzikKontrol` ses kaydırıcısı:** Windows GSMTC API'si uygulama bazlı ses seviyesi değiştirme sunmadığı için ses kaydırıcısı yalnızca **Spotify Connect** aktifken görünür (oynat/duraklat, ileri/geri, zaman çubuğu, karıştır, tekrar, oynatıcı geçişi ve şarkı sözleri tüm Windows oynatıcılarında çalışır).
-> - **Linux'ta `EMuzikKontrol`:** Sistemde `gdbus` (çoğu dağıtımda hazır gelir) kullanır.
-
----
-
-## 7. Güncelleme & Sorun Giderme
-
-### Yeni güncellemeleri almak için (Arkadaşlar & Tek Dosya Kurulumu)
-1. **Uygulama içi tek tık (Önerilen):** Yeni sürüm yayınlandığında üst çubukta **`⬇ Güncelleme`** simgesi görünür (`EGuncelleme`). Tıklayıp **"Şimdi Güncelle"** dediğinde yeni dosyalar SHA-256 doğrulamalı olarak indirilir ve Discord tek tıkla yeniden başlar. *(İstediğin zaman **Ayarlar → Ewog → Eklentiler → EGuncelleme** içinden de kontrol edebilirsin.)*
-2. **Kurucu üzerinden:** `EwogSetup.exe` veya `ewog-setup-linux` dosyasını açıp **`5`** (GitHub'dan En Son Sürümü İndir ve Güncelle) seçeneğini seç veya `--update` parametresiyle çalıştır.
-
-### Kaynak koddan güncellemek için
-- **Linux:**
-  ```bash
-  bash ~/projects/Ewog/scripts/install-ewog.sh
-  ```
-- **Windows (PowerShell):**
-  ```powershell
-  powershell -ExecutionPolicy Bypass -File "$HOME\projects\Ewog\scripts\install-ewog.ps1"
-  ```
-Ardından Discord / Ewog Desktop'ı **tamamen kapatıp yeniden aç** (`Ctrl+R` yeni ana süreç değişikliklerini yüklemez).
-
-### Discord kendi kendine güncellendi ve Ewog kaybolduysa
-Discord büyük bir güncelleme yaptığında enjeksiyon sıfırlanabilir. Tek yapman gereken:
 ```bash
-cd ~/projects/Ewog   # Windows'ta: cd "$HOME\projects\Ewog"
-pnpm inject
+git clone https://github.com/Gorkem-Taha/Ewog.git ~/projects/Ewog
+cd ~/projects/Ewog
+pnpm install
+pnpm buildStandalone
+pnpm build
 ```
 
-### Eklentiyi kapatmak / ayarını değiştirmek
-**Ayarlar → Ewog → Eklentiler** bölümünde herhangi bir eklentiyi ismine göre (`EDock`, `EArkaPlan`, `EMuzikKontrol`, `ESesKayit` vb.) arayıp dişli simgesinden ayarlarını değiştirebilir veya kapatabilirsin.
+To build the standalone installer binaries:
+
+```bash
+pnpm build:installer
+```
+
+After building, apply via `dist/installer/ewog-setup-linux --install` (for official Discord Desktop) or point `~/.config/ewog/state.json` `"ewogDir"` to `<path>/Ewog/dist` (for Ewog Desktop), then fully restart Discord.
 
 ---
 
-## Geliştirme Komutları
+## 🧩 Featured Plugins & Capabilities
 
-- Tip kontrolü: `pnpm testTsc`
-- Stil / lint kontrolü: `pnpm lint && pnpm lint:intl && pnpm lint:patches`
-- Derleme: `pnpm buildStandalone && pnpm build`
-- Ayrıntılı kurulum özeti: [SETUP.md](./SETUP.md)
+Ewog includes **60 original plugins** in `src/userplugins/`. Core UI, music, voice, wallpaper, recording, and reporting plugins are enabled out of the box and can be toggled or configured under **Settings → Ewog → Plugins**.
+
+### UI & Appearance
+| Plugin | Description |
+| --- | --- |
+| **ServerDock** | Moves the server list into a macOS-style bottom dock with magnification, drag-and-drop folder merging, favorite servers, native Discord context menus, live voice-room hover previews, and a Mark All Read button. |
+| **DirectMessageUI** | Modernized DM sidebar with instant search, `All / Favorites / Unread / Groups` tabs, native context menus, typing indicators, relationship colors, and platform/voice/activity badges. |
+| **ThemePalette** | Top-bar palette switcher with presets (Default, Neon Purple, Night Teal, Dark Obsidian, Dynamic Server Accent, and Chameleon Wallpaper Sync). |
+| **CustomBackground** | Syncs with your Windows/Linux desktop wallpaper or custom `.mp4`, `.webm`, `.gif`, `.png`, `.jpg`, `.webp` files/URLs with blur, dim, playback controls, Chameleon color extraction, and automatic pause when unfocused, streaming, or in Lite Mode. |
+| **HeaderBarUI / ChatInputUI / ChannelListUI / MemberListUI** | Individually customizable frosted-glass header bar (with live ping/voice capsule), floating chat composer, channel quick-search & unread/voice filters, and refreshed member list cards. |
+| **EnhancedRoleStyles** | Renders gradient and holographic role styles across chat mentions, voice lists, reactions, and polls. |
+| **PlatformIndicators** | Displays Desktop, Mobile, Web, Console, and VR status icons next to usernames in chat, member lists, DMs, and profiles. |
+| **UsernameDisplay** | Shows `(@username)` next to display names in chat with configurable friend/blocked/other color coding. |
+| **ActivityIcons** | Displays compact game, Spotify, and stream activity icons next to names with hover detail cards. |
+| **CommandSpotlight** | Press **`Ctrl+Shift+P`** or **`Alt+Space`** to search servers, channels, DMs, and quick actions from a command palette. |
+| **ServerChannelMap** | Lists all accessible channels in the current server grouped by Discord category with type and name filters. |
+
+### Voice, Streaming & Recording
+| Plugin | Description |
+| --- | --- |
+| **VoiceActivityLog** | Live voice log button and per-channel history inside `ReportsHub` recording joins, leaves, moves, camera, screen share, mute/deafen events with timestamps and copyable user IDs. |
+| **ScreenRecorder** | Capture screenshots (**`Alt+Shift+S`** → `Pictures/Ewog` + clipboard) and audio-enabled `.webm` screen recordings (**`Alt+Shift+R`** → `Videos/Ewog`, 30/60 FPS) with independent microphone and system/voice audio toggles and an in-app gallery. |
+| **VoiceIndicators** | Shows a live speaker icon next to users currently in voice across chat, member lists, DMs, profiles, and Friends; hover to see participants or click to jump to the channel without joining. |
+| **VoiceFriendsTracker** | Quiet top-bar counter showing friends currently in voice grouped by server and channel with one-click Go To / Join actions. |
+| **VoiceVolumeMemory** | Adds quick `25%–200%` volume presets to user context menus and automatically remembers per-user voice levels. |
+| **StreamViewers** | Displays live viewer count and viewer avatars above your bottom-left user area while screen sharing. |
+| **ActivityToggle** | One-click activity sharing toggle button next to mute/deafen controls. |
+| **VoiceTimer** | Shows how long each participant has been connected to the voice channel. |
+
+### Performance, Updates & Server Inspection
+| Plugin | Description |
+| --- | --- |
+| **LiteMode** *(off by default)* | Ultra-lightweight Gaming/Low-Spec mode that toggles animations, blur/shadows, animated avatars, role effects, GIFs, and video wallpapers individually, with optional auto-enable when games launch. |
+| **ClientBoost** | Pauses background animations and media automatically when the Discord window loses focus or is hidden. |
+| **PerformanceMonitor** | Live FPS, RAM, and DOM metrics inside `ReportsHub` with per-plugin resource impact tags and quick toggles. |
+| **AutoUpdater** | Checks GitHub Releases automatically and performs SHA-256 verified one-click updates with optional token support for private forks. |
+| **ServerBots** | Inspects all bots in the current server with verified badges, online status, roles, and Administrator/high-permission warnings. |
+| **HiddenChannels** | Reveals locked/hidden channels in the sidebar and opens an inspector showing topic, slowmode, live voice occupants, and allowed/admin/denied roles and users. |
+| **PermissionPreview** | Inspects effective channel and server permissions for roles and members. |
+| **MediaSaver** | Adds right-click Save Image / Save Video / Copy Image at full original resolution on expanded media modals. |
+| **MessageLogger** | Locally preserves deleted messages and edit history inline and in a history modal, with cleanup and styling options. |
+
+### Music & Media
+| Plugin | Description |
+| --- | --- |
+| **MusicControls** | Universal mini-player above your profile area supporting **Spotify Connect**, **Linux MPRIS2**, and **Windows GSMTC** (Spotify, YouTube Music, browsers, VLC, Apple Music, Tidal, etc.), playlist picker, and **LRCLIB live synced karaoke lyrics** with click-to-seek. |
+| **MediaAlbum** | Press **`Ctrl+X`** while hovering over images or videos to save them into local (optionally encrypted) albums. |
+| **MetadataGuard** | Inspects and strips EXIF/XMP metadata from uploaded images and tracks sent attachments locally. |
+
+### Reports, Privacy & Chat Utilities
+| Plugin | Description |
+| --- | --- |
+| **ReportsHub** | Unified local dashboard combining Voice Activity Logs, Performance Monitor, Mentions, Friendships, Watchlist, Profile History, Role Changes, Moderation Radar, Daily Summaries, Media Albums, and Screen Recordings. |
+| **UnifiedSearch / DailySummary / UserSummary** | Cross-report and attachment search, daily activity recaps, and per-user DM/report summaries. |
+| **MentionTracker / WatchlistAlerts / ProfileHistory / RoleChanges / ModerationRadar** | Local tracking for role/user mentions, watchlist voice alerts, avatar/profile changes, role additions/removals, and unfriend/mute/timeout/voice-kick events. |
+| **PrivacyLock / StreamPrivacy** | PIN-protected screen lock with hidden server/DM vault (`PrivacyLock`) and one-click hiding of sensitive DMs, names, avatars, and notifications during screen sharing (`StreamPrivacy`). |
+| **LinkShield / SensitiveDataGuard / EndToEndEncryption** | Risky link/file warnings, pre-send detection for sensitive data (API keys, cards, IDs, IBANs, tokens), and optional end-to-end DM encryption. |
+| **SettingsBackup / AutoBackup / ChatArchive** | Password-protected `.ewogbak` manual & scheduled backups and local HTML chat archiving with attachments. |
+| **FocusMode / NotificationRules / UserNotes** | Timed focus sessions, custom notification filters, and locally stored private user notes. |
+| **TimestampBuilder / MessageTemplates / ReplyThreads / SendConfirmation / UndoSend / TurkishTextFixer** | Dynamic Discord timestamp builder (`🕐` / `/zaman`), reusable message templates, visual reply thread trees, send confirmation prompts, delayed undo-send buffer, and Turkish diacritic restoration. |
+
+---
+
+## 💻 Windows vs. Linux Feature Matrix
+
+| Feature | Linux | Windows 10/11 |
+| --- | --- | --- |
+| All UI, reports, voice, privacy, and chat plugins | Full support | Full support |
+| **MusicControls** (Player + Synced Lyrics) | MPRIS2 (D-Bus) + Spotify Connect + LRCLIB | Windows GSMTC (WinRT) + Spotify Connect + LRCLIB |
+| **CustomBackground** (Desktop Wallpaper + `.mp4`/`.gif`/`.png`) | Caelestia, swww/awww, hyprpaper, mpvpaper, KDE, GNOME, XFCE, feh, nitrogen + custom files | Windows Desktop Wallpaper, Lively Wallpaper, Wallpaper Engine, CachedFiles + custom files |
+| **ScreenRecorder** (`Alt+Shift+S` / `Alt+Shift+R`) | `~/Pictures/Ewog` & `~/Videos/Ewog` | `%USERPROFILE%\Pictures\Ewog` & `%USERPROFILE%\Videos\Ewog` |
+| **MediaAlbum** & **AutoBackup** encryption | System keyring | Windows DPAPI |
+
+> **Platform notes:**
+> - On Windows, the volume slider in `MusicControls` is only available when **Spotify Connect** is active because Windows GSMTC does not expose per-app volume control (playback, seek, shuffle, repeat, player switching, and synced lyrics work across all Windows media players).
+> - On Linux, `MusicControls` uses `gdbus` (pre-installed on most distributions).
+
+---
+
+## 🧪 Development Commands
+
+- Type check: `pnpm testTsc`
+- Lint & checks: `pnpm lint && pnpm lint:intl && pnpm lint:patches`
+- Standalone build: `pnpm buildStandalone`
+- Build installers: `pnpm build:installer`
+- Contributing guide: [CONTRIBUTING.md](./CONTRIBUTING.md)
+- Security policy: [SECURITY.md](./SECURITY.md)
+- Privacy policy: [PRIVACY_POLICY.md](./PRIVACY_POLICY.md)
+
+---
+
+## ⚖️ License & Upstream Attribution
+
+Ewog is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [LICENSE](./LICENSE).
+
+- **Upstream Projects:** Ewog's base client loader, webpack patcher, Electron bootstrap, and internal APIs (`src/api`, `src/webpack`, `src/main`, `src/components`, `src/plugins/_core`, `src/plugins/_api`, `src/ewogplugins/_api`) are derived from **[Equicord](https://github.com/Equicord/Equicord)** and **[Vencord](https://github.com/Vendicated/Vencord)** (both licensed under `GPL-3.0-or-later`). Full copyright and license notices are preserved in [NOTICE](./NOTICE).
+- **Original Works:** All 60 plugins in `src/userplugins/`, custom Ewog themes, the bilingual localization layer, and the Go standalone installer (`installer/`) are original Ewog works.
+- **Additional Notices:** Embedded third-party components (`idb-keyval`, BetterDiscord theme parser, `turkish-deasciifier`) are attributed in [NOTICE](./NOTICE).
+
+---
+
+## 🇹🇷 Türkçe Özet
+
+**Ewog**, **Windows 10/11** ve **Linux** için geliştirilmiş, hız ve gizlilik odaklı, **çift dilli (İngilizce / Türkçe)** açık kaynaklı bir Discord masaüstü istemci modudur.
+
+- **Canlı Dil Değiştirme:** Varsayılan olarak İngilizce açılır; **Ayarlar (⚙️) → Ewog → Language** bölümünden yeniden başlatmaya gerek kalmadan anında **Türkçe** diline geçilebilir.
+- **Tek Dosya Kurucu:** [Releases](https://github.com/Gorkem-Taha/Ewog/releases/latest) sayfasından `EwogSetup.exe` (Windows) veya `ewog-setup-linux` (Linux) indirip **`1`** ile kurabilir, **`2`** ile kaldırabilir veya **`AutoUpdater`** ile tek tıkla SHA-256 doğrulamalı güncelleme alabilirsiniz.
+- **60 Özgün Eklenti:** `ServerDock`, `DirectMessageUI`, `ThemePalette`, `CustomBackground`, `MusicControls` (MPRIS2/GSMTC/Spotify + LRCLIB canlı şarkı sözleri), `VoiceActivityLog`, `ScreenRecorder`, `LiteMode`, `ClientBoost`, `PerformanceMonitor`, `HiddenChannels`, `MessageLogger`, `ReportsHub`, `PrivacyLock`, `StreamPrivacy`, `SettingsBackup`, `TurkishTextFixer` ve daha fazlası dahili olarak gelir.
+- **Lisans & Atıf:** `GPL-3.0-or-later` ([LICENSE](./LICENSE)) ile lisanslanmıştır. Çekirdek yükleyici ve dahili API'ler [Equicord](https://github.com/Equicord/Equicord) ve [Vencord](https://github.com/Vendicated/Vencord) tabanlıdır; tüm atıflar [NOTICE](./NOTICE) dosyasında yer alır.

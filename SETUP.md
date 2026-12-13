@@ -1,54 +1,51 @@
-# Ewog Sıfırdan Kurulum Rehberi (Linux & Windows)
+# Ewog Setup Guide
 
-Bu repo tüm kişisel Ewog eklentilerini (`src/userplugins/`) ve derleme yapılandırmasını içerir. Aşağıdaki tek komutlarla hem **Linux** hem **Windows** üzerinde Ewog + `DC-TEMA` (`OWog.css`) kurulumunu sıfırdan yapabilirsin.
+For full feature overview and plugin list, see [README.md](./README.md).
 
-## Gereksinimler
-- [Git](https://git-scm.com/)
-- [Node.js](https://nodejs.org/) (v20+)
-- [pnpm](https://pnpm.io/) (`npm install -g pnpm` veya `corepack enable`)
+## Option 1 — Standalone Installer (Recommended)
 
----
+Download the latest binary from [GitHub Releases](https://github.com/Gorkem-Taha/Ewog/releases/latest):
 
-## Linux Kurulumu
+- **Windows:** Run `EwogSetup.exe` (or `EwogSetup.exe --update` to update an existing install).
+- **Linux:**
+  ```bash
+  chmod +x ewog-setup-linux
+  ./ewog-setup-linux
+  ```
+  To update an existing installation:
+  ```bash
+  ./ewog-setup-linux --update
+  ```
 
+## Option 2 — Build & Install from Source
+
+Prerequisites: **Node.js 22+**, **pnpm**, and **Git**.
+
+### Linux
 ```bash
-git clone https://github.com/Gorkem-Taha/Ewog.git ~/projects/Ewog
-bash ~/projects/Ewog/scripts/install-ewog.sh
+git clone https://github.com/Gorkem-Taha/Ewog.git
+cd Ewog
+./scripts/install-ewog.sh
 ```
 
-Resmi Discord masaüstü uygulamasına enjekte etmek için:
-```bash
-cd ~/projects/Ewog && pnpm inject
+### Windows (PowerShell)
+```powershell
+git clone https://github.com/Gorkem-Taha/Ewog.git
+cd Ewog
+powershell -ExecutionPolicy Bypass -File .\scripts\install-ewog.ps1
 ```
-Ewog Desktop kullanıyorsan derleme bittikten sonra Ewog Desktop'ı tamamen kapatıp yeniden açman yeterlidir.
+
+## Language Selection (English / Turkish)
+
+Ewog defaults to **English**. To switch to **Türkçe** at any time without restarting:
+
+1. Open Discord **Settings → Ewog**.
+2. Choose **English (Default)** or **Türkçe** in the **Language** selector at the top.
 
 ---
 
-## Windows Kurulumu (PowerShell)
+## Türkçe Kurulum Özeti
 
-```powershell
-git clone https://github.com/Gorkem-Taha/Ewog.git "$HOME\projects\Ewog"
-powershell -ExecutionPolicy Bypass -File "$HOME\projects\Ewog\scripts\install-ewog.ps1"
-```
-
-Discord masaüstü uygulamasına enjekte etmek için:
-```powershell
-cd "$HOME\projects\Ewog"
-pnpm inject
-```
-
-Kurulum sonrasında Discord / Ewog Desktop'ı tamamen kapatıp yeniden aç:
-1. **Ayarlar → Temalar** sekmesinden `OWog.css` temasını etkinleştir.
-2. Tüm varsayılan Ewog arayüz eklentileri (`EDock`, `EDmUi`, `ETemaPaleti`, `EArkaPlan`, `EMuzikKontrol`, `ESesGosterge`, `ESesTakip`, `ESesKisiHafizasi`, `ESesKayit`, `EKonuZamanDamgasi`, `ESpotlight` vb.) otomatik olarak aktif gelir.
-3. Önceki cihazından şifreli yedeğin (`.ewogbak`) varsa **EBackup** üzerinden tek tıkla geri yükleyebilirsin.
-
----
-
-## Çapraz Platform Özellik Notları
-
-| Eklenti | Linux | Windows |
-|---|---|---|
-| `EMuzikKontrol` | MPRIS2 (D-Bus) + Spotify Connect + LRCLIB Şarkı Sözleri | Windows GSMTC (WinRT) + Spotify Connect + LRCLIB Şarkı Sözleri |
-| `EArkaPlan` | Caelestia, swww/awww, hyprpaper, mpvpaper, KDE, GNOME, XFCE, feh + Özel `.mp4`/`.gif`/`.png`/`.jpeg` | Windows Masaüstü Duvar Kağıdı (Kayıt Defteri / TranscodedWallpaper), Lively Wallpaper, Wallpaper Engine + Özel `.mp4`/`.gif`/`.png`/`.jpeg` |
-| `ESesKayit` | Electron `desktopCapturer` (`~/Pictures/Ewog` & `~/Videos/Ewog`) | Electron `desktopCapturer` (`%USERPROFILE%\Pictures\Ewog` & `%USERPROFILE%\Videos\Ewog`) |
-| Diğer tüm eklentiler | Tam destek | Tam destek |
+- **Windows:** Son sürümden `EwogSetup.exe` dosyasını indirip çalıştır (`--update` ile güncelleme).
+- **Linux:** `chmod +x ewog-setup-linux && ./ewog-setup-linux` (güncellemek için `--update`).
+- **Dil Seçimi:** Discord **Ayarlar → Ewog → Language / Dil** alanından anında **İngilizce** veya **Türkçe** seçebilirsin.

@@ -1,3 +1,4 @@
+import { getLocalizedSettingDescription, getLocalizedSettingLabel, useEwogLanguage } from "@api/EwogI18n";
 import { Text } from "@components/Text";
 import { classNameFactory } from "@utils/css";
 import { classes } from "@utils/misc";
@@ -40,19 +41,24 @@ export function resolveError(isValidResult: boolean | string) {
 interface SettingsSectionProps extends PropsWithChildren {
     name?: string;
     id: string;
+    pluginName?: string;
     description: string;
     error?: string | null;
     inlineSetting?: boolean;
     tag?: "label" | "div";
 }
 
-export function SettingsSection({ tag: Tag = "div", name, id, description, error, inlineSetting, children }: SettingsSectionProps) {
+export function SettingsSection({ tag: Tag = "div", name, id, pluginName, description, error, inlineSetting, children }: SettingsSectionProps) {
+    const lang = useEwogLanguage();
+    const localizedLabel = getLocalizedSettingLabel(pluginName, id, name, lang);
+    const localizedDesc = getLocalizedSettingDescription(pluginName, id, description, lang);
+
     return (
         <Tag className={cl("section")}>
             <div className={classes(cl("content"), inlineSetting && cl("inline"))}>
                 <div className={cl("label")}>
-                    <Text className={cl("title")} size="md" weight="medium">{name ?? wordsToTitle(wordsFromCamel(id))}</Text>
-                    {description && <Text className={cl("description")} size="sm">{description}</Text>}
+                    <Text className={cl("title")} size="md" weight="medium">{localizedLabel ?? wordsToTitle(wordsFromCamel(id))}</Text>
+                    {localizedDesc && <Text className={cl("description")} size="sm">{localizedDesc}</Text>}
                 </div>
                 {children}
             </div>

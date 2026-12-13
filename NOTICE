@@ -1,0 +1,56 @@
+Ewog — License & Third-Party Attribution Notice
+===============================================
+
+License
+-------
+Ewog is free and open-source software licensed under the GNU General Public
+License v3.0 or later (SPDX: GPL-3.0-or-later). See the LICENSE file in the
+repository root for the full license text.
+
+Upstream Attribution (Equicord & Vencord)
+-----------------------------------------
+Ewog's base client loader, webpack patcher, Electron main-process bootstrap,
+and internal plugin/settings APIs — specifically:
+
+  - src/api/
+  - src/webpack/
+  - src/main/
+  - src/components/
+  - src/plugins/_core/
+  - src/plugins/_api/
+  - src/ewogplugins/_api/
+
+are derived from Equicord (https://github.com/Equicord/Equicord) and Vencord
+(https://github.com/Vendicated/Vencord), both of which are licensed under the
+GNU General Public License v3.0 or later (GPL-3.0-or-later).
+
+All upstream copyright and GPL-3.0-or-later license obligations are preserved
+in full. Ewog is distributed under the same GPL-3.0-or-later license in
+compliance with upstream terms.
+
+Original Ewog Works
+-------------------
+The following components in this repository are original works developed for
+Ewog (licensed under GPL-3.0-or-later as part of this distribution):
+
+  - All 60 plugins in src/userplugins/
+  - Custom Ewog themes (e.g., OWog.css / DC-TEMA)
+  - The standalone Go installer in installer/
+  - Bilingual English/Turkish localization layer (src/api/EwogI18n.ts,
+    src/api/ewogLocaleTr.ts)
+
+Embedded Third-Party Components
+-------------------------------
+  - src/api/DataStore/
+    Contains code derived from idb-keyval, licensed under the Apache License
+    2.0 (see src/api/DataStore/LICENSE).
+
+  - src/main/themes/
+    Contains theme metadata parsing utilities derived from BetterDiscord,
+    licensed under the Apache License 2.0 (see src/main/themes/LICENSE).
+
+  - src/userplugins/turkishTextFixer/
+    Uses the Turkish deasciifier pattern tables and algorithm derived from
+    Deniz Yuret's Emacs Turkish Extension, ported to JavaScript by Mustafa
+    Emre Acer and published as turkish-deasciifier by Ustun Ozgur under the
+    ISC License (see src/userplugins/turkishTextFixer/NOTICE.md).
