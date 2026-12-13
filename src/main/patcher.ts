@@ -1,10 +1,11 @@
 import { onceDefined } from "@shared/onceDefined";
 import electron, { app, BrowserWindowConstructorOptions, Menu } from "electron";
+import { rm } from "fs/promises";
 import { dirname, join } from "path";
 
 import { RendererSettings } from "./settings";
 import { patchTrayMenu } from "./trayMenu";
-import { IS_VANILLA } from "./utils/constants";
+import { DATA_DIR, IS_VANILLA } from "./utils/constants";
 
 console.log("[Ewog] Starting up...");
 
@@ -47,6 +48,10 @@ if (!IS_VANILLA) {
             console.warn("[Ewog] Failed to apply memory/GPU performance flags", err);
         }
     }
+
+    // LocalAI was removed in v1.17.4; delete the encrypted API key it may have left behind.
+    rm(join(DATA_DIR, "ewog-localai-secret.enc"), { force: true })
+        .catch(err => console.warn("[Ewog] Failed to remove the old LocalAI key file", err));
 
     patchTrayMenu();
 

@@ -569,14 +569,6 @@ const RESOURCE_PROFILES: Record<string, BilingualResourceProfile> = {
             "Yalnızca etkin kurallar için olay tetikleyicilerini ve hafif bir 30 sn saat kontrolünü çalıştırır."
         ]
     },
-    LocalAI: {
-        tier: 1,
-        tags: ["Network/IPC"],
-        reason: [
-            "Sends requests to your local Ollama/LM Studio or API strictly on demand when clicked.",
-            "Yalnızca sen tıkladığında yerel Ollama/LM Studio sunucuna veya API'ye istek gönderir."
-        ]
-    },
     ModCommandCenter: {
         tier: 1,
         tags: ["CPU", "Network/IPC"],

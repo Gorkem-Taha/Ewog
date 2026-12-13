@@ -1,6 +1,6 @@
 # Ewog
 
-Ewog is a Discord desktop client mod for Windows 10/11 and Linux, built on the Equicord/Vencord loader. It adds 87 plugins of its own, a redesigned interface, local activity reports, and an English/Turkish UI you can switch without restarting.
+Ewog is a Discord desktop client mod for Windows 10/11 and Linux, built on the Equicord/Vencord loader. It adds 86 plugins of its own, a redesigned interface, local activity reports, and an English/Turkish UI you can switch without restarting.
 
 [Download](https://github.com/Gorkem-Taha/Ewog/releases/latest) · [Install](#install) · [Plugins](#plugins) · [Privacy](#privacy-and-network-access) · [Build from source](#build-from-source) · [Türkçe](#türkçe)
 
@@ -19,7 +19,7 @@ Ewog starts in English. To change the language, open **Settings → Ewog → Lan
 
 ## Install
 
-Download the installer from the [latest release](https://github.com/Gorkem-Taha/Ewog/releases/latest). It contains Ewog, all 87 plugins, and the OWog theme, so you do not need Git or Node.js. The installer's own menu is currently in Turkish; the option numbers are explained below.
+Download the installer from the [latest release](https://github.com/Gorkem-Taha/Ewog/releases/latest). It contains Ewog, all 86 plugins, and the OWog theme, so you do not need Git or Node.js. The installer's own menu is currently in Turkish; the option numbers are explained below.
 
 **Windows 10/11:** run `EwogSetup.exe`. If SmartScreen appears, choose **More info → Run anyway**.
 
@@ -47,7 +47,7 @@ The installer closes Discord, installs Ewog, and enables the theme. After that, 
 
 ## Plugins
 
-All 87 plugins live in `src/userplugins/` and can be turned on, off, or configured in **Settings → Ewog → Plugins**. The **Default** column shows the state on a fresh install. `ReportsHub` is enabled automatically by the plugins that depend on it.
+All 86 plugins live in `src/userplugins/` and can be turned on, off, or configured in **Settings → Ewog → Plugins**. The **Default** column shows the state on a fresh install. `ReportsHub` is enabled automatically by the plugins that depend on it.
 
 <details>
 <summary><b>Performance, client, and inspection</b> (11)</summary>
@@ -118,7 +118,7 @@ All 87 plugins live in `src/userplugins/` and can be turned on, off, or configur
 </details>
 
 <details>
-<summary><b>Reports, moderation, and chat tools</b> (16)</summary>
+<summary><b>Reports, moderation, and chat tools</b> (15)</summary>
 
 | Plugin | Default | Description |
 | --- | :---: | --- |
@@ -127,7 +127,6 @@ All 87 plugins live in `src/userplugins/` and can be turned on, off, or configur
 | **QuickTranslate** | On | Translates messages and your own drafts with Google Translate when you click the button. |
 | **MessageBookmarks** | On | Saves messages with titles, tags, and notes. |
 | **MessageReminders** | On | Sets reminders for messages, using presets or a custom time. |
-| **LocalAI** | On | Summarizes chats and answers questions through Ollama, LM Studio, or an OpenAI-compatible API you configure. |
 | **EwogAutomations** | On | Runs rules based on games, voice, streams, watchlists, or schedules. |
 | **ModCommandCenter** | On | Adds an audit log viewer, alt-account and raid warnings, and a role permission matrix. |
 | **CacheInspector** | On | Shows local storage used by plugins and media folders, with cleanup actions. |
@@ -211,18 +210,17 @@ Ewog does not collect telemetry and has no server of its own. Reports, logs, and
 | LRCLIB | When the lyrics panel is open | Track title, artist, album, and duration |
 | Google Translate | When you translate a message or draft | The text being translated |
 | Spotify | When you use `MusicControls` with a linked account | Playback and playlist requests |
-| Your AI provider | When you use `LocalAI` | The selected messages and your prompt. The default address is on your own computer. |
 | Addresses you add | When you use an online theme or background URL | A request for that file |
 
 Plugins also request data from Discord itself using your account, for example to load message history or mutual servers.
 
 `AutoUpdater` only accepts updates from `Gorkem-Taha/Ewog`. Its optional GitHub token does not change the source; it only raises GitHub's API rate limit. If you maintain a fork, use the installer's `--update --repo owner/name` option instead.
 
-API keys and tokens for `LocalAI` and `AutoUpdater`, and the remembered `AutoBackup` password, are encrypted with Windows DPAPI or your Linux keyring.
+The `AutoUpdater` GitHub token and the remembered `AutoBackup` password are encrypted with Windows DPAPI or your Linux keyring.
 
 ## Platform differences
 
-All 87 plugins work on Windows and Linux. These features use different system integrations:
+All 86 plugins work on Windows and Linux. These features use different system integrations:
 
 | Feature | Linux | Windows 10/11 |
 | --- | --- | --- |
@@ -268,7 +266,7 @@ Developed by [Görkem Taha (OWog)](https://owog.dev).
 
 ## Türkçe
 
-Ewog, Windows 10/11 ve Linux için geliştirilmiş bir Discord masaüstü istemci modudur. Equicord/Vencord altyapısını kullanır; üzerine 87 özgün eklenti, yenilenmiş bir arayüz, bilgisayarında tutulan raporlar ve yeniden başlatmadan değiştirilebilen İngilizce/Türkçe dil desteği ekler.
+Ewog, Windows 10/11 ve Linux için geliştirilmiş bir Discord masaüstü istemci modudur. Equicord/Vencord altyapısını kullanır; üzerine 86 özgün eklenti, yenilenmiş bir arayüz, bilgisayarında tutulan raporlar ve yeniden başlatmadan değiştirilebilen İngilizce/Türkçe dil desteği ekler.
 
 > [!WARNING]
 > Ewog resmî bir Discord ürünü değildir; Discord ile bağlantısı yoktur ve Discord tarafından onaylanmamıştır. Discord istemcisini değiştirmek [Discord Hizmet Koşulları'na](https://discord.com/terms) aykırıdır. `HiddenChannels`, `MessageLogger` ve `VoiceFollow` gibi eklentiler ek risk taşıyabilir. Kullanım sorumluluğu sana aittir.
@@ -309,14 +307,14 @@ Ewog telemetri toplamaz ve kendine ait bir sunucusu yoktur. Raporlar ve istatist
 - Kurulumla etkinleşen OWog teması, stil dosyalarını ClearVision'dan (GitHub Pages), arka plan görselini Imgur'dan yükler.
 - Şarkı sözü paneli açıkken parça bilgileri LRCLIB'e gönderilir.
 - Çeviri düğmesine bastığında ilgili metin Google Translate'e gönderilir.
-- Spotify denetimleri Spotify'a, `LocalAI` ise senin ayarladığın adrese bağlanır. `LocalAI` varsayılan olarak kendi bilgisayarındaki adresi kullanır.
+- Spotify denetimleri Spotify'a bağlanır.
 - Eklediğin çevrim içi temalar ve arka planlar kendi adreslerinden yüklenir.
 
 Eklentiler ayrıca mesaj geçmişi veya ortak sunucular gibi verileri senin hesabınla Discord'dan ister.
 
 `AutoUpdater` yalnızca resmî `Gorkem-Taha/Ewog` deposundan güncelleme kabul eder. İsteğe bağlı GitHub anahtarı bu kaynağı değiştirmez, yalnızca GitHub API istek limitini yükseltir. Kendi fork'unu kullanıyorsan kurulum aracını `--update --repo sahip/depo` ile çalıştırabilirsin.
 
-`LocalAI` ve `AutoUpdater` için girilen API anahtarları ve hassas veriler, Windows DPAPI veya Linux anahtarlığıyla şifrelenir.
+`AutoUpdater` için girilen GitHub anahtarı ve `AutoBackup`'ın hatırladığı parola, Windows DPAPI veya Linux anahtarlığıyla şifrelenir.
 
 ### Lisans
 

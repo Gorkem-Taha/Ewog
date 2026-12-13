@@ -958,32 +958,6 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
         name: "Ewog Otomasyonları",
         description: "Ewog eklentilerini birbirine bağlayan görsel yerel Eğer-Bu-Olsa-Bunu-Yap otomasyon motoru (Oyun Modu kombosu, Gece Sessiz Modu, Ses tetikleyicileri ve İzleme Listesi uyarıları)."
     },
-    LocalAI: {
-        name: "Yerel Yapay Zeka (LocalAI)",
-        description: "Kendi yerel Ollama / LM Studio sunucun veya isteğe bağlı OpenAI uyumlu API anahtarınla çalışan gizlilik odaklı sohbet özetleyici ve mesaj asistanı.",
-        settings: {
-            provider: {
-                description: "Yapay zeka istekleri için kullanılacak yerel sunucu veya OpenAI uyumlu API sağlayıcısı.",
-                options: {
-                    ollama: "Ollama (Yerel — http://127.0.0.1:11434)",
-                    lmstudio: "LM Studio (Yerel — http://127.0.0.1:1234)",
-                    "openai-compat": "Özel OpenAI Uyumlu API"
-                }
-            },
-            endpointUrl: { description: "Ollama, LM Studio veya özel OpenAI uyumlu API için temel adres (http:// veya https://)." },
-            model: { description: "Sunucudan istenecek model adı (ör. llama3.2, qwen2.5, gemma3 veya gpt-4o-mini)." },
-            apiKey: { description: "İsteğe bağlı API anahtarı; doluysa Authorization Bearer başlığı olarak gönderilir." },
-            summaryMessageCount: { description: "Özetlenecek son kanal mesajı sayısı." },
-            responseLanguage: {
-                description: "LocalAI'ın özet ve yanıtları yazarken kullanacağı dil.",
-                options: {
-                    "auto-ewog": "Ewog Dilini Takip Et (EN / TR)",
-                    tr: "Türkçe",
-                    en: "İngilizce"
-                }
-            }
-        }
-    },
     ModCommandCenter: {
         name: "Moderasyon Komuta Merkezi",
         description: "Raporlar Merkezi içinde canlı Denetim Kaydı görüntüleyici, Sahte/Yan Hesap risk tarayıcı, baskın uyarıları ve Rol & Tehlikeli Yetki matrisi sunar.",

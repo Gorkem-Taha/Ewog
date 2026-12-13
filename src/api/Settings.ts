@@ -192,15 +192,21 @@ export const EWOG_PLUGIN_RENAMES: ReadonlyArray<readonly [string, string]> = [
     ["StreamViewers", "EYayinIzleyiciler"]
 ];
 
-let migratedLegacyNames = false;
+let settingsMigrated = false;
 for (const [newName, oldName] of EWOG_PLUGIN_RENAMES) {
     if (settings.plugins && oldName in settings.plugins && !(newName in settings.plugins)) {
         settings.plugins[newName] = settings.plugins[oldName];
         delete settings.plugins[oldName];
-        migratedLegacyNames = true;
+        settingsMigrated = true;
     }
 }
-if (migratedLegacyNames && !IS_REPORTER) {
+
+// LocalAI was removed in v1.17.4; drop its leftover settings, which may include a plaintext API key.
+if (settings.plugins && "LocalAI" in settings.plugins) {
+    delete settings.plugins.LocalAI;
+    settingsMigrated = true;
+}
+if (settingsMigrated && !IS_REPORTER) {
     EwogNative.settings.set(settings);
 }
 
