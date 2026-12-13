@@ -92,7 +92,7 @@ const settings = definePluginSettings({
     },
     autoPauseOnStream: {
         type: OptionType.BOOLEAN,
-        description: "Automatically pause video and GPU shader backgrounds while streaming or screen sharing.",
+        description: "Automatically pause video and GPU shader backgrounds while streaming, screen sharing, or watching a live stream.",
         default: true
     },
     desktopSyncIntervalSec: {
@@ -844,7 +844,10 @@ function onSleepChanged(event: Event) {
 function useIsStreaming(): boolean {
     return useStateFromStores(
         [ApplicationStreamingStore],
-        () => Boolean(ApplicationStreamingStore?.getCurrentUserActiveStream?.())
+        () => Boolean(
+            ApplicationStreamingStore?.getCurrentUserActiveStream?.()
+            || (ApplicationStreamingStore?.getAllActiveStreams?.()?.length ?? 0) > 0
+        )
     );
 }
 

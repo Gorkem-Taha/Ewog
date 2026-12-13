@@ -65,10 +65,13 @@ interface DiagnosticsSnapshot {
     audioCodec: string | null;
     audioBitrateKbps: number | null;
     videoCodec: string | null;
+    videoDecoder: string | null;
     videoBitrateKbps: number | null;
     videoWidth: number | null;
     videoHeight: number | null;
     videoFps: number | null;
+    videoFramesDropped: number | null;
+    videoFreezeCount: number | null;
     hostname: string;
     state: string;
     quality: RTCConnectionQuality | "";
@@ -101,6 +104,9 @@ interface RawStatEntry {
     frameWidth?: unknown;
     frameHeight?: unknown;
     framesPerSecond?: unknown;
+    decoderImplementation?: unknown;
+    framesDropped?: unknown;
+    freezeCount?: unknown;
 }
 
 type RTCPeerConnectionCtor = typeof window.RTCPeerConnection;
@@ -307,10 +313,14 @@ async function collectDiagnostics(prev: PrevCounters | null): Promise<{ snapshot
 
     const audioCodecs = new Set<string>();
     const videoCodecs = new Set<string>();
+    const videoDecoders = new Set<string>();
     let bestVideoPixels = 0;
     let bestVideoWidth: number | null = null;
     let bestVideoHeight: number | null = null;
     let bestVideoFps: number | null = null;
+    let totalVideoFramesDropped = 0;
+    let totalVideoFreezeCount = 0;
+    let hasVideoDropStats = false;
 
     for (const pc of peers) {
         let report: RTCStatsReport;
@@ -396,6 +406,20 @@ async function collectDiagnostics(prev: PrevCounters | null): Promise<{ snapshot
                 const width = readNum(entry.frameWidth);
                 const height = readNum(entry.frameHeight);
                 const fps = readNum(entry.framesPerSecond);
+                const decoderImpl = readStr(entry.decoderImplementation);
+                if (decoderImpl && isActiveMedia) {
+                    videoDecoders.add(decoderImpl);
+                }
+                const dropped = readNum(entry.framesDropped);
+                if (dropped !== null && dropped >= 0) {
+                    totalVideoFramesDropped += Math.round(dropped);
+                    hasVideoDropStats = true;
+                }
+                const freezes = readNum(entry.freezeCount);
+                if (freezes !== null && freezes >= 0) {
+                    totalVideoFreezeCount += Math.round(freezes);
+                    hasVideoDropStats = true;
+                }
                 if (width !== null && height !== null && width > 0 && height > 0) {
                     const pixels = width * height;
                     if (pixels >= bestVideoPixels) {
@@ -501,10 +525,13 @@ async function collectDiagnostics(prev: PrevCounters | null): Promise<{ snapshot
         audioCodec: audioCodecs.size > 0 ? Array.from(audioCodecs).join(" / ") : null,
         audioBitrateKbps,
         videoCodec: videoCodecs.size > 0 ? Array.from(videoCodecs).join(" / ") : null,
+        videoDecoder: videoDecoders.size > 0 ? Array.from(videoDecoders).join(" / ") : null,
         videoBitrateKbps,
         videoWidth: bestVideoWidth,
         videoHeight: bestVideoHeight,
         videoFps: bestVideoFps,
+        videoFramesDropped: hasVideoDropStats ? totalVideoFramesDropped : null,
+        videoFreezeCount: hasVideoDropStats ? totalVideoFreezeCount : null,
         hostname,
         state,
         quality,
@@ -681,10 +708,13 @@ const VoiceNetLabPopover = ErrorBoundary.wrap(({ anchorRect, channelId, guildId,
         audioCodec: null,
         audioBitrateKbps: null,
         videoCodec: null,
+        videoDecoder: null,
         videoBitrateKbps: null,
         videoWidth: null,
         videoHeight: null,
         videoFps: null,
+        videoFramesDropped: null,
+        videoFreezeCount: null,
         hostname: RTCConnectionStore?.getHostname?.() ?? "",
         state: RTCConnectionStore?.getState?.() ?? "",
         quality: RTCConnectionStore?.getQuality?.() ?? "",
@@ -842,8 +872,8 @@ const VoiceNetLabPopover = ErrorBoundary.wrap(({ anchorRect, channelId, guildId,
             `Packet Loss: ${snapshot.packetLossPct !== null ? `${snapshot.packetLossPct.toFixed(2)}%` : "N/A"}`,
             `Jitter: ${snapshot.jitterMs !== null ? `${snapshot.jitterMs.toFixed(1)} ms` : "N/A"}`,
             `Audio: ${snapshot.audioCodec ?? "N/A"} @ ${formatBitrate(snapshot.audioBitrateKbps)}`,
-            `Video: ${snapshot.videoCodec ?? "Idle"} @ ${formatBitrate(snapshot.videoBitrateKbps)}`,
-            `Stream: ${streamDisplay}`
+            `Video: ${snapshot.videoCodec ?? "Idle"}${snapshot.videoDecoder ? ` (${snapshot.videoDecoder})` : ""} @ ${formatBitrate(snapshot.videoBitrateKbps)}`,
+            `Stream: ${streamDisplay}${snapshot.videoFramesDropped !== null ? ` | Dropped: ${snapshot.videoFramesDropped} / Freezes: ${snapshot.videoFreezeCount ?? 0}` : ""}`
         ];
 
         void copyWithToast(
@@ -926,13 +956,13 @@ const VoiceNetLabPopover = ErrorBoundary.wrap(({ anchorRect, channelId, guildId,
 
                 <div className={cl("tile")}>
                     <span className={cl("tile-lbl")}>{t("Video Codec & Bitrate", "Video Kodeği ve Bit Hızı", lang)}</span>
-                    <span className={cl("tile-val")}>
+                    <span className={cl("tile-val")} title={snapshot.videoDecoder ?? undefined}>
                         {snapshot.videoCodec ?? t("Idle", "Boşta", lang)}
                     </span>
                     <span className={cl("tile-sub")}>
                         {snapshot.videoBitrateKbps !== null && snapshot.videoBitrateKbps > 0
-                            ? formatBitrate(snapshot.videoBitrateKbps)
-                            : t("No active stream", "Aktif yayın yok", lang)}
+                            ? `${formatBitrate(snapshot.videoBitrateKbps)}${snapshot.videoDecoder ? ` • ${snapshot.videoDecoder}` : ""}`
+                            : snapshot.videoDecoder ?? t("No active stream", "Aktif yayın yok", lang)}
                     </span>
                 </div>
 
@@ -942,9 +972,15 @@ const VoiceNetLabPopover = ErrorBoundary.wrap(({ anchorRect, channelId, guildId,
                         {streamDisplay}
                     </span>
                     <span className={cl("tile-sub")}>
-                        {snapshot.videoWidth !== null
-                            ? t("Active video track", "Aktif video akışı", lang)
-                            : t("Waiting for video", "Video bekleniyor", lang)}
+                        {snapshot.videoFramesDropped !== null && (snapshot.videoFramesDropped > 0 || (snapshot.videoFreezeCount ?? 0) > 0)
+                            ? t(
+                                `Dropped ${snapshot.videoFramesDropped} • Freeze ${snapshot.videoFreezeCount ?? 0}`,
+                                `Düşen ${snapshot.videoFramesDropped} • Donma ${snapshot.videoFreezeCount ?? 0}`,
+                                lang
+                            )
+                            : snapshot.videoWidth !== null
+                                ? t("Active video track", "Aktif video akışı", lang)
+                                : t("Waiting for video", "Video bekleniyor", lang)}
                     </span>
                 </div>
             </div>

@@ -110,7 +110,6 @@ const SCAN_DEBOUNCE_MS = 120;
 const FOLLOWUP_SCAN_MS = 600;
 
 let audioCtx: AudioContext | null = null;
-let observer: MutationObserver | null = null;
 let playListenerActive = false;
 let scanTimer: ReturnType<typeof setTimeout> | undefined;
 let followupTimer: ReturnType<typeof setTimeout> | undefined;
@@ -307,12 +306,6 @@ function scheduleScan() {
     }, SCAN_DEBOUNCE_MS);
 }
 
-function nodeHasAudio(node: Node): boolean {
-    if (node instanceof HTMLAudioElement) return true;
-    if (node instanceof Element) return node.querySelector("audio") !== null;
-    return false;
-}
-
 function handleDocumentAudioPlay(e: Event) {
     if (!isProcessingEnabled()) return;
     const { target } = e;
@@ -325,31 +318,19 @@ function handleDocumentAudioPlay(e: Event) {
     attachElement(target, ctx);
 }
 
+function handleDocumentAudioEnded(e: Event) {
+    const { target } = e;
+    if (!(target instanceof HTMLAudioElement)) return;
+    if (!trackedElements.has(target)) return;
+    scheduleScan();
+}
+
 function startObserving() {
     if (!playListenerActive) {
         document.addEventListener("play", handleDocumentAudioPlay, true);
+        document.addEventListener("ended", handleDocumentAudioEnded, true);
+        document.addEventListener("emptied", handleDocumentAudioEnded, true);
         playListenerActive = true;
-    }
-
-    if (!observer && document.body) {
-        observer = new MutationObserver(mutations => {
-            if (!isProcessingEnabled()) return;
-            for (const mutation of mutations) {
-                for (const node of mutation.addedNodes) {
-                    if (nodeHasAudio(node)) {
-                        scheduleScan();
-                        return;
-                    }
-                }
-                for (const node of mutation.removedNodes) {
-                    if (nodeHasAudio(node)) {
-                        scheduleScan();
-                        return;
-                    }
-                }
-            }
-        });
-        observer.observe(document.body, { childList: true, subtree: true });
     }
 
     scanAudioElements();
@@ -362,12 +343,10 @@ function startObserving() {
 }
 
 function stopObserving() {
-    if (observer) {
-        observer.disconnect();
-        observer = null;
-    }
     if (playListenerActive) {
         document.removeEventListener("play", handleDocumentAudioPlay, true);
+        document.removeEventListener("ended", handleDocumentAudioEnded, true);
+        document.removeEventListener("emptied", handleDocumentAudioEnded, true);
         playListenerActive = false;
     }
     if (scanTimer !== undefined) {
