@@ -191,8 +191,12 @@ All 80 original plugins live in `src/userplugins/` and can be enabled, disabled,
 | **VoiceSessionStats** | On | Measures real speaking time per participant (`SPEAKING` events), turn counts, mute durations, and Silent/Ghost viewers in voice calls with a 50-session history browser. |
 | **NitroBoostTracker** | On | Read-only dashboard for active Nitro renewal, server boosts, next boost badge milestone countdown, transfer cooldowns, gift inventory, and maskable spend summary. |
 | **ActivityHistory** | On | Passively records your and your friends' game playtime (7d / 30d / all-time) and Spotify artists/tracks to build playtime charts and friend **Music Taste Match (%)** cards. |
-| **PrivacyLock** | Off | PIN lock on startup/idle/minimize (`Ctrl+L`), automatic voice mute/deafen on lock, notification redaction, and a hidden server/DM vault. |
-| **StreamPrivacy** | On | One-click streaming privacy mode that blurs/hides DMs, names, avatars, and notifications while sharing your screen. |
+
+### 6. Privacy, Encryption, Backups & Productivity
+| Plugin | Default | Description |
+| --- | :---: | --- |
+| **PrivacyLock** | Off | PIN lock on startup/idle/minimize/OS lock (`Ctrl+L`, persistent brute-force backoff, 600k PBKDF2), automatic voice mute/deafen on lock, notification redaction, and a hidden server/DM vault honored across all Data Lab & ReportsHub views. |
+| **StreamPrivacy** | On | One-click streaming privacy mode (`Alt+Shift+Y`) that cleanly blurs DMs, names, avatars, voice participants, chat messages, and servers in place with adjustable blur strength (4–20 px) and optional hover-unblur. |
 | **LinkShield** | Off | Warns on disguised phishing links, shorteners, and risky file extensions; optional stranger DM link quarantine. |
 | **SensitiveDataGuard** | Off | Pre-send scanner that warns before sending credit cards, IBANs, national IDs, passwords, or API tokens. |
 | **MetadataGuard** | Off | Detects and strips hidden EXIF/GPS/device metadata from uploaded photos and videos. |
@@ -208,12 +212,13 @@ All 80 original plugins live in `src/userplugins/` and can be enabled, disabled,
 
 | Capability | Linux | Windows 10/11 |
 | --- | --- | --- |
-| All 80 UI, performance, voice, privacy, and chat plugins | Full support | Full support |
+| All 87 UI, Data Lab, performance, voice, privacy, and chat plugins | Full support | Full support |
 | **CustomBackground** WebGL GPU Aurora Shader | WebGL1 (~5 MB VRAM) | WebGL1 (~5 MB VRAM) |
 | **CustomBackground** Desktop Wallpaper Sync | Caelestia, swww/awww, hyprpaper, mpvpaper, KDE, GNOME, XFCE, feh, nitrogen | Windows Wallpaper, Lively Wallpaper, Wallpaper Engine, CachedFiles |
 | **MusicControls** (Player + Synced Lyrics) | MPRIS2 (`gdbus`) + Spotify Connect + LRCLIB | Windows GSMTC (WinRT) + Spotify Connect + LRCLIB |
 | **ScreenRecorder** (`Alt+Shift+S` / `Alt+Shift+R`) | `~/Pictures/Ewog` & `~/Videos/Ewog` | `%USERPROFILE%\Pictures\Ewog` & `%USERPROFILE%\Videos\Ewog` |
-| **MediaAlbum** & **AutoBackup** Key Storage | System keyring | Windows DPAPI |
+| **PrivacyLock** System Lock Detection | `powerMonitor` + Linux lockscreens | Native Windows `Win+L` (`powerMonitor`) |
+| **Encrypted Secrets** (`LocalAI`, `AutoUpdater`, `AutoBackup`, `MediaAlbum`) | System keyring (`safeStorage`) | Windows DPAPI (`safeStorage`) |
 
 > **Platform notes:**
 > - On Windows, the volume slider inside `MusicControls` is shown when **Spotify Connect** is active (Windows GSMTC does not expose per-app volume control; playback, seek, shuffle, repeat, player switching, and synced lyrics work across all Windows media players).
@@ -239,7 +244,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md), [SECURITY.md](./SECURITY.md), and [SET
 Ewog is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [LICENSE](./LICENSE).
 
 - **Upstream Projects:** Ewog's base client loader, webpack patcher, Electron bootstrap, and internal APIs (`src/api`, `src/webpack`, `src/main`, `src/components`, `src/plugins/_core`, `src/plugins/_api`, `src/ewogplugins/_api`) are derived from **[Equicord](https://github.com/Equicord/Equicord)** and **[Vencord](https://github.com/Vendicated/Vencord)** (both `GPL-3.0-or-later`). Full copyright and license notices are preserved in [NOTICE](./NOTICE).
-- **Original Works:** All 80 plugins in `src/userplugins/`, custom Ewog themes, the bilingual localization engine (`EwogI18n`), and the standalone Go installer (`installer/`) are original Ewog works.
+- **Original Works:** All 87 plugins in `src/userplugins/`, custom Ewog themes, the bilingual localization engine (`EwogI18n`), and the standalone Go installer (`installer/`) are original Ewog works.
 - **Additional Notices:** Embedded third-party libraries (`idb-keyval`, BetterDiscord theme parser, `turkish-deasciifier`) are documented in [NOTICE](./NOTICE).
 
 ---
@@ -254,7 +259,10 @@ Ewog is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-
 3. **Dil Değiştirme:** Ewog varsayılan olarak **İngilizce** açılır. **Ayarlar (⚙️) → Ewog → Language** alanından yeniden başlatmaya gerek kalmadan anında **Türkçe**'ye geçebilirsin.
 
 ### Öne Çıkan Yenilikler
-- **87 Temiz İsimli Özgün Eklenti:** `AccountGuard`, `AffinityRadar`, `DataPackageWrapped`, `ServerPulse`, `ChatAnalytics`, `ServerChangelog`, `VoiceSessionStats`, `NitroBoostTracker`, `ActivityHistory`, `VoiceNetLab`, `VoiceAudioDSP`, `EwogAutomations`, `LocalAI`, `ModCommandCenter`, `CacheInspector`, `UserIntel`, `FriendsManager`, `VoiceFollow`, `VoiceSlotWatcher`, `MessageBookmarks`, `MessageReminders`, `QuickTranslate`, `ImageZoom`, `BiggerStreamPreview`, `CustomSounds`, `QuickStatusPresets`, `FriendsSince`, `ServerDock`, `DirectMessageUI`, `ReportsHub`, `CustomBackground`, `ClientBoost`, `LiteMode`, `HiddenChannels`, `MediaSaver`, `VoiceActivityLog`, `MusicControls`, `ScreenRecorder`, `PerformanceMonitor`, `PrivacyLock` ve daha fazlası.
+- **87 Temiz İsimli Özgün Eklenti (Windows 10/11 & Linux Tam Uyumlu):** `AccountGuard`, `AffinityRadar`, `DataPackageWrapped`, `ServerPulse`, `ChatAnalytics`, `ServerChangelog`, `VoiceSessionStats`, `NitroBoostTracker`, `ActivityHistory`, `VoiceNetLab`, `VoiceAudioDSP`, `EwogAutomations`, `LocalAI`, `ModCommandCenter`, `CacheInspector`, `UserIntel`, `FriendsManager`, `VoiceFollow`, `VoiceSlotWatcher`, `MessageBookmarks`, `MessageReminders`, `QuickTranslate`, `ImageZoom`, `BiggerStreamPreview`, `CustomSounds`, `QuickStatusPresets`, `FriendsSince`, `ServerDock`, `DirectMessageUI`, `ReportsHub`, `CustomBackground`, `ClientBoost`, `LiteMode`, `HiddenChannels`, `MediaSaver`, `VoiceActivityLog`, `MusicControls`, `ScreenRecorder`, `PerformanceMonitor`, `PrivacyLock` ve daha fazlası.
+- **Discord Veri Laboratuvarı (`Ewog Raporları`):** Yakınlık ve İlişki Skoru (`AffinityRadar`), %100 yerel `package.zip` Wrapped analizörü (`DataPackageWrapped`), canlı Sunucu Nabzı & Oyun Lobisi (`ServerPulse`), Sohbet & DM Analitiği (`ChatAnalytics`), Sessiz Sunucu Değişiklikleri (`ServerChangelog`), Ses Konuşma Analitiği (`VoiceSessionStats`), Nitro/Boost/Hediye Panosu (`NitroBoostTracker`) ve Oyun & Spotify Geçmişi (`ActivityHistory`).
+- **Tam Canlı Çift Dil (İngilizce / Türkçe) & Özelleştirilebilir Arayüz:** Sol ayarlar menüsü, tüm Ewog sekmeleri, `Ewog-Desktop` ayarları ve tüm eklentiler tek tıkla canlı dil değiştirir; üst çubuk butonları sağ tıkla gizlenebilir ve Ayarlar'dan ↑/↓ sıralanabilir; `StreamPrivacy` tüm hassas alanları yerinde bulanıklaştırır.
+- **Güvenlik & Gizlilik:** Sıfır telemetri, `AutoUpdater` sabit repo doğrulaması, `LocalAI` ve `AutoUpdater` sırları için işletim sistemi anahtarlığı (`safeStorage`), `AccountGuard` oltalama/RAT/token kalkanı, `PrivacyLock` 600k PBKDF2 + kalıcı kilit ve tüm Veri Laboratuvarı görünümlerinde gizli DM/sunucu gizleme.
 - **Performans & Bellek Motoru:** Electron bellek/GPU bayrakları (`1024 MB` V8 tavanı, `100 MB` disk önbellek sınırı, arka planda otomatik uyku), 144 FPS izole mesaj kaydırma, sınırlı bellek geçmişleri ve video çözmeden ~5 MB VRAM ile çalışan **WebGL GPU Aurora Shader** arka plan modu.
-- **Günlük Pratik Araçlar (`ClientBoost`):** Yanlışlıkla sese girme koruması (çift tık veya onay penceresi), DM 3 dk çağrı + AFK engeli, seslide Spotify durmama, konuşanların sesine dokunmadan Discord bildirim seslerini ayrı kısma, hızlı tepki artırıcı (`3 → 12`) ve takip parametresi temizleyici.
+- **Günlük Pratik Araçlar (`ClientBoost`):** Yanlışlıkla sese girme koruması (onay penceresi), DM 3 dk çağrı + AFK engeli, seslide Spotify durmama, konuşanların sesine dokunmadan Discord bildirim seslerini ayrı kısma, hızlı tepki artırıcı (`3 → 12`) ve takip parametresi temizleyici.
 - **Lisans ve Atıf:** `GPL-3.0-or-later` ([LICENSE](./LICENSE)); çekirdek yükleyici için şeffaf Equicord/Vencord atfı [NOTICE](./NOTICE) dosyasında yer alır.

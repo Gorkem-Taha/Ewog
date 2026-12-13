@@ -1,9 +1,27 @@
 import { execFile } from "child_process";
-import { IpcMainInvokeEvent } from "electron";
+import { IpcMainInvokeEvent, powerMonitor } from "electron";
 import { readdir, readFile } from "fs/promises";
 
 const LOCKERS = new Set(["hyprlock", "swaylock", "gtklock", "waylock", "i3lock", "xsecurelock", "kscreenlocker_g", "slock"]);
 const QUICKSHELL = new Set(["qs", "quickshell"]);
+
+let powerMonitorLocked = false;
+let powerMonitorBound = false;
+
+function ensurePowerMonitor() {
+    if (powerMonitorBound) return;
+    powerMonitorBound = true;
+    try {
+        powerMonitor.on("lock-screen", () => {
+            powerMonitorLocked = true;
+        });
+        powerMonitor.on("unlock-screen", () => {
+            powerMonitorLocked = false;
+        });
+    } catch {
+        // powerMonitor events may be unavailable before app ready
+    }
+}
 
 async function processNames() {
     const names = new Set<string>();
@@ -22,6 +40,8 @@ function caelestiaLocked() {
 }
 
 export async function isSystemLocked(_: IpcMainInvokeEvent) {
+    ensurePowerMonitor();
+    if (powerMonitorLocked) return true;
     if (process.platform !== "linux") return false;
     const names = await processNames().catch(() => new Set<string>());
     if ([...names].some(n => LOCKERS.has(n))) return true;
