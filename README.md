@@ -7,10 +7,6 @@ Ewog is a Discord desktop client mod for Windows 10/11 and Linux, built on the E
 > [!WARNING]
 > Ewog is an unofficial project and is not affiliated with or endorsed by Discord. Modifying the Discord client is against [Discord's Terms of Service](https://discord.com/terms), and plugins such as `HiddenChannels`, `MessageLogger`, and `VoiceFollow` may carry additional risk. You use Ewog at your own responsibility.
 
-![The four Aurora background presets: Ewog Violet, Northern Lights, Midnight Ocean, and Sunset Glow](./docs/images/aurora-presets.webp)
-
-*The four presets of the Aurora background in `CustomBackground`, rendered from the plugin's shader.*
-
 ## What it does
 
 - **Interface:** moves the server list into a bottom dock, redesigns the DM list, header, composer, and member list, and adds theme palettes and custom backgrounds.
