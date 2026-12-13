@@ -13,7 +13,7 @@ import { Logger } from "@utils/Logger";
 import { isObject } from "@utils/misc";
 import definePlugin from "@utils/types";
 import { chooseFile, saveFile } from "@utils/web";
-import { Alerts, moment, showToast } from "@webpack/common";
+import { Alerts, lodash, moment, showToast } from "@webpack/common";
 
 import { exportWorkflows, prepareWorkflows } from "./workflows";
 
@@ -27,10 +27,27 @@ const PLUGINS = [
     "VoiceIndicators", "HeaderBarUI", "ChatInputUI", "ChannelListUI", "MemberListUI", "CommandSpotlight", "ThemePalette", "MusicControls",
     "VoiceVolumeMemory", "CustomBackground", "VoiceFriendsTracker", "TimestampBuilder", "ScreenRecorder", "RoleChanges",
     "PlatformIndicators", "MessageLogger", "EnhancedRoleStyles", "ServerBots", "VoiceActivityLog", "LiteMode", "PerformanceMonitor", "AutoUpdater", "HiddenChannels", "MediaSaver", "ClientBoost",
-    "ChannelTabs", "MessageBookmarks", "MessageReminders", "QuickTranslate", "ImageZoom", "BiggerStreamPreview", "CustomSounds", "QuickStatusPresets", "FriendsSince", "AccountGuard", "VoiceFollow", "VoiceSlotWatcher", "UserIntel", "FriendsManager", "VoiceNetLab", "EwogAutomations", "LocalAI", "ModCommandCenter", "VoiceAudioDSP", "CacheInspector"
+    "MessageBookmarks", "MessageReminders", "QuickTranslate", "ImageZoom", "BiggerStreamPreview", "CustomSounds", "QuickStatusPresets", "FriendsSince", "AccountGuard", "VoiceFollow", "VoiceSlotWatcher", "UserIntel", "FriendsManager", "VoiceNetLab", "EwogAutomations", "LocalAI", "ModCommandCenter", "VoiceAudioDSP", "CacheInspector",
+    "AffinityRadar", "DataPackageWrapped", "ServerPulse", "ChatAnalytics", "ServerChangelog", "VoiceSessionStats", "NitroBoostTracker", "ActivityHistory"
 ];
+const STRIPPED_PLUGIN_FIELDS: Record<string, readonly string[]> = {
+    AutoUpdater: ["githubToken", "repo"],
+    LocalAI: ["apiKey", "endpointUrl"]
+};
+
 const isHistoryKey = (key: IDBValidKey) => key === REPORTS_KEY || key === DAYS_KEY || key === ARCHIVE_KEY;
 const ownsKey = (key: IDBValidKey) => typeof key === "string" && PLUGINS.some(name => key.startsWith(`${name}_`));
+
+function sanitizePluginSettings(name: string, value: Record<string, unknown>): Record<string, unknown> {
+    const copy = lodash.cloneDeep(value);
+    const stripped = STRIPPED_PLUGIN_FIELDS[name];
+    if (stripped) {
+        for (const field of stripped) {
+            delete copy[field];
+        }
+    }
+    return copy;
+}
 
 interface Backup {
     app: "ewog-backup";
@@ -51,11 +68,18 @@ export async function createBackup() {
     const keys = (await DataStore.keys()).filter(key => ownsKey(key) && !isHistoryKey(key));
     const values = await DataStore.getMany(keys);
     const [history, workflows] = await Promise.all([exportHistoryData(), exportWorkflows()]);
+    const sanitizedSettings: Record<string, unknown> = {};
+    for (const name of PLUGINS) {
+        const pluginSettings = PlainSettings.plugins[name];
+        if (isRecord(pluginSettings)) {
+            sanitizedSettings[name] = sanitizePluginSettings(name, pluginSettings);
+        }
+    }
     return {
         app: "ewog-backup",
         version: 1,
         createdAt: Date.now(),
-        settings: Object.fromEntries(PLUGINS.filter(name => PlainSettings.plugins[name]).map(name => [name, PlainSettings.plugins[name]])),
+        settings: sanitizedSettings,
         data: { ...Object.fromEntries(keys.map((key, i) => [String(key), values[i]])), ...history },
         workflows
     } satisfies Backup;
@@ -82,7 +106,9 @@ async function restore(backup: Backup) {
     await restoreWorkflows();
     await DataStore.setMany(entries);
     for (const [name, value] of Object.entries(backup.settings)) {
-        if (PLUGINS.includes(name) && isRecord(value)) Settings.plugins[name] = { ...Settings.plugins[name], ...value };
+        if (PLUGINS.includes(name) && isRecord(value)) {
+            Settings.plugins[name] = { ...Settings.plugins[name], ...sanitizePluginSettings(name, value) };
+        }
     }
     location.reload();
 }

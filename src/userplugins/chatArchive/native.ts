@@ -1,6 +1,6 @@
 import { app, IpcMainInvokeEvent, shell } from "electron";
-import { mkdir, writeFile } from "fs/promises";
-import { join, normalize, sep } from "path";
+import { lstat, mkdir, realpath, writeFile } from "fs/promises";
+import { dirname, join, resolve, sep } from "path";
 
 const ALLOWED_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
@@ -9,11 +9,20 @@ const MAX_HTML_LENGTH = 300 * 1024 * 1024;
 const archiveRoot = () => join(app.getPath("downloads"), "Ewog Archive");
 const safeName = (name: string) => name.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").replace(/^\.+/, "").slice(0, 120) || "file";
 
-function insideRoot(dir: unknown) {
-    if (typeof dir !== "string") return null;
-    const root = normalize(archiveRoot());
-    const target = normalize(dir);
-    return target.startsWith(root + sep) ? target : null;
+async function insideRoot(dir: unknown): Promise<string | null> {
+    if (typeof dir !== "string" || !dir) return null;
+    try {
+        const root = await realpath(archiveRoot());
+        const target = resolve(dir);
+        const parent = await realpath(dirname(target));
+        if (parent !== root && !parent.startsWith(root + sep)) return null;
+        const stat = await lstat(target);
+        if (stat.isSymbolicLink() || !stat.isDirectory()) return null;
+        const resolved = await realpath(target);
+        return resolved.startsWith(root + sep) ? resolved : null;
+    } catch {
+        return null;
+    }
 }
 
 export async function createArchive(_: IpcMainInvokeEvent, name: unknown) {
@@ -22,14 +31,16 @@ export async function createArchive(_: IpcMainInvokeEvent, name: unknown) {
     const dir = join(archiveRoot(), `${safeName(name)} ${stamp}`);
     try {
         await mkdir(join(dir, "files"), { recursive: true });
-        return { success: true, dir };
+        const verified = await insideRoot(dir);
+        if (!verified) return { success: false, error: "Could not create archive folder." };
+        return { success: true, dir: verified };
     } catch {
         return { success: false, error: "Could not create archive folder." };
     }
 }
 
 export async function saveAttachment(_: IpcMainInvokeEvent, dir: unknown, fileName: unknown, url: unknown) {
-    const base = insideRoot(dir);
+    const base = await insideRoot(dir);
     if (!base || typeof fileName !== "string" || typeof url !== "string") return { success: false, error: "Invalid request." };
 
     let parsed: URL;
@@ -53,8 +64,14 @@ export async function saveAttachment(_: IpcMainInvokeEvent, dir: unknown, fileNa
             chunks.push(chunk);
         }
 
+        const filesDir = join(base, "files");
+        const filesStat = await lstat(filesDir);
+        if (filesStat.isSymbolicLink() || !filesStat.isDirectory() || await realpath(filesDir) !== filesDir) {
+            return { success: false, error: "Invalid archive folder." };
+        }
+
         const name = safeName(fileName);
-        await writeFile(join(base, "files", name), Buffer.concat(chunks));
+        await writeFile(join(filesDir, name), Buffer.concat(chunks));
         return { success: true, path: `files/${name}` };
     } catch {
         return { success: false, error: "An error occurred while downloading." };
@@ -62,7 +79,7 @@ export async function saveAttachment(_: IpcMainInvokeEvent, dir: unknown, fileNa
 }
 
 export async function writeIndex(_: IpcMainInvokeEvent, dir: unknown, html: unknown) {
-    const base = insideRoot(dir);
+    const base = await insideRoot(dir);
     if (!base || typeof html !== "string" || html.length > MAX_HTML_LENGTH) return { success: false, error: "Invalid request." };
     try {
         await writeFile(join(base, "index.html"), html, "utf-8");
@@ -73,6 +90,6 @@ export async function writeIndex(_: IpcMainInvokeEvent, dir: unknown, html: unkn
 }
 
 export async function openArchive(_: IpcMainInvokeEvent, dir: unknown) {
-    const base = insideRoot(dir);
+    const base = await insideRoot(dir);
     if (base) await shell.openPath(join(base, "index.html"));
 }

@@ -8,6 +8,12 @@ import { basename, extname, isAbsolute, join, normalize, sep } from "path";
 
 const ALLOWED_EXTENSIONS = new Set([".mp4", ".webm", ".gif", ".png", ".jpg", ".jpeg", ".webp"]);
 
+const ALLOWED_ORIGINS = new Set([
+    "https://discord.com",
+    "https://canary.discord.com",
+    "https://ptb.discord.com"
+]);
+
 const MIME_BY_EXT: Record<string, string> = {
     ".mp4": "video/mp4",
     ".webm": "video/webm",
@@ -22,8 +28,10 @@ let activeBackgroundPath: string | null = null;
 let server: Server | null = null;
 let serverPort: number | null = null;
 let serverStartPromise: Promise<number> | null = null;
-const sessionToken = randomBytes(24).toString("hex");
-const sessionTokenBuf = Buffer.from(sessionToken, "utf8");
+const backgroundToken = randomBytes(24).toString("hex");
+const backgroundTokenBuf = Buffer.from(backgroundToken, "utf8");
+const captureToken = randomBytes(24).toString("hex");
+const captureTokenBuf = Buffer.from(captureToken, "utf8");
 
 export function isAllowedBackgroundFile(filePath: string): boolean {
     if (!filePath || !isAbsolute(filePath)) return false;
@@ -46,11 +54,11 @@ export function getBackgroundMediaPath(): string | null {
     return activeBackgroundPath;
 }
 
-function validToken(candidate: string | null): boolean {
+function validToken(candidate: string | null, expectedBuf: Buffer): boolean {
     if (!candidate) return false;
     const buf = Buffer.from(candidate, "utf8");
-    if (buf.length !== sessionTokenBuf.length) return false;
-    return timingSafeEqual(buf, sessionTokenBuf);
+    if (buf.length !== expectedBuf.length) return false;
+    return timingSafeEqual(buf, expectedBuf);
 }
 
 function isWithinDir(filePath: string, dirPath: string): boolean {
@@ -104,9 +112,14 @@ async function streamFileWithRanges(req: IncomingMessage, res: ServerResponse, f
         "Content-Type": contentType,
         "Accept-Ranges": "bytes",
         "Cache-Control": "no-store",
-        "Access-Control-Allow-Origin": "*",
-        "Cross-Origin-Resource-Policy": "cross-origin"
+        "Cross-Origin-Resource-Policy": "cross-origin",
+        Vary: "Origin"
     };
+
+    const { origin } = req.headers;
+    if (typeof origin === "string" && ALLOWED_ORIGINS.has(origin)) {
+        baseHeaders["Access-Control-Allow-Origin"] = origin;
+    }
 
     const rangeHeader = req.headers.range;
     if (rangeHeader && /^bytes=\d*-\d*$/.test(rangeHeader)) {
@@ -184,13 +197,14 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
         return;
     }
 
-    if (!validToken(parsed.searchParams.get("token"))) {
-        res.writeHead(403);
-        res.end();
-        return;
-    }
+    const token = parsed.searchParams.get("token");
 
     if (parsed.pathname === "/background") {
+        if (!validToken(token, backgroundTokenBuf)) {
+            res.writeHead(403);
+            res.end();
+            return;
+        }
         const mediaPath = getBackgroundMediaPath();
         if (!mediaPath) {
             res.writeHead(404);
@@ -202,6 +216,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     }
 
     if (parsed.pathname === "/capture") {
+        if (!validToken(token, captureTokenBuf)) {
+            res.writeHead(403);
+            res.end();
+            return;
+        }
         const filePath = await resolveCapturePath(
             parsed.searchParams.get("kind"),
             parsed.searchParams.get("file")
@@ -257,11 +276,11 @@ export function ensureMediaServer(): Promise<number> {
 
 export async function getBackgroundMediaUrl(versionTag: string): Promise<string> {
     const port = await ensureMediaServer();
-    return `http://127.0.0.1:${port}/background?token=${sessionToken}&v=${encodeURIComponent(versionTag)}`;
+    return `http://127.0.0.1:${port}/background?token=${backgroundToken}&v=${encodeURIComponent(versionTag)}`;
 }
 
 export async function getCaptureMediaUrl(kind: "pictures" | "videos", filename: string, versionTag?: string): Promise<string> {
     const port = await ensureMediaServer();
     const v = versionTag ? `&v=${encodeURIComponent(versionTag)}` : "";
-    return `http://127.0.0.1:${port}/capture?token=${sessionToken}&kind=${kind}&file=${encodeURIComponent(filename)}${v}`;
+    return `http://127.0.0.1:${port}/capture?token=${captureToken}&kind=${kind}&file=${encodeURIComponent(filename)}${v}`;
 }

@@ -34,25 +34,107 @@ const MAX_RESPONSE_BYTES = 512 * 1024;
 const MAX_ERROR_PREVIEW = 220;
 
 const VALID_PROVIDERS: ReadonlySet<string> = new Set(["ollama", "lmstudio", "openai-compat"]);
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+const IPV6_LINK_LOCAL_RE = /^fe[89ab][0-9a-f]:/i;
+const IPV6_UNIQUE_LOCAL_RE = /^f[cd][0-9a-f]{2}:/i;
 
 function isValidProvider(value: unknown): value is LocalAiProvider {
     return typeof value === "string" && VALID_PROVIDERS.has(value);
 }
 
-function normalizeBaseUrl(rawUrl: unknown): string | null {
-    if (typeof rawUrl !== "string") return null;
+function stripIpv6Brackets(hostname: string): string {
+    return hostname.startsWith("[") && hostname.endsWith("]")
+        ? hostname.slice(1, -1)
+        : hostname;
+}
+
+function isLoopbackHost(hostname: string): boolean {
+    const normalized = hostname.toLowerCase();
+    return LOOPBACK_HOSTS.has(normalized) || LOOPBACK_HOSTS.has(stripIpv6Brackets(normalized));
+}
+
+function isBlockedHost(hostname: string): boolean {
+    const normalized = hostname.toLowerCase().replace(/\.+$/, "");
+    const bare = stripIpv6Brackets(normalized);
+
+    if (
+        bare === "0.0.0.0" ||
+        bare === "::" ||
+        bare === "metadata.google.internal" ||
+        bare.endsWith(".metadata.google.internal")
+    ) {
+        return true;
+    }
+
+    if (bare.startsWith("169.254.")) {
+        return true;
+    }
+
+    if (bare.includes(":")) {
+        if (IPV6_LINK_LOCAL_RE.test(bare) || IPV6_UNIQUE_LOCAL_RE.test(bare)) {
+            return true;
+        }
+        if (
+            bare === "::ffff:0:0" ||
+            bare === "::ffff:0.0.0.0" ||
+            bare.startsWith("::ffff:a9fe:") ||
+            bare.startsWith("::ffff:169.254.")
+        ) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function validateEndpointUrl(
+    rawUrl: unknown,
+    provider: LocalAiProvider
+): { ok: true; base: string; } | { ok: false; error: string; } {
+    if (typeof rawUrl !== "string") {
+        return { ok: false, error: "Endpoint URL must start with http:// or https://." };
+    }
     const trimmed = rawUrl.trim();
-    if (!trimmed || trimmed.length > 512) return null;
+    if (!trimmed || trimmed.length > 512) {
+        return { ok: false, error: "Endpoint URL must start with http:// or https://." };
+    }
 
     let parsed: URL;
     try {
         parsed = new URL(trimmed);
     } catch {
-        return null;
+        return { ok: false, error: "Endpoint URL must be a valid http:// or https:// URL." };
     }
 
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-    return parsed.toString().replace(/\/+$/, "");
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        return { ok: false, error: "Endpoint URL must start with http:// or https://." };
+    }
+
+    if (parsed.username || parsed.password) {
+        return { ok: false, error: "Endpoint URL must not include embedded credentials." };
+    }
+
+    const { hostname } = parsed;
+    if (isBlockedHost(hostname)) {
+        return { ok: false, error: "Endpoint host is blocked for security reasons." };
+    }
+
+    const loopback = isLoopbackHost(hostname);
+    if ((provider === "ollama" || provider === "lmstudio") && !loopback) {
+        return {
+            ok: false,
+            error: "Ollama and LM Studio endpoints must use a loopback host (127.0.0.1, localhost, or ::1)."
+        };
+    }
+
+    if (provider === "openai-compat" && !loopback && parsed.protocol !== "https:") {
+        return {
+            ok: false,
+            error: "Remote OpenAI-compatible endpoints must use https://."
+        };
+    }
+
+    return { ok: true, base: parsed.toString().replace(/\/+$/, "") };
 }
 
 function normalizeOllamaBase(base: string): string {
@@ -245,10 +327,11 @@ export async function chatComplete(
         return { ok: false, error: "Unsupported AI provider selected." };
     }
 
-    const base = normalizeBaseUrl(endpointUrl);
-    if (!base) {
-        return { ok: false, error: "Endpoint URL must start with http:// or https://." };
+    const validated = validateEndpointUrl(endpointUrl, provider);
+    if (!validated.ok) {
+        return validated;
     }
+    const { base } = validated;
 
     if (typeof model !== "string" || !model.trim() || model.trim().length > MAX_MODEL_LENGTH) {
         return { ok: false, error: "Please configure a valid AI model name in LocalAI settings." };
@@ -326,6 +409,7 @@ export async function chatComplete(
             method: "POST",
             headers,
             body,
+            redirect: "error",
             signal: controller.signal
         });
 
@@ -374,10 +458,11 @@ export async function listLocalModels(
         return { ok: false, error: "Unsupported AI provider selected." };
     }
 
-    const base = normalizeBaseUrl(endpointUrl);
-    if (!base) {
-        return { ok: false, error: "Endpoint URL must start with http:// or https://." };
+    const validated = validateEndpointUrl(endpointUrl, provider);
+    if (!validated.ok) {
+        return validated;
     }
+    const { base } = validated;
 
     if (apiKey !== undefined && (typeof apiKey !== "string" || apiKey.length > MAX_API_KEY_LENGTH)) {
         return { ok: false, error: "API key is invalid." };
@@ -402,6 +487,7 @@ export async function listLocalModels(
         const response = await fetch(endpoint, {
             method: "GET",
             headers,
+            redirect: "error",
             signal: controller.signal
         });
 

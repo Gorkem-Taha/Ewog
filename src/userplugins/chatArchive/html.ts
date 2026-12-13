@@ -54,9 +54,26 @@ const dateLocale = (lang?: EwogLanguage) => (lang === "tr" ? "tr-TR" : "en-US");
 const formatTime = (iso: string, lang?: EwogLanguage) => new Date(iso).toLocaleString(dateLocale(lang), { dateStyle: "medium", timeStyle: "short" });
 const formatSize = (bytes: number) => bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 
+function safeHttpUrl(raw: string | undefined): string | null {
+    if (!raw) return null;
+    try {
+        const parsed = new URL(raw);
+        return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
+    } catch {
+        return null;
+    }
+}
+
+function safeLocalFileHref(local: string | undefined): string | null {
+    if (!local || !local.startsWith("files/")) return null;
+    const segment = local.slice("files/".length);
+    if (!segment || segment.includes("/") || segment.includes("\\") || segment.includes("..") || segment === ".") return null;
+    return `files/${encodeURIComponent(segment)}`;
+}
+
 function markdown(text: string, message: RawMessage, input: ArchiveInput) {
     const blocks: string[] = [];
-    let html = escape(text).replace(/```(?:\w+\n)?([\s\S]*?)```/g, (_, code: string) => {
+    let html = escape(text.replace(/\u0000/g, "")).replace(/```(?:\w+\n)?([\s\S]*?)```/g, (_, code: string) => {
         blocks.push(`<pre>${code}</pre>`);
         return `\u0000${blocks.length - 1}\u0000`;
     });
@@ -75,34 +92,44 @@ function markdown(text: string, message: RawMessage, input: ArchiveInput) {
         .replace(/&lt;@&amp;\d+&gt;/g, `<span class="mention">@${t("role", "rol", input.lang)}</span>`)
         .replace(/&lt;a?:(\w+):\d+&gt;/g, ":$1:")
         .replace(/&lt;t:(\d+)(?::\w)?&gt;/g, (_, s: string) => new Date(Number(s) * 1000).toLocaleString(dateLocale(input.lang)))
-        .replace(/(https?:\/\/[^\s<]+)/g, "<a href=\"$1\" target=\"_blank\" rel=\"noreferrer\">$1</a>")
+        .replace(/(https?:\/\/[^\s<]+)/g, (match: string) => {
+            const safe = safeHttpUrl(match.replace(/&amp;/g, "&"));
+            return safe ? `<a href="${escape(safe)}" target="_blank" rel="noopener noreferrer">${match}</a>` : match;
+        })
         .replace(/\n/g, "<br>");
-    return html.replace(/\u0000(\d+)\u0000/g, (_, i: string) => blocks[Number(i)]);
+    return html.replace(/\u0000(\d+)\u0000/g, (_, i: string) => blocks[Number(i)] ?? "");
 }
 
 function attachmentHtml(a: RawAttachment, input: ArchiveInput) {
-    const local = input.files.get(a.id);
-    const href = escape(local ?? a.url);
-    if (local && (a.content_type?.startsWith("image/") ?? /\.(png|jpe?g|gif|webp)$/i.test(a.filename))) {
-        return `<a href="${href}" target="_blank"><img class="image" src="${href}" alt="${escape(a.filename)}" loading="lazy"></a>`;
+    const localHref = safeLocalFileHref(input.files.get(a.id));
+    const href = localHref ?? safeHttpUrl(a.url);
+    const escapedHref = href ? escape(href) : null;
+    if (localHref && escapedHref && (a.content_type?.startsWith("image/") ?? /\.(png|jpe?g|gif|webp)$/i.test(a.filename))) {
+        return `<a href="${escapedHref}" target="_blank" rel="noopener noreferrer"><img class="image" src="${escapedHref}" alt="${escape(a.filename)}" loading="lazy"></a>`;
     }
-    if (local && a.content_type?.startsWith("video/")) return `<video class="image" src="${href}" controls preload="metadata"></video>`;
-    return `<a class="file" href="${href}" target="_blank">📎 ${escape(a.filename)} <small>${formatSize(a.size)}${local ? "" : ` · ${t("no local copy", "yerel kopya yok", input.lang)}`}</small></a>`;
+    if (localHref && escapedHref && a.content_type?.startsWith("video/")) return `<video class="image" src="${escapedHref}" controls preload="metadata"></video>`;
+    const label = `📎 ${escape(a.filename)} <small>${formatSize(a.size)}${localHref ? "" : ` · ${t("no local copy", "yerel kopya yok", input.lang)}`}</small>`;
+    if (!escapedHref) return `<span class="file">${label}</span>`;
+    return `<a class="file" href="${escapedHref}" target="_blank" rel="noopener noreferrer">${label}</a>`;
 }
 
 function messageHtml(m: RawMessage, grouped: boolean, input: ArchiveInput) {
     const reply = m.referenced_message
         ? `<div class="reply">↪ <b>${escape(nameOf(m.referenced_message.author))}</b> ${escape(m.referenced_message.content.slice(0, 120)) || `<i>${t("attachment", "ek", input.lang)}</i>`}</div>`
         : "";
+    const avatarUrl = safeHttpUrl(input.avatars.get(m.author.id));
     const head = grouped
         ? ""
-        : `<img class="avatar" src="${escape(input.avatars.get(m.author.id) ?? "")}" alt=""><div class="head"><b>${escape(nameOf(m.author))}</b> <span class="time">${formatTime(m.timestamp, input.lang)}</span></div>`;
+        : `${avatarUrl ? `<img class="avatar" src="${escape(avatarUrl)}" alt="">` : ""}<div class="head"><b>${escape(nameOf(m.author))}</b> <span class="time">${formatTime(m.timestamp, input.lang)}</span></div>`;
     const content = m.content ? `<div class="content">${markdown(m.content, m, input)}${m.edited_timestamp ? ` <small>(${t("edited", "düzenlendi", input.lang)})</small>` : ""}</div>` : "";
-    const embeds = m.embeds.filter(e => e.title || e.description).map(e => `<div class="embed">${e.author?.name ? `<small>${escape(e.author.name)}</small>` : ""}${e.title ? `<b>${e.url ? `<a href="${escape(e.url)}" target="_blank">${escape(e.title)}</a>` : escape(e.title)}</b>` : ""}${e.description ? `<p>${markdown(e.description, m, input)}</p>` : ""}</div>`).join("");
+    const embeds = m.embeds.filter(e => e.title || e.description).map(e => {
+        const embedUrl = safeHttpUrl(e.url);
+        return `<div class="embed">${e.author?.name ? `<small>${escape(e.author.name)}</small>` : ""}${e.title ? `<b>${embedUrl ? `<a href="${escape(embedUrl)}" target="_blank" rel="noopener noreferrer">${escape(e.title)}</a>` : escape(e.title)}</b>` : ""}${e.description ? `<p>${markdown(e.description, m, input)}</p>` : ""}</div>`;
+    }).join("");
     const stickers = m.sticker_items?.map(s => `<div class="file">🏷️ ${t("Sticker", "Çıkartma", input.lang)}: ${escape(s.name)}</div>`).join("") ?? "";
     const reactions = m.reactions?.length ? `<div class="reactions">${m.reactions.map(r => `<span>${escape(r.emoji.name ?? "?")} ${r.count}</span>`).join("")}</div>` : "";
 
-    return `<div class="message${grouped ? " grouped" : ""}" id="m${m.id}">${reply}${head}<div class="body">${content}${m.attachments.map(a => attachmentHtml(a, input)).join("")}${embeds}${stickers}${reactions}</div></div>`;
+    return `<div class="message${grouped ? " grouped" : ""}" id="m${escape(m.id)}">${reply}${head}<div class="body">${content}${m.attachments.map(a => attachmentHtml(a, input)).join("")}${embeds}${stickers}${reactions}</div></div>`;
 }
 
 export function buildHtml(input: ArchiveInput) {
@@ -127,6 +154,7 @@ export function buildHtml(input: ArchiveInput) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https: data:; media-src 'self';">
 <title>${escape(input.title)}</title>
 <style>
 :root { color-scheme: dark; }

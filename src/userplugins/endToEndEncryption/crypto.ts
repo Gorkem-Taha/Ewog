@@ -176,12 +176,34 @@ export async function encryptFileFor(userId: string, file: File) {
     return payload && new File([payload], name, { type: "application/octet-stream" });
 }
 
+const MAX_FILE_HEADER_BYTES = 4096;
+const SAFE_MIME_RE = /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/;
+
 export async function decryptFileFrom(userId: string, payload: Uint8Array<ArrayBuffer>) {
     const packed = await decryptBytesFrom(userId, payload);
-    if (!packed) return undefined;
-    const length = new DataView(packed.buffer, packed.byteOffset).getUint32(0);
-    const { name, type } = JSON.parse(decoder.decode(packed.subarray(4, 4 + length))) as { name: string; type: string; };
-    return new File([packed.subarray(4 + length)], name, { type });
+    if (!packed || packed.byteLength < 4) return undefined;
+    const length = new DataView(packed.buffer, packed.byteOffset, packed.byteLength).getUint32(0);
+    if (length <= 0 || length > MAX_FILE_HEADER_BYTES || 4 + length > packed.byteLength) return undefined;
+
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(decoder.decode(packed.subarray(4, 4 + length)));
+    } catch {
+        return undefined;
+    }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
+    const meta = parsed as Record<string, unknown>;
+    if (typeof meta.name !== "string") return undefined;
+
+    const safeName = meta.name
+        .replace(/[/\\\x00-\x1f\x7f]/g, "_")
+        .replace(/^\.+/, "")
+        .trim()
+        .slice(0, 255) || "file";
+    const rawType = typeof meta.type === "string" ? meta.type.split(";")[0].trim().toLowerCase() : "";
+    const safeType = SAFE_MIME_RE.test(rawType) ? rawType : "application/octet-stream";
+
+    return new File([packed.subarray(4 + length)], safeName, { type: safeType });
 }
 
 const toHex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");

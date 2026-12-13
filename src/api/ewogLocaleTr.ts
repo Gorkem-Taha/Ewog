@@ -894,24 +894,6 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
             }
         }
     },
-    ChannelTabs: {
-        name: "Kanal Sekmeleri",
-        description: "Uygulamanın üstüne sabitleme, okunmamış göstergeleri, kalıcılık ve klavye kısayolları içeren tarayıcı tarzı kanal ve DM sekme çubuğu ekler.",
-        settings: {
-            showUnreadDots: {
-                name: "Okunmamış Göstergelerini Göster",
-                description: "Etkin olmayan kanal sekmelerinde okunmamış ve bahsetme göstergelerini göster."
-            },
-            maxTabs: {
-                name: "Maksimum Sekme Sayısı",
-                description: "Sekme çubuğunda tutulacak en fazla açık sabitlenmemiş sekme sayısı."
-            },
-            compactMode: {
-                name: "Kompakt Mod",
-                description: "Daha ince ve kompakt bir kanal sekme çubuğu yüksekliği kullan."
-            }
-        }
-    },
     MessageBookmarks: {
         name: "Mesaj Yer İmleri",
         description: "Herhangi bir mesajı özel etiketler, canlı arama ve konuşmaya tek tıkla atlama desteğiyle yer imlerine kaydet."

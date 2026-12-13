@@ -1,9 +1,11 @@
 import { getBackgroundMediaUrl, isAllowedBackgroundFile, setBackgroundMediaPath } from "@main/backgroundMedia";
+import { DATA_DIR, SETTINGS_FILE } from "@main/utils/constants";
 import { execFile } from "child_process";
+import { randomUUID } from "crypto";
 import { BrowserWindow, dialog, type IpcMainInvokeEvent } from "electron";
-import { readdir, readFile, realpath, stat } from "fs/promises";
+import { mkdir, readdir, readFile, realpath, rename, stat, unlink, writeFile } from "fs/promises";
 import { homedir } from "os";
-import { basename, dirname, extname, isAbsolute, join } from "path";
+import { basename, dirname, extname, isAbsolute, join, normalize } from "path";
 import { fileURLToPath } from "url";
 import { promisify } from "util";
 
@@ -31,6 +33,127 @@ const execFileAsync = promisify(execFile);
 const ALLOWED_EXTENSIONS = ["mp4", "webm", "gif", "png", "jpg", "jpeg", "webp"];
 const VIDEO_EXTENSIONS = new Set([".mp4", ".webm"]);
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
+const APPROVED_LIST_PATH = join(DATA_DIR, "ewog-approved-backgrounds.json");
+
+let approvedPaths: Set<string> | null = null;
+let approvedLoadPromise: Promise<Set<string>> | null = null;
+let persistQueue = Promise.resolve();
+
+function toApprovedKey(filePath: string): string {
+    const clean = normalize(filePath);
+    return process.platform === "win32" ? clean.toLowerCase() : clean;
+}
+
+function serializePersist(task: () => Promise<void>): Promise<void> {
+    const next = persistQueue.then(task);
+    persistQueue = next.then(() => undefined, () => undefined);
+    return next;
+}
+
+async function persistApprovedPaths(set: Set<string>): Promise<void> {
+    await serializePersist(async () => {
+        const temp = `${APPROVED_LIST_PATH}.${randomUUID()}`;
+        try {
+            await mkdir(dirname(APPROVED_LIST_PATH), { recursive: true });
+            await writeFile(temp, JSON.stringify([...set], null, 2), { mode: 0o600, flag: "wx" });
+            await rename(temp, APPROVED_LIST_PATH);
+        } catch {
+            // Keep in-memory allowlist active if disk persistence fails
+        } finally {
+            await unlink(temp).catch(() => undefined);
+        }
+    });
+}
+
+async function seedApprovedFromSettings(set: Set<string>): Promise<void> {
+    const settings = await readJsonFile(SETTINGS_FILE);
+    if (!settings || typeof settings !== "object") return;
+    const { plugins } = settings as Record<string, unknown>;
+    if (!plugins || typeof plugins !== "object") return;
+    const pluginCfg = (plugins as Record<string, unknown>).CustomBackground;
+    if (!pluginCfg || typeof pluginCfg !== "object") return;
+
+    const record = pluginCfg as Record<string, unknown>;
+    const candidates: string[] = [];
+
+    if (typeof record.customPath === "string" && record.customPath.trim()) {
+        candidates.push(record.customPath.trim());
+    }
+    if (typeof record.configJson === "string" && record.configJson.trim()) {
+        try {
+            const parsed: unknown = JSON.parse(record.configJson);
+            if (parsed && typeof parsed === "object") {
+                const { customPath } = parsed as Record<string, unknown>;
+                if (typeof customPath === "string" && customPath.trim()) {
+                    candidates.push(customPath.trim());
+                }
+            }
+        } catch {
+            // Ignore malformed plugin configJson
+        }
+    }
+
+    for (const candidate of candidates) {
+        const expanded = expandUserPath(candidate);
+        if (!expanded) continue;
+        try {
+            const resolved = await realpath(expanded);
+            if (!isAllowedBackgroundFile(resolved) || !classifyMedia(resolved)) continue;
+            const info = await stat(resolved);
+            if (info.isFile()) {
+                set.add(toApprovedKey(resolved));
+            }
+        } catch {
+            // Skip nonexistent or unreadable legacy path
+        }
+    }
+}
+
+async function loadApprovedPaths(): Promise<Set<string>> {
+    if (approvedPaths) return approvedPaths;
+    if (approvedLoadPromise) return approvedLoadPromise;
+
+    approvedLoadPromise = (async () => {
+        const set = new Set<string>();
+        try {
+            const raw = await readFile(APPROVED_LIST_PATH, "utf8");
+            const parsed: unknown = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+                for (const item of parsed) {
+                    if (typeof item === "string" && isAbsolute(item) && isAllowedBackgroundFile(item)) {
+                        set.add(toApprovedKey(item));
+                    }
+                }
+            }
+            approvedPaths = set;
+            return set;
+        } catch (err) {
+            const code = err && typeof err === "object" && "code" in err
+                ? (err as { code?: unknown; }).code
+                : undefined;
+            if (code === "ENOENT") {
+                await seedApprovedFromSettings(set);
+                approvedPaths = set;
+                await persistApprovedPaths(set);
+                return set;
+            }
+            approvedPaths = set;
+            return set;
+        } finally {
+            approvedLoadPromise = null;
+        }
+    })();
+
+    return approvedLoadPromise;
+}
+
+async function approvePath(resolvedPath: string): Promise<void> {
+    const set = await loadApprovedPaths();
+    const key = toApprovedKey(resolvedPath);
+    if (set.has(key)) return;
+    set.add(key);
+    await persistApprovedPaths(set);
+}
 
 function classifyMedia(filePath: string): BackgroundMediaKind | null {
     const ext = extname(filePath).toLowerCase();
@@ -86,12 +209,8 @@ function expandUserPath(raw: string): string | null {
     return isAbsolute(cleaned) ? cleaned : null;
 }
 
-async function resolveAndActivate(candidate: string, source: string): Promise<BackgroundMediaSuccess | null> {
-    const expanded = expandUserPath(candidate);
-    if (!expanded) return null;
-
+async function activateResolved(resolved: string, source: string): Promise<BackgroundMediaSuccess | null> {
     try {
-        const resolved = await realpath(expanded);
         if (!isAllowedBackgroundFile(resolved)) return null;
 
         const kind = classifyMedia(resolved);
@@ -113,6 +232,18 @@ async function resolveAndActivate(candidate: string, source: string): Promise<Ba
             url,
             mtimeMs
         };
+    } catch {
+        return null;
+    }
+}
+
+async function resolveAndActivate(candidate: string, source: string): Promise<BackgroundMediaSuccess | null> {
+    const expanded = expandUserPath(candidate);
+    if (!expanded) return null;
+
+    try {
+        const resolved = await realpath(expanded);
+        return await activateResolved(resolved, source);
     } catch {
         return null;
     }
@@ -600,7 +731,10 @@ export async function detectDesktopWallpaper(_event: IpcMainInvokeEvent): Promis
         for (const detector of winDetectors) {
             try {
                 const result = await detector();
-                if (result) return result;
+                if (result) {
+                    await approvePath(result.path);
+                    return result;
+                }
             } catch {
                 // Continue to next Windows wallpaper detector
             }
@@ -627,7 +761,10 @@ export async function detectDesktopWallpaper(_event: IpcMainInvokeEvent): Promis
         for (const detector of linuxDetectors) {
             try {
                 const result = await detector();
-                if (result) return result;
+                if (result) {
+                    await approvePath(result.path);
+                    return result;
+                }
             } catch {
                 // Continue to next Linux desktop wallpaper detector
             }
@@ -642,7 +779,10 @@ export async function detectDesktopWallpaper(_event: IpcMainInvokeEvent): Promis
     if (process.platform === "darwin") {
         try {
             const macResult = await detectMacOsWallpaper();
-            if (macResult) return macResult;
+            if (macResult) {
+                await approvePath(macResult.path);
+                return macResult;
+            }
         } catch {
             // Fall through to macOS fallback error
         }
@@ -688,6 +828,7 @@ export async function pickCustomFile(event: IpcMainInvokeEvent): Promise<Backgro
         };
     }
 
+    await approvePath(activated.path);
     return activated;
 }
 
@@ -696,7 +837,37 @@ export async function activateLocalFile(_event: IpcMainInvokeEvent, filePath: un
         return { ok: false, error: "Invalid file path." };
     }
 
-    const activated = await resolveAndActivate(filePath, "Custom File");
+    const expanded = expandUserPath(filePath);
+    if (!expanded) {
+        return { ok: false, error: "Invalid file path." };
+    }
+
+    const approved = await loadApprovedPaths();
+
+    let resolved: string;
+    try {
+        resolved = await realpath(expanded);
+    } catch {
+        if (!approved.has(toApprovedKey(expanded))) {
+            return {
+                ok: false,
+                error: "File not approved. Pick it via the file picker."
+            };
+        }
+        return {
+            ok: false,
+            error: "Saved background file could not be found or is unsupported."
+        };
+    }
+
+    if (!approved.has(toApprovedKey(resolved))) {
+        return {
+            ok: false,
+            error: "File not approved. Pick it via the file picker."
+        };
+    }
+
+    const activated = await activateResolved(resolved, "Custom File");
     if (!activated) {
         return {
             ok: false,

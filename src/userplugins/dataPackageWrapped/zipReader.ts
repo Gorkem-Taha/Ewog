@@ -8,8 +8,15 @@ const METHOD_STORED = 0;
 const METHOD_DEFLATE = 8;
 
 const MAX_EOCD_SEARCH = 65557;
-const MAX_ACTIVITY_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_CD_BYTES = 64 * 1024 * 1024;
+const MAX_ZIP_ENTRIES = 100_000;
+const MAX_METADATA_FILE_BYTES = 16 * 1024 * 1024;
 const MAX_MESSAGE_FILE_BYTES = 128 * 1024 * 1024;
+const MAX_TOTAL_DECOMPRESSED_BYTES = 512 * 1024 * 1024;
+
+interface DecompressionBudget {
+    remaining: number;
+}
 
 const utf8Decoder = new TextDecoder("utf-8", { fatal: false });
 
@@ -35,6 +42,12 @@ export interface IndexedPackage {
     entries: PackageEntryRef[];
 }
 
+function maxBytesForKind(kind: PackageEntryKind): number {
+    return kind === "messagesCsv" || kind === "messagesJson"
+        ? MAX_MESSAGE_FILE_BYTES
+        : MAX_METADATA_FILE_BYTES;
+}
+
 export function normalizePackagePath(rawPath: string): string | null {
     const cleaned = rawPath.replace(/\\/g, "/").replace(/^\/+/, "").replace(/^\.\//, "");
     if (!cleaned || cleaned.endsWith("/")) return null;
@@ -53,20 +66,21 @@ export function normalizePackagePath(rawPath: string): string | null {
 }
 
 export function classifyPackagePath(normalizedPath: string, sizeBytes: number): PackageEntryKind | null {
+    if (!Number.isFinite(sizeBytes) || sizeBytes < 0) return null;
     const lower = normalizedPath.toLowerCase();
 
-    if (lower === "account/user.json") return "account";
-    if (lower === "messages/index.json") return "messagesIndex";
-    if (lower === "servers/index.json") return "serversIndex";
+    if (lower === "account/user.json") return sizeBytes <= MAX_METADATA_FILE_BYTES ? "account" : null;
+    if (lower === "messages/index.json") return sizeBytes <= MAX_METADATA_FILE_BYTES ? "messagesIndex" : null;
+    if (lower === "servers/index.json") return sizeBytes <= MAX_METADATA_FILE_BYTES ? "serversIndex" : null;
 
     if (lower.startsWith("messages/")) {
-        if (lower.endsWith("/channel.json")) return "channelMeta";
+        if (lower.endsWith("/channel.json")) return sizeBytes <= MAX_METADATA_FILE_BYTES ? "channelMeta" : null;
         if (lower.endsWith("/messages.csv") && sizeBytes <= MAX_MESSAGE_FILE_BYTES) return "messagesCsv";
         if (lower.endsWith("/messages.json") && sizeBytes <= MAX_MESSAGE_FILE_BYTES) return "messagesJson";
         return null;
     }
 
-    if (lower.startsWith("activity/") && lower.endsWith(".json") && sizeBytes <= MAX_ACTIVITY_FILE_BYTES) {
+    if (lower.startsWith("activity/") && lower.endsWith(".json") && sizeBytes <= MAX_METADATA_FILE_BYTES) {
         return "activity";
     }
 
@@ -79,7 +93,7 @@ function readUint64AsNumber(view: DataView, offset: number): number {
     return high * 4294967296 + low;
 }
 
-async function inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {
+async function inflateRawBytes(compressed: Uint8Array, maxBytes: number): Promise<Uint8Array> {
     if (typeof DecompressionStream === "undefined") {
         throw new Error("DecompressionStream is not supported in this runtime.");
     }
@@ -88,7 +102,12 @@ async function inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {
     const writer = stream.writable.getWriter();
     const copy = new Uint8Array(compressed.byteLength);
     copy.set(compressed);
-    const writeDone = writer.write(copy).then(() => writer.close());
+    let writeError: unknown;
+    const writeDone = writer.write(copy)
+        .then(() => writer.close())
+        .catch(err => {
+            writeError = err;
+        });
 
     const reader = stream.readable.getReader();
     const chunks: Uint8Array[] = [];
@@ -99,11 +118,17 @@ async function inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {
             const { value, done } = await reader.read();
             if (done) break;
             if (value) {
-                chunks.push(value);
                 totalBytes += value.byteLength;
+                if (totalBytes > maxBytes) {
+                    await reader.cancel("Decompressed size limit exceeded.").catch(() => undefined);
+                    await writer.abort("Decompressed size limit exceeded.").catch(() => undefined);
+                    throw new Error("ZIP entry exceeds maximum allowed decompressed size.");
+                }
+                chunks.push(value);
             }
         }
         await writeDone;
+        if (writeError !== undefined) throw writeError;
     } finally {
         reader.releaseLock();
     }
@@ -121,8 +146,25 @@ async function readZipEntryText(
     file: File,
     localHeaderOffset: number,
     compressedSize: number,
-    compressionMethod: number
+    compressionMethod: number,
+    maxEntryBytes: number,
+    budget: DecompressionBudget
 ): Promise<string> {
+    if (
+        !Number.isSafeInteger(localHeaderOffset)
+        || !Number.isSafeInteger(compressedSize)
+        || localHeaderOffset < 0
+        || compressedSize < 0
+        || localHeaderOffset + 30 > file.size
+    ) {
+        throw new Error("Invalid ZIP entry bounds.");
+    }
+
+    const maxBytes = Math.min(maxEntryBytes, budget.remaining);
+    if (maxBytes <= 0) {
+        throw new Error("ZIP package exceeds maximum total decompressed size.");
+    }
+
     const headerBuf = await file.slice(localHeaderOffset, localHeaderOffset + 30).arrayBuffer();
     if (headerBuf.byteLength < 30) {
         throw new Error("Truncated ZIP local file header.");
@@ -136,16 +178,36 @@ async function readZipEntryText(
     const fileNameLen = headerView.getUint16(26, true);
     const extraLen = headerView.getUint16(28, true);
     const dataStart = localHeaderOffset + 30 + fileNameLen + extraLen;
+    if (dataStart < 0 || dataStart + compressedSize > file.size) {
+        throw new Error("ZIP entry data extends past end of file.");
+    }
+
+    if (compressionMethod === METHOD_STORED && compressedSize > maxBytes) {
+        throw new Error("ZIP entry exceeds maximum allowed size.");
+    }
+
     const dataBuf = await file.slice(dataStart, dataStart + compressedSize).arrayBuffer();
     const rawBytes = new Uint8Array(dataBuf);
 
     if (compressionMethod === METHOD_STORED) {
+        if (rawBytes.byteLength > maxBytes) {
+            throw new Error("ZIP entry exceeds maximum allowed size.");
+        }
+        budget.remaining -= rawBytes.byteLength;
         return utf8Decoder.decode(rawBytes);
     }
 
     if (compressionMethod === METHOD_DEFLATE) {
-        const inflated = await inflateRawBytes(rawBytes);
-        return utf8Decoder.decode(inflated);
+        try {
+            const inflated = await inflateRawBytes(rawBytes, maxBytes);
+            budget.remaining -= inflated.byteLength;
+            return utf8Decoder.decode(inflated);
+        } catch (err) {
+            if (err instanceof Error && err.message.includes("maximum allowed decompressed size")) {
+                budget.remaining = Math.max(0, budget.remaining - maxBytes);
+            }
+            throw err;
+        }
     }
 
     throw new Error(`Unsupported ZIP compression method: ${compressionMethod}`);
@@ -219,31 +281,43 @@ export async function indexZipPackage(file: File): Promise<IndexedPackage> {
     const needsZip64 = cdSize === 0xffffffff || cdOffset === 0xffffffff || totalEntries === 0xffff;
     if (needsZip64 && eocdPos >= 20 && tailView.getUint32(eocdPos - 20, true) === ZIP64_LOCATOR_SIG) {
         const zip64EocdOffset = readUint64AsNumber(tailView, eocdPos - 12);
-        const zip64Buf = await file.slice(zip64EocdOffset, zip64EocdOffset + 56).arrayBuffer();
-        if (zip64Buf.byteLength >= 56) {
-            const z64 = new DataView(zip64Buf);
-            if (z64.getUint32(0, true) === ZIP64_EOCD_SIG) {
-                totalEntries = readUint64AsNumber(z64, 32);
-                cdSize = readUint64AsNumber(z64, 40);
-                cdOffset = readUint64AsNumber(z64, 48);
+        if (Number.isSafeInteger(zip64EocdOffset) && zip64EocdOffset >= 0 && zip64EocdOffset + 56 <= file.size) {
+            const zip64Buf = await file.slice(zip64EocdOffset, zip64EocdOffset + 56).arrayBuffer();
+            if (zip64Buf.byteLength >= 56) {
+                const z64 = new DataView(zip64Buf);
+                if (z64.getUint32(0, true) === ZIP64_EOCD_SIG) {
+                    totalEntries = readUint64AsNumber(z64, 32);
+                    cdSize = readUint64AsNumber(z64, 40);
+                    cdOffset = readUint64AsNumber(z64, 48);
+                }
             }
         }
     }
 
-    if (cdOffset + cdSize > file.size) {
+    if (!Number.isSafeInteger(cdSize) || !Number.isSafeInteger(cdOffset) || cdSize < 0 || cdOffset < 0 || cdOffset + cdSize > file.size) {
         throw new Error("ZIP Central Directory extends past end of file.");
+    }
+    if (cdSize > MAX_CD_BYTES) {
+        throw new Error("ZIP Central Directory exceeds maximum allowed size.");
+    }
+    if (totalEntries > MAX_ZIP_ENTRIES) {
+        throw new Error("ZIP archive contains too many entries.");
     }
 
     const cdBuf = await file.slice(cdOffset, cdOffset + cdSize).arrayBuffer();
     const cdView = new DataView(cdBuf);
     const cdBytes = new Uint8Array(cdBuf);
 
+    const budget: DecompressionBudget = { remaining: MAX_TOTAL_DECOMPRESSED_BYTES };
     const entries: PackageEntryRef[] = [];
     let cursor = 0;
     let totalFilesScanned = 0;
 
     while (cursor + 46 <= cdBuf.byteLength) {
         if (cdView.getUint32(cursor, true) !== CD_HEADER_SIG) break;
+        if (totalFilesScanned >= MAX_ZIP_ENTRIES) {
+            throw new Error("ZIP archive contains too many entries.");
+        }
 
         const compressionMethod = cdView.getUint16(cursor + 10, true);
         let compressedSize = cdView.getUint32(cursor + 20, true);
@@ -282,11 +356,12 @@ export async function indexZipPackage(file: File): Promise<IndexedPackage> {
                 const entryOffset = localHeaderOffset;
                 const entryCompressedSize = compressedSize;
                 const entryMethod = compressionMethod;
+                const entryMaxBytes = maxBytesForKind(kind);
                 entries.push({
                     normalizedPath,
                     kind,
                     uncompressedSize,
-                    readText: () => readZipEntryText(file, entryOffset, entryCompressedSize, entryMethod)
+                    readText: () => readZipEntryText(file, entryOffset, entryCompressedSize, entryMethod, entryMaxBytes, budget)
                 });
             }
         }
@@ -303,6 +378,7 @@ export async function indexZipPackage(file: File): Promise<IndexedPackage> {
 
 export function indexFolderPackage(files: FileList | File[]): IndexedPackage {
     const fileArray = Array.from(files);
+    const budget: DecompressionBudget = { remaining: MAX_TOTAL_DECOMPRESSED_BYTES };
     const entries: PackageEntryRef[] = [];
     let rootFolderName = "Extracted Folder";
 
@@ -318,11 +394,19 @@ export function indexFolderPackage(files: FileList | File[]): IndexedPackage {
         const kind = classifyPackagePath(normalizedPath, file.size);
         if (!kind) continue;
 
+        const entryMaxBytes = maxBytesForKind(kind);
         entries.push({
             normalizedPath,
             kind,
             uncompressedSize: file.size,
-            readText: () => file.text()
+            readText: async () => {
+                const limit = Math.min(entryMaxBytes, budget.remaining);
+                if (file.size > limit) {
+                    throw new Error("Package file exceeds maximum allowed size.");
+                }
+                budget.remaining -= file.size;
+                return file.text();
+            }
         });
     }
 

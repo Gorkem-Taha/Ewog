@@ -6,6 +6,15 @@ import { homedir } from "os";
 import { basename, join, resolve } from "path";
 
 const DEFAULT_REPO = "Gorkem-Taha/Ewog";
+const ALLOWED_REPOS = new Set([DEFAULT_REPO]);
+const ALLOWED_DOWNLOAD_HOSTS = new Set([
+    "github.com",
+    "api.github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com"
+]);
+const GITHUB_WEB_HOSTS = new Set(["github.com"]);
+const GITHUB_API_HOSTS = new Set(["api.github.com"]);
 const REPO_REGEX = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const SHA256_REGEX = /^[0-9a-f]{64}$/i;
 const DESKTOP_FILE_REGEX = /^[A-Za-z0-9._-]+$/;
@@ -13,6 +22,7 @@ const THEME_FILE_REGEX = /^[A-Za-z0-9._ -]+$/;
 const MANIFEST_ASSET_NAME = "ewog-update-manifest.json";
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_MANIFEST_BYTES = 1024 * 1024;
+const MAX_REDIRECTS = 5;
 const CHECK_TIMEOUT_MS = 8000;
 const DOWNLOAD_TIMEOUT_MS = 30_000;
 const USER_AGENT = "EwogUpdater/1.0";
@@ -83,12 +93,14 @@ function normalizeRepo(input: unknown): string | null {
     const candidate = raw || DEFAULT_REPO;
     if (!REPO_REGEX.test(candidate)) return null;
 
-    const [owner, name] = candidate.split("/");
-    if (!owner || !name || owner === "." || owner === ".." || name === "." || name === "..") {
-        return null;
+    const lowered = candidate.toLowerCase();
+    for (const allowed of ALLOWED_REPOS) {
+        if (allowed.toLowerCase() === lowered) {
+            return allowed;
+        }
     }
 
-    return candidate;
+    return null;
 }
 
 function normalizeToken(input: unknown): string | undefined {
@@ -155,13 +167,18 @@ function buildGithubHeaders(accept: string, token?: string): Record<string, stri
     return headers;
 }
 
-function isAllowedGithubUrl(url: string): boolean {
-    return (
-        url.startsWith("https://github.com/") ||
-        url.startsWith("https://api.github.com/") ||
-        url.startsWith("https://objects.githubusercontent.com/") ||
-        url.startsWith("https://release-assets.githubusercontent.com/")
-    );
+function parseAllowedHttpsUrl(rawUrl: string, allowedHosts: ReadonlySet<string>): URL | null {
+    let parsed: URL;
+    try {
+        parsed = new URL(rawUrl);
+    } catch {
+        return null;
+    }
+
+    if (parsed.protocol !== "https:") return null;
+    if (parsed.username || parsed.password) return null;
+    if (!allowedHosts.has(parsed.hostname.toLowerCase())) return null;
+    return parsed;
 }
 
 async function fetchLatestRelease(
@@ -252,10 +269,11 @@ function findInstallerUrl(assets: GitHubReleaseAsset[]): string | null {
         pick(name => name === "ewogsetup.exe") ??
         pick(name => name === "ewog-setup-linux");
 
-    if (!match || !match.browser_download_url.startsWith("https://github.com/")) {
+    if (!match) {
         return null;
     }
-    return match.browser_download_url;
+    const parsedUrl = parseAllowedHttpsUrl(match.browser_download_url, GITHUB_WEB_HOSTS);
+    return parsedUrl ? parsedUrl.toString() : null;
 }
 
 async function readResponseWithLimit(response: Response, maxBytes: number): Promise<Buffer> {
@@ -307,30 +325,67 @@ async function downloadAssetBuffer(
         throw new Error(`File "${asset.name}" exceeds the allowed size limit.`);
     }
 
-    const useApiEndpoint = Boolean(token && typeof asset.url === "string" && asset.url.startsWith("https://api.github.com/"));
-    const downloadUrl = useApiEndpoint ? asset.url : asset.browser_download_url;
+    const apiAssetUrl = token && typeof asset.url === "string"
+        ? parseAllowedHttpsUrl(asset.url, GITHUB_API_HOSTS)
+        : null;
+    let currentUrl = apiAssetUrl ?? (
+        typeof asset.browser_download_url === "string"
+            ? parseAllowedHttpsUrl(asset.browser_download_url, ALLOWED_DOWNLOAD_HOSTS)
+            : null
+    );
 
-    if (typeof downloadUrl !== "string" || !isAllowedGithubUrl(downloadUrl)) {
+    if (!currentUrl) {
         throw new Error(`No trusted download URL found for "${asset.name}".`);
     }
 
-    let response: Response;
-    try {
-        response = await fetch(downloadUrl, {
-            headers: useApiEndpoint
-                ? buildGithubHeaders("application/octet-stream", token)
-                : { "User-Agent": USER_AGENT },
-            signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
-        });
-    } catch {
-        throw new Error(`Failed to download "${asset.name}". Check your internet connection.`);
-    }
+    const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
 
-    if (!response.ok) {
-        throw new Error(`Failed to download "${asset.name}" (HTTP ${response.status}).`);
-    }
+    for (let redirects = 0; ; redirects++) {
+        const isApiHost = currentUrl.hostname.toLowerCase() === "api.github.com";
+        const headers = isApiHost && token
+            ? buildGithubHeaders("application/octet-stream", token)
+            : { "User-Agent": USER_AGENT };
 
-    return readResponseWithLimit(response, maxBytes);
+        let response: Response;
+        try {
+            response = await fetch(currentUrl.toString(), {
+                headers,
+                redirect: "manual",
+                signal
+            });
+        } catch {
+            throw new Error(`Failed to download "${asset.name}". Check your internet connection.`);
+        }
+
+        if (response.status >= 300 && response.status < 400) {
+            await response.body?.cancel().catch(() => undefined);
+            if (redirects >= MAX_REDIRECTS) {
+                throw new Error(`Too many redirects while downloading "${asset.name}".`);
+            }
+            const location = response.headers.get("location");
+            if (!location) {
+                throw new Error(`Invalid redirect while downloading "${asset.name}".`);
+            }
+            let resolvedLocation: string;
+            try {
+                resolvedLocation = new URL(location, currentUrl).toString();
+            } catch {
+                throw new Error(`Invalid redirect URL while downloading "${asset.name}".`);
+            }
+            const nextUrl = parseAllowedHttpsUrl(resolvedLocation, ALLOWED_DOWNLOAD_HOSTS);
+            if (!nextUrl) {
+                throw new Error(`Redirected to an untrusted host while downloading "${asset.name}".`);
+            }
+            currentUrl = nextUrl;
+            continue;
+        }
+
+        if (!response.ok) {
+            throw new Error(`Failed to download "${asset.name}" (HTTP ${response.status}).`);
+        }
+
+        return readResponseWithLimit(response, maxBytes);
+    }
 }
 
 function isSafeTargetFileName(name: string, kind: "desktop" | "themes"): boolean {
@@ -372,7 +427,7 @@ export async function checkUpdate(
     if (!cleanRepo) {
         return {
             ok: false,
-            error: "Invalid GitHub repository format. Example: Gorkem-Taha/Ewog",
+            error: "Only updates from the official Gorkem-Taha/Ewog repository are allowed.",
             currentVersion: resolvedCurrent
         };
     }
@@ -393,10 +448,12 @@ export async function checkUpdate(
     const hasUpdate = compareTags(latestVersion, resolvedCurrent) > 0;
     const canDirectUpdate = assets.some(asset => asset.name === MANIFEST_ASSET_NAME);
     const installerUrl = findInstallerUrl(assets);
-    const releaseUrl =
-        typeof release.html_url === "string" && release.html_url.startsWith("https://github.com/")
-            ? release.html_url
-            : `https://github.com/${cleanRepo}/releases/latest`;
+    const parsedReleaseUrl = typeof release.html_url === "string"
+        ? parseAllowedHttpsUrl(release.html_url, GITHUB_WEB_HOSTS)
+        : null;
+    const releaseUrl = parsedReleaseUrl
+        ? parsedReleaseUrl.toString()
+        : `https://github.com/${cleanRepo}/releases/latest`;
 
     return {
         ok: true,
@@ -423,7 +480,7 @@ export async function applyUpdate(
 
     const cleanRepo = normalizeRepo(repo);
     if (!cleanRepo) {
-        return { ok: false, error: "Invalid GitHub repository format. Example: Gorkem-Taha/Ewog" };
+        return { ok: false, error: "Only updates from the official Gorkem-Taha/Ewog repository are allowed." };
     }
 
     applyInFlight = true;
@@ -580,9 +637,13 @@ export function relaunchApp(_event: IpcMainInvokeEvent) {
 }
 
 export async function openReleasePage(_event: IpcMainInvokeEvent, url: string) {
-    if (typeof url !== "string" || !url.startsWith("https://github.com/")) {
+    if (typeof url !== "string") {
         return false;
     }
-    await shell.openExternal(url);
+    const parsedUrl = parseAllowedHttpsUrl(url, GITHUB_WEB_HOSTS);
+    if (!parsedUrl) {
+        return false;
+    }
+    await shell.openExternal(parsedUrl.toString());
     return true;
 }

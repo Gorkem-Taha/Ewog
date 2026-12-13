@@ -36,6 +36,51 @@ function extractTranslatedPayload(payload: unknown, fallbackLang: string): { tra
     return { translated, detectedLang };
 }
 
+async function readLimitedText(
+    response: Response,
+    maxBytes: number
+): Promise<{ ok: true; text: string; } | { ok: false; error: string; }> {
+    const contentLengthHeader = response.headers.get("content-length");
+    if (contentLengthHeader) {
+        const declaredLength = Number.parseInt(contentLengthHeader, 10);
+        if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+            await response.body?.cancel().catch(() => undefined);
+            return { ok: false, error: "Translation response exceeded the size limit." };
+        }
+    }
+
+    if (!response.body) {
+        const buffer = Buffer.from(await response.arrayBuffer());
+        if (buffer.byteLength > maxBytes) {
+            return { ok: false, error: "Translation response exceeded the size limit." };
+        }
+        return { ok: true, text: buffer.toString("utf8") };
+    }
+
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!value) continue;
+
+            totalBytes += value.byteLength;
+            if (totalBytes > maxBytes) {
+                await reader.cancel();
+                return { ok: false, error: "Translation response exceeded the size limit." };
+            }
+            chunks.push(value);
+        }
+    } finally {
+        reader.releaseLock();
+    }
+
+    return { ok: true, text: Buffer.concat(chunks, totalBytes).toString("utf8") };
+}
+
 export async function translateText(
     _event: IpcMainInvokeEvent,
     text: string,
@@ -74,6 +119,7 @@ export async function translateText(
             headers: {
                 Accept: "application/json"
             },
+            redirect: "error",
             signal: controller.signal
         });
 
@@ -81,14 +127,12 @@ export async function translateText(
             return { ok: false, error: `Translation service returned HTTP ${response.status}.` };
         }
 
-        const raw = await response.text();
-        if (raw.length > MAX_RESPONSE_BYTES) {
-            return { ok: false, error: "Translation response exceeded the size limit." };
-        }
+        const rawResult = await readLimitedText(response, MAX_RESPONSE_BYTES);
+        if (!rawResult.ok) return rawResult;
 
         let parsed: unknown;
         try {
-            parsed = JSON.parse(raw);
+            parsed = JSON.parse(rawResult.text);
         } catch {
             return { ok: false, error: "Could not read the translation response." };
         }

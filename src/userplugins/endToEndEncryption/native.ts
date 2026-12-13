@@ -14,7 +14,7 @@ export async function fetchAttachment(_: IpcMainInvokeEvent, url: unknown) {
     if (parsed.protocol !== "https:" || !ALLOWED_HOSTS.has(parsed.hostname)) return { success: false, error: "Disallowed URL." };
 
     try {
-        const res = await fetch(parsed, { redirect: "error" });
+        const res = await fetch(parsed, { redirect: "error", signal: AbortSignal.timeout(30_000) });
         if (!res.ok || !res.body) return { success: false, error: `Download failed (${res.status}).` };
         const chunks: Uint8Array[] = [];
         let size = 0;

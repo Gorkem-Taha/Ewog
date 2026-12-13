@@ -1,7 +1,6 @@
 import { execFile } from "child_process";
 import type { IpcMainInvokeEvent } from "electron";
 import { readFile, stat } from "fs/promises";
-import { extname } from "path";
 import { fileURLToPath } from "url";
 import { promisify } from "util";
 
@@ -275,7 +274,7 @@ class GVariantParser {
 
     private parseDict(): Record<string, unknown> {
         this.pos++; // '{'
-        const obj: Record<string, unknown> = {};
+        const obj: Record<string, unknown> = Object.create(null);
         this.skipWs();
         while (this.pos < this.src.length && this.peek() !== "}") {
             const key = this.parseValue();
@@ -422,23 +421,30 @@ function friendlyLabel(identity: string, busName: string): string {
     return suffix.charAt(0).toUpperCase() + suffix.slice(1);
 }
 
-function detectImageMime(filePath: string, buf: Buffer): string {
-    const ext = extname(filePath).toLowerCase();
-    if (ext === ".png") return "image/png";
-    if (ext === ".webp") return "image/webp";
-    if (ext === ".jpg" || ext === ".jpeg") return "image/jpeg";
-    if (ext === ".gif") return "image/gif";
+const HEIF_BRANDS = new Set(["heic", "heix", "heif", "heim", "heis", "hevc", "hevx", "mif1", "msf1"]);
 
+function detectImageMime(buf: Buffer): string | null {
     if (buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
         return "image/png";
     }
     if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
         return "image/jpeg";
     }
+    if (buf.length >= 4 && buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) {
+        return "image/gif";
+    }
     if (buf.length >= 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") {
         return "image/webp";
     }
-    return "image/jpeg";
+    if (buf.length >= 2 && buf[0] === 0x42 && buf[1] === 0x4d) {
+        return "image/bmp";
+    }
+    if (buf.length >= 12 && buf.toString("ascii", 4, 8) === "ftyp") {
+        const brand = buf.toString("ascii", 8, 12);
+        if (brand === "avif" || brand === "avis") return "image/avif";
+        if (HEIF_BRANDS.has(brand)) return "image/heif";
+    }
+    return null;
 }
 
 function setArtCache(key: string, value: string) {
@@ -470,7 +476,8 @@ async function resolveArtUrl(rawUrl: string): Promise<string> {
         const info = await stat(filePath);
         if (!info.isFile() || info.size <= 0 || info.size > MAX_ART_BYTES) return "";
         const buf = await readFile(filePath);
-        const mime = detectImageMime(filePath, buf);
+        const mime = detectImageMime(buf);
+        if (!mime) return "";
         const dataUri = `data:${mime};base64,${buf.toString("base64")}`;
         setArtCache(rawUrl, dataUri);
         return dataUri;

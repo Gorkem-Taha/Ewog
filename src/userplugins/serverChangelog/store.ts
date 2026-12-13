@@ -158,6 +158,20 @@ function sanitizeDiff(raw: unknown): ChangelogDiffItem | null {
     };
 }
 
+const ALLOWED_MEDIA_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
+
+function isAllowedDiscordMediaUrl(rawUrl: string): boolean {
+    try {
+        const parsed = new URL(rawUrl);
+        return parsed.protocol === "https:"
+            && !parsed.username
+            && !parsed.password
+            && ALLOWED_MEDIA_HOSTS.has(parsed.host);
+    } catch {
+        return false;
+    }
+}
+
 function sanitizeMedia(raw: unknown): ChangelogMediaAsset | undefined {
     if (!isRecord(raw)) return undefined;
     if (
@@ -165,6 +179,7 @@ function sanitizeMedia(raw: unknown): ChangelogMediaAsset | undefined {
         || typeof raw.id !== "string"
         || typeof raw.name !== "string"
         || typeof raw.url !== "string"
+        || !isAllowedDiscordMediaUrl(raw.url)
     ) {
         return undefined;
     }

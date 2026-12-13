@@ -457,14 +457,6 @@ const RESOURCE_PROFILES: Record<string, BilingualResourceProfile> = {
             "Tehlikeli indirmeleri, IP yakalayıcıları, oltalama linklerini, OAuth2 tuzaklarını ve token sızıntılarını hafif biçimde denetler."
         ]
     },
-    ChannelTabs: {
-        tier: 2,
-        tags: ["DOM"],
-        reason: [
-            "Renders a lightweight browser-style tab strip for pinned and recently visited channels.",
-            "Sabitlenen ve son gezilen kanallar için hafif tarayıcı tarzı sekme çubuğu çizer."
-        ]
-    },
     MessageBookmarks: {
         tier: 1,
         tags: ["Disk"],
