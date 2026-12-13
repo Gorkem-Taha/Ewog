@@ -892,22 +892,6 @@ function InboxPage() {
                         </>
                     ) : null}
 
-                    {dataLabItems.length > 0 ? (
-                        <>
-                            <button
-                                type="button"
-                                className={cl("section-toggle", "section-toggle-lab")}
-                                onClick={() => toggleSection("dataLab")}
-                                aria-expanded={hasSearchFilter || !collapsedSections.dataLab}
-                            >
-                                <span className={cl("section-chevron")}>{!hasSearchFilter && collapsedSections.dataLab ? "▸" : "▾"}</span>
-                                <span>{t("Discord Data Lab", "Discord Veri Laboratuvarı", lang)}</span>
-                                <span className={cl("section-count", "section-count-lab")}>{dataLabItems.length}</span>
-                            </button>
-                            {(hasSearchFilter || !collapsedSections.dataLab) && dataLabItems.map(v => <SpecialItem key={v} view={v} selected={view === v} onSelect={() => setView(v)} />)}
-                        </>
-                    ) : null}
-
                     {socialItems.length > 0 ? (
                         <>
                             <button
@@ -953,6 +937,22 @@ function InboxPage() {
                                 <span className={cl("section-count")}>{systemItems.length}</span>
                             </button>
                             {(hasSearchFilter || !collapsedSections.system) && systemItems.map(v => <SpecialItem key={v} view={v} selected={view === v} onSelect={() => setView(v)} />)}
+                        </>
+                    ) : null}
+
+                    {dataLabItems.length > 0 ? (
+                        <>
+                            <button
+                                type="button"
+                                className={cl("section-toggle", "section-toggle-lab")}
+                                onClick={() => toggleSection("dataLab")}
+                                aria-expanded={hasSearchFilter || !collapsedSections.dataLab}
+                            >
+                                <span className={cl("section-chevron")}>{!hasSearchFilter && collapsedSections.dataLab ? "▸" : "▾"}</span>
+                                <span>{t("Discord Data Lab", "Discord Veri Laboratuvarı", lang)}</span>
+                                <span className={cl("section-count", "section-count-lab")}>{dataLabItems.length}</span>
+                            </button>
+                            {(hasSearchFilter || !collapsedSections.dataLab) && dataLabItems.map(v => <SpecialItem key={v} view={v} selected={view === v} onSelect={() => setView(v)} />)}
                         </>
                     ) : null}
 
