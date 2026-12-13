@@ -350,7 +350,7 @@ const settings = definePluginSettings({
     },
     bothRoleDotAndColor: {
         type: OptionType.BOOLEAN,
-        default: true,
+        default: false,
         description: "Show both the role dot and colored or gradient username, and click the dot to copy the hex color.",
         restartNeeded: true
     },
