@@ -1,11 +1,12 @@
+import { getEwogLanguage, t } from "@api/EwogI18n";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { Logger } from "@utils/Logger";
 import { classes } from "@utils/misc";
 import { findComponentByCodeLazy, findCssClassesLazy } from "@webpack";
-import { Clickable, Tooltip, useEffect, useState } from "@webpack/common";
-import type { ComponentType, JSX, MouseEventHandler, ReactNode } from "react";
+import { Clickable, ContextMenuApi, Menu, showToast, Tooltip, useEffect, useState } from "@webpack/common";
+import type { ComponentType, JSX, MouseEvent, MouseEventHandler, ReactNode } from "react";
 
-import { useSettings } from "./Settings";
+import { Settings, useSettings } from "./Settings";
 
 const logger = new Logger("HeaderBarAPI");
 
@@ -141,8 +142,35 @@ const channelToolbarButtons = ChannelToolbarButtonMap;
 const headerBarListeners = new Set<() => void>();
 const channelToolbarListeners = new Set<() => void>();
 
-const HEADER_BAR_SETTINGS_KEYS: Parameters<typeof useSettings>[0] = ["uiElements.headerBarButtons.*"];
-const CHANNEL_TOOLBAR_SETTINGS_KEYS: Parameters<typeof useSettings>[0] = ["uiElements.channelToolbarButtons.*"];
+const HEADER_BAR_SETTINGS_KEYS: Parameters<typeof useSettings>[0] = [
+    "uiElements.headerBarButtons.*",
+    "uiElements.headerBarOrder"
+];
+const CHANNEL_TOOLBAR_SETTINGS_KEYS: Parameters<typeof useSettings>[0] = [
+    "uiElements.channelToolbarButtons.*",
+    "uiElements.channelToolbarOrder"
+];
+
+let openUiElementsHandler: (() => void) | null = null;
+
+export function registerOpenUIElementsHandler(handler: () => void) {
+    openUiElementsHandler = handler;
+}
+
+export function sortOrderedButtons<T extends { priority?: number; }>(
+    entries: [string, T][],
+    order?: readonly string[]
+): [string, T][] {
+    const orderList = Array.isArray(order) ? order : [];
+    return [...entries].sort(([idA, a], [idB, b]) => {
+        const idxA = orderList.indexOf(idA);
+        const idxB = orderList.indexOf(idB);
+        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+        if (idxA !== -1) return -1;
+        if (idxB !== -1) return 1;
+        return (a.priority ?? 0) - (b.priority ?? 0);
+    });
+}
 
 export function subscribeHeaderBarButtons(listener: () => void): () => void {
     headerBarListeners.add(listener);
@@ -216,10 +244,63 @@ export function removeChannelToolbarButton(id: string) {
     channelToolbarListeners.forEach(listener => listener());
 }
 
+function HeaderBarButtonContextMenu({ id, isChannelToolbar }: { id: string; isChannelToolbar: boolean; }) {
+    const lang = getEwogLanguage();
+    const hideLabel = isChannelToolbar
+        ? t("Hide this button from channel toolbar", "Bu butonu kanal çubuğundan gizle", lang)
+        : t("Hide this button", "Bu butonu üst çubuktan gizle", lang);
+    const manageLabel = t("Manage Top Bar Buttons...", "Üst Çubuk Butonlarını Yönet...", lang);
+
+    const hideButton = () => {
+        const sectionKey = isChannelToolbar ? "channelToolbarButtons" : "headerBarButtons";
+        const group = Settings.uiElements[sectionKey] ?? (Settings.uiElements[sectionKey] = {});
+        group[id] = { enabled: false };
+        showToast({
+            text: t(
+                "Button hidden. Re-enable anytime in Ewog Settings → Top Bar & UI Buttons.",
+                "Buton gizlendi. Ewog Ayarları → Üst Çubuk ve Arayüz Butonları'ndan geri açabilirsin.",
+                lang
+            ),
+            variant: "success"
+        });
+    };
+
+    return (
+        <Menu.Menu
+            navId={`vc-headerbar-button-menu-${id}`}
+            onClose={ContextMenuApi.closeContextMenu}
+            aria-label={manageLabel}
+        >
+            <Menu.MenuItem
+                id={`vc-headerbar-hide-${id}`}
+                label={hideLabel}
+                color="danger"
+                action={hideButton}
+            />
+            <Menu.MenuSeparator />
+            <Menu.MenuItem
+                id="vc-headerbar-manage"
+                label={manageLabel}
+                action={() => openUiElementsHandler?.()}
+            />
+        </Menu.Menu>
+    );
+}
+
+function openButtonContextMenu(e: MouseEvent<HTMLSpanElement>, id: string, isChannelToolbar: boolean) {
+    if (e.defaultPrevented) return;
+    e.preventDefault();
+    e.stopPropagation();
+    ContextMenuApi.openContextMenu(e, () => (
+        <HeaderBarButtonContextMenu id={id} isChannelToolbar={isChannelToolbar} />
+    ));
+}
+
 function HeaderBarButtons() {
     const [, forceUpdate] = useState(0);
     const { uiElements } = useSettings(HEADER_BAR_SETTINGS_KEYS);
     const buttonSettings = uiElements?.headerBarButtons;
+    const buttonOrder = uiElements?.headerBarOrder;
 
     useEffect(() => {
         const listener = () => forceUpdate(n => n + 1);
@@ -227,20 +308,28 @@ function HeaderBarButtons() {
         return () => { headerBarListeners.delete(listener); };
     }, []);
 
-    return Array.from(headerBarButtons)
-        .filter(([id]) => buttonSettings?.[id]?.enabled !== false)
-        .sort(([, a], [, b]) => a.priority - b.priority)
-        .map(([id, { render: Button }]) => (
-            <ErrorBoundary noop key={id} onError={e => logger.error(`Failed to render header bar button: ${id}`, e.error)}>
+    return sortOrderedButtons(
+        Array.from(headerBarButtons).filter(([id]) => buttonSettings?.[id]?.enabled !== false),
+        buttonOrder
+    ).map(([id, { render: Button }]) => (
+        <span
+            key={id}
+            className="vc-headerbar-btn-wrap"
+            style={{ display: "contents" }}
+            onContextMenu={e => openButtonContextMenu(e, id, false)}
+        >
+            <ErrorBoundary noop onError={e => logger.error(`Failed to render header bar button: ${id}`, e.error)}>
                 <Button />
             </ErrorBoundary>
-        ));
+        </span>
+    ));
 }
 
 function ChannelToolbarButtons() {
     const [, forceUpdate] = useState(0);
     const { uiElements } = useSettings(CHANNEL_TOOLBAR_SETTINGS_KEYS);
     const buttonSettings = uiElements?.channelToolbarButtons;
+    const buttonOrder = uiElements?.channelToolbarOrder;
 
     useEffect(() => {
         const listener = () => forceUpdate(n => n + 1);
@@ -248,14 +337,21 @@ function ChannelToolbarButtons() {
         return () => { channelToolbarListeners.delete(listener); };
     }, []);
 
-    return Array.from(channelToolbarButtons)
-        .filter(([id]) => buttonSettings?.[id]?.enabled !== false)
-        .sort(([, a], [, b]) => a.priority - b.priority)
-        .map(([id, { render: Button }]) => (
-            <ErrorBoundary noop key={id} onError={e => logger.error(`Failed to render channel toolbar button: ${id}`, e.error)}>
+    return sortOrderedButtons(
+        Array.from(channelToolbarButtons).filter(([id]) => buttonSettings?.[id]?.enabled !== false),
+        buttonOrder
+    ).map(([id, { render: Button }]) => (
+        <span
+            key={id}
+            className="vc-headerbar-btn-wrap"
+            style={{ display: "contents" }}
+            onContextMenu={e => openButtonContextMenu(e, id, true)}
+        >
+            <ErrorBoundary noop onError={e => logger.error(`Failed to render channel toolbar button: ${id}`, e.error)}>
                 <Button />
             </ErrorBoundary>
-        ));
+        </span>
+    ));
 }
 
 /** @internal Injected by HeaderBarAPI patch (do NOT call directly) */

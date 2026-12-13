@@ -6,6 +6,7 @@ import type { MessageDecorationProps } from "@api/MessageDecorations";
 import type { NicknameIconProps } from "@api/NicknameIcons";
 import { definePluginSettings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
+import type { FluxStore } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import definePlugin, { OptionType } from "@utils/types";
@@ -51,6 +52,22 @@ const CHAT_KEYS: ["inChat", "showBots"] = ["inChat", "showBots"];
 const MEMBER_KEYS: ["inMemberList", "showBots"] = ["inMemberList", "showBots"];
 const PROFILE_KEY: ["inProfile"] = ["inProfile"];
 const SHOW_BOTS_KEY: ["showBots"] = ["showBots"];
+const EMPTY_STORES: FluxStore[] = [];
+
+let presenceStores: FluxStore[] | undefined;
+let selfPlatformStores: FluxStore[] | undefined;
+
+function getPresenceStores(): FluxStore[] {
+    if (!presenceStores && PresenceStore) presenceStores = [PresenceStore];
+    return presenceStores ?? EMPTY_STORES;
+}
+
+function getSelfPlatformStores(): FluxStore[] {
+    if (!selfPlatformStores && PresenceStore && SessionsStore) {
+        selfPlatformStores = [PresenceStore, SessionsStore];
+    }
+    return selfPlatformStores ?? getPresenceStores();
+}
 
 const STATUS_PRIORITY: Record<string, number> = {
     online: 3,
@@ -250,7 +267,7 @@ function PlatformIconList({ signature, variant }: { signature: string; variant: 
 
 function OtherPlatformIcon({ userId, variant }: { userId: string; variant: PlatformIconVariant; }) {
     const signature = useStateFromStores(
-        [PresenceStore],
+        getPresenceStores(),
         () => getPlatformSignature(userId),
         [userId]
     );
@@ -259,7 +276,7 @@ function OtherPlatformIcon({ userId, variant }: { userId: string; variant: Platf
 
 function SelfPlatformIcon({ userId, variant }: { userId: string; variant: PlatformIconVariant; }) {
     const signature = useStateFromStores(
-        [PresenceStore, SessionsStore],
+        getSelfPlatformStores(),
         () => getSelfPlatformSignature(userId),
         [userId]
     );

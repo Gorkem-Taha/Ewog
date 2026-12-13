@@ -1,48 +1,169 @@
+/* Suppress Ewog notification and toast popups while Stream Privacy is active */
+html.vc-eyayin-active
+    :is(
+        #vc-notification-container,
+        #vc-toast-notifications-container
+    ) {
+    display: none !important; /* Override notification/toast container display while streaming */
+}
+
+/* Safe clipping on outer containers so blur edges do not bleed across adjacent panes */
+html.vc-eyayin-active
+    :is(
+        [class*="privateChannels_"],
+        .vc-edmui-sidebar,
+        [class*="peopleColumn_"],
+        [class*="nowPlayingColumn_"],
+        [class*="membersWrap_"],
+        [class*="panels_"],
+        .vc-emuzik-card,
+        .vc-eyayinizle-bar
+    ),
+html.vc-eyayin-active[data-eyayin-blur-servers="true"]
+    :is(
+        [class*="guilds_"],
+        .vc-edock-bar
+    ) {
+    overflow: hidden;
+}
+
+/* Always blurred: DMs, private channels, users, avatars, names, mentions, member list, profiles, voice channels & participants */
 html.vc-eyayin-active
     :is(
         [class*="privateChannels_"],
         [data-list-id^="private-channels"],
-        [data-list-item-id^="private-channels"],
         .vc-pindms-sidebar-channel,
-        [class*="membersWrap_"],
-        [data-list-id="members"],
+        .vc-edmui-sidebar,
+        .vc-edmui-list,
         [class*="peopleColumn_"],
-        [class*="recentMentionsPopout_"],
-        [class*="searchResultsWrap_"],
-        [class*="quickswitcher_"],
-        [class*="user-profile-popout"],
-        [class*="userProfileOuter_"],
-        [class*="userPopoutOuter_"],
-        .vc-channeltabs-container,
-        .vc-einbox-page,
-        .vc-notification-log-modal,
-        #vc-notification-container,
-        #vc-toast-notifications-container,
-        [role="tooltip"]
-    ) {
-    display: none;
-}
-
-html.vc-eyayin-active
-    :is(
+        [class*="nowPlayingColumn_"],
         [id^="message-username-"],
         [class*="username_"],
         [class*="usernameContainer_"],
         [class*="displayName_"],
         [class*="nameTag_"],
+        [class*="avatar_"],
         [class*="avatarWrapper_"],
-        [class*="repliedMessage_"],
-        [class*="typing_"],
-        [class*="voiceUser_"],
-        [class*="userSummaryItem_"],
-        [class*="autocomplete_"],
+        img[src*="/avatars/"],
+        img[src*="/embed/avatars/"],
+        [class*="membersWrap_"],
+        [data-list-id="members"],
+        [class*="userProfileOuter_"],
+        [class*="userPopoutOuter_"],
         [class*="mention_"],
         .mention,
-        [data-user-id],
-        img[src*="/avatars/"],
-        img[src*="/embed/avatars/"]
+        [class*="typing_"],
+        [class*="autocomplete_"],
+        [class*="panels_"],
+        .vc-emuzik-card,
+        .vc-eyayinizle-bar,
+        [class*="voiceUser_"],
+        [class*="list_"][class*="voice"],
+        [class*="userSummaryItem_"],
+        [class*="participants_"],
+        [class*="tile_"] [class*="overlayTitle_"],
+        .vc-esesgunlugu-btn,
+        .vc-esestakip-popover,
+        .vc-voicefollow-pill
     ) {
-    visibility: hidden;
+    filter: blur(var(--vc-eyayin-blur, 10px)) !important; /* Override Discord inline/component filter rules */
+    transition: filter 0.16s ease;
+}
+
+/* Optional: Chat messages, embeds, attachments, replies, search, mentions, quick switcher, inbox */
+html.vc-eyayin-active[data-eyayin-blur-messages="true"]
+    :is(
+        [id^="message-content-"],
+        [id^="message-accessories-"],
+        [class*="repliedMessage_"],
+        [class*="searchResultsWrap_"],
+        [class*="recentMentionsPopout_"],
+        [class*="quickswitcher_"],
+        .vc-einbox-page
+    ) {
+    filter: blur(var(--vc-eyayin-blur, 10px)) !important; /* Override message/accessory filter rules */
+    transition: filter 0.16s ease;
+}
+
+/* Optional: Servers, dock, server titles, and channel names */
+html.vc-eyayin-active[data-eyayin-blur-servers="true"]
+    :is(
+        [class*="guilds_"],
+        .vc-edock-bar,
+        [class*="sidebar_"] header,
+        [class*="channelName_"],
+        [class*="name_"][class*="linkTop_"],
+        [class*="titleWrapper_"]
+    ) {
+    filter: blur(var(--vc-eyayin-blur, 10px)) !important; /* Override guild/channel filter rules */
+    transition: filter 0.16s ease;
+}
+
+/* Optional: Temporarily unblur hovered elements when unblurOnHover is enabled */
+html.vc-eyayin-active[data-eyayin-hover-unblur="true"]
+    :is(
+        [class*="privateChannels_"],
+        [data-list-id^="private-channels"],
+        .vc-pindms-sidebar-channel,
+        .vc-edmui-sidebar,
+        .vc-edmui-list,
+        [class*="peopleColumn_"],
+        [class*="nowPlayingColumn_"],
+        [id^="message-username-"],
+        [class*="username_"],
+        [class*="usernameContainer_"],
+        [class*="displayName_"],
+        [class*="nameTag_"],
+        [class*="avatar_"],
+        [class*="avatarWrapper_"],
+        img[src*="/avatars/"],
+        img[src*="/embed/avatars/"],
+        [class*="membersWrap_"],
+        [data-list-id="members"],
+        [class*="userProfileOuter_"],
+        [class*="userPopoutOuter_"],
+        [class*="mention_"],
+        .mention,
+        [class*="typing_"],
+        [class*="autocomplete_"],
+        [class*="panels_"],
+        .vc-emuzik-card,
+        .vc-eyayinizle-bar,
+        [class*="voiceUser_"],
+        [class*="list_"][class*="voice"],
+        [class*="userSummaryItem_"],
+        [class*="participants_"],
+        [class*="tile_"] [class*="overlayTitle_"],
+        .vc-esesgunlugu-btn,
+        .vc-esestakip-popover,
+        .vc-voicefollow-pill
+    ):hover,
+html.vc-eyayin-active[data-eyayin-hover-unblur="true"][data-eyayin-blur-messages="true"]
+    :is(
+        [id^="message-content-"],
+        [id^="message-accessories-"],
+        [class*="repliedMessage_"],
+        [class*="searchResultsWrap_"],
+        [class*="recentMentionsPopout_"],
+        [class*="quickswitcher_"],
+        .vc-einbox-page
+    ):hover,
+html.vc-eyayin-active[data-eyayin-hover-unblur="true"][data-eyayin-blur-servers="true"]
+    :is(
+        [class*="guilds_"],
+        .vc-edock-bar,
+        [class*="sidebar_"] header,
+        [class*="channelName_"],
+        [class*="name_"][class*="linkTop_"],
+        [class*="titleWrapper_"]
+    ):hover {
+    filter: none !important; /* Temporarily reveal hovered element */
+}
+
+/* Keep the floating Stream Privacy indicator pill crisp and never blurred */
+.vc-eyayin-ui,
+.vc-eyayin-status {
+    filter: none !important; /* Ensure status pill is always sharp */
 }
 
 .vc-eyayin-status {
@@ -70,61 +191,4 @@ html.vc-eyayin-active
     border-radius: 50%;
     background: #4ecd9a;
     content: "";
-}
-
-.vc-eyayin-curtain {
-    position: fixed;
-    z-index: 99990;
-    inset: 0;
-    display: none;
-    place-items: center;
-    padding: 20px;
-    color: var(--text-default, #f4f4f6);
-    background: var(--background-base-lowest, #17191e);
-}
-
-html.vc-eyayin-private .vc-eyayin-curtain,
-html.vc-eyayin-active:has(#app-mount :is(nav[class*="privateChannels_"], .vc-einbox-page))
-    .vc-eyayin-curtain {
-    display: grid;
-}
-
-html.vc-eyayin-private #app-mount {
-    visibility: hidden;
-}
-
-.vc-eyayin-card {
-    display: grid;
-    justify-items: center;
-    gap: 14px;
-    max-width: 420px;
-    padding: 26px;
-    border: 1px solid var(--border-subtle, #494c54);
-    border-radius: 14px;
-    background: var(--background-base-low, #22242b);
-    text-align: center;
-}
-
-.vc-eyayin-card strong {
-    font-size: 18px;
-}
-
-.vc-eyayin-card p {
-    color: var(--text-muted, #bcbcc4);
-}
-
-.vc-eyayin-card select {
-    max-width: 100%;
-    padding: 8px;
-    border: 1px solid var(--border-subtle, #494c54);
-    border-radius: 6px;
-    color: var(--text-default, #f4f4f6);
-    background: var(--background-base-lowest, #17191e);
-}
-
-.vc-eyayin-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 8px;
 }

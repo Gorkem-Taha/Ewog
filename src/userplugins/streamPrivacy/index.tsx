@@ -3,91 +3,79 @@ import "./style.css";
 import { t, useEwogLanguage } from "@api/EwogI18n";
 import { HeaderBarButton } from "@api/HeaderBar";
 import { setNotificationPreviewsHidden } from "@api/Notifications";
+import { definePluginSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import { EyeSlashIcon } from "@components/Icons";
-import { isHiddenGuild } from "@userplugins/privacyLock/state";
 import { EwogDevs } from "@utils/constants";
 import { proxyLazy } from "@utils/lazy";
-import definePlugin from "@utils/types";
-import { createRoot, FluxDispatcher, GuildStore, NavigationRouter, SelectedGuildStore, useState, zustandCreate } from "@webpack/common";
+import definePlugin, { OptionType } from "@utils/types";
+import { createRoot, FluxDispatcher, zustandCreate } from "@webpack/common";
 import type { Root } from "react-dom/client";
 
 const ACTIVE = "vc-eyayin-active";
-const PRIVATE = "vc-eyayin-private";
 const useBroadcast = proxyLazy(() => zustandCreate(() => ({ active: false })));
 export const isBroadcastActive = () => useBroadcast.getState().active;
 export const useBroadcastActive = () => useBroadcast(state => state.active);
+
 let container: HTMLDivElement | undefined;
 let root: Root | undefined;
-let lastChannel: string | undefined;
-let routeFrame = 0;
 
-function serverChat(path: string) {
-    return /^\/channels\/\d{1,20}\/\d{1,20}(?:\/\d{1,20})?\/?$/.test(path);
-}
-
-function BroadcastIndicator({ channel }: { channel?: string; }) {
-    const lang = useEwogLanguage();
-    const locale = lang === "tr" ? "tr" : "en";
-    const [choosing, setChoosing] = useState(false);
-    const guilds = choosing ? Object.values(GuildStore.getGuilds()).filter(guild => !isHiddenGuild(guild.id)).sort((a, b) => a.name.localeCompare(b.name, locale)) : [];
-    return <>
-        <div className="vc-eyayin-status">
-            <span role="status">{t("Stream privacy active", "Yayın görünümü açık", lang)}</span>
-            <Button size="small" variant="secondary" onClick={() => setBroadcast(false)}>{t("Disable", "Kapat", lang)}</Button>
-        </div>
-        <div className="vc-eyayin-curtain" role="region" aria-label={t("Stream privacy", "Yayın görünümü", lang)}>
-            <div className="vc-eyayin-card">
-                <EyeSlashIcon width={28} height={28} />
-                <strong>{t("This screen is hidden while streaming", "Bu ekran yayında gizli", lang)}</strong>
-                <p>{t("Only server chats are shown in clean stream view.", "Temiz görünümde sunucu sohbetleri gösterilir.", lang)}</p>
-                <div className="vc-eyayin-actions">
-                    {channel && <Button onClick={() => {
-                        if (!isHiddenGuild(channel.split("/")[2])) NavigationRouter.transitionTo(channel);
-                    }}>{t("Return to last server channel", "Son sunucu kanalına dön", lang)}</Button>}
-                    <Button variant="secondary" onClick={() => setChoosing(value => !value)}>{t("Select server", "Sunucu seç", lang)}</Button>
-                    <Button variant="secondary" onClick={() => setBroadcast(false)}>{t("Exit stream privacy", "Temiz görünümü kapat", lang)}</Button>
-                </div>
-                {choosing && <select aria-label={t("Select server", "Sunucu seç", lang)} value="" onChange={event => {
-                    const id = event.target.value;
-                    if (!id || isHiddenGuild(id)) return;
-                    setChoosing(false);
-                    NavigationRouter.transitionToGuild(id);
-                }}>
-                    <option value="">{guilds.length ? t("Select server", "Sunucu seç", lang) : t("No available servers", "Açılabilir sunucu yok", lang)}</option>
-                    {guilds.map(guild => <option key={guild.id} value={guild.id}>{guild.name}</option>)}
-                </select>}
-            </div>
-        </div>
-    </>;
-}
-
-function syncRoute() {
-    const path = window.location.pathname;
-    const guildId = path.split("/")[2];
-    const visible = serverChat(path) && guildId === SelectedGuildStore.getGuildId() && !isHiddenGuild(guildId);
-    if (visible) lastChannel = path.split("/").slice(0, 4).join("/");
-    if (!useBroadcast.getState().active) return;
-    document.documentElement.classList.toggle(PRIVATE, !visible);
-    const channel = lastChannel && !isHiddenGuild(lastChannel.split("/")[2]) ? lastChannel : undefined;
-    root?.render(<BroadcastIndicator channel={channel} />);
-}
-
-function routePending(event: NavigateEvent) {
-    if (!useBroadcast.getState().active) return;
-    const { origin, pathname } = new URL(event.destination.url);
-    if (origin !== window.location.origin || !serverChat(pathname)) {
-        document.documentElement.classList.add(PRIVATE);
-    }
-}
-
-function routeAfterSelect() {
+function syncBlurAttributes() {
+    const el = document.documentElement;
     if (!useBroadcast.getState().active) {
-        syncRoute();
+        el.style.removeProperty("--vc-eyayin-blur");
+        el.removeAttribute("data-eyayin-blur-messages");
+        el.removeAttribute("data-eyayin-blur-servers");
+        el.removeAttribute("data-eyayin-hover-unblur");
         return;
     }
-    cancelAnimationFrame(routeFrame);
-    routeFrame = requestAnimationFrame(syncRoute);
+
+    const { blurAmount, blurMessages, blurServers, unblurOnHover } = settings.store;
+    el.style.setProperty("--vc-eyayin-blur", `${blurAmount}px`);
+    el.setAttribute("data-eyayin-blur-messages", String(blurMessages));
+    el.setAttribute("data-eyayin-blur-servers", String(blurServers));
+    el.setAttribute("data-eyayin-hover-unblur", String(unblurOnHover));
+}
+
+const settings = definePluginSettings({
+    blurAmount: {
+        type: OptionType.SLIDER,
+        description: "Blur intensity in pixels applied to sensitive areas while Stream Privacy is active.",
+        markers: [4, 6, 8, 10, 12, 16, 20],
+        default: 10,
+        stickToMarkers: false,
+        onChange: syncBlurAttributes
+    },
+    blurMessages: {
+        type: OptionType.BOOLEAN,
+        description: "Blur chat message contents, embeds, attachments, and replies.",
+        default: true,
+        onChange: syncBlurAttributes
+    },
+    blurServers: {
+        type: OptionType.BOOLEAN,
+        description: "Blur server list/dock icons, server titles, and channel names.",
+        default: true,
+        onChange: syncBlurAttributes
+    },
+    unblurOnHover: {
+        type: OptionType.BOOLEAN,
+        description: "Temporarily unblur an item while hovering your mouse over it (leave off to avoid accidental leaks on stream).",
+        default: false,
+        onChange: syncBlurAttributes
+    }
+});
+
+function BroadcastIndicator() {
+    const lang = useEwogLanguage();
+    return (
+        <div className="vc-eyayin-status">
+            <span role="status">{t("Stream privacy (Blur) active", "Yayın gizliliği (Blur) açık", lang)}</span>
+            <Button size="small" variant="secondary" onClick={() => setBroadcast(false)}>
+                {t("Disable", "Kapat", lang)}
+            </Button>
+        </div>
+    );
 }
 
 function setBroadcast(active: boolean) {
@@ -96,15 +84,16 @@ function setBroadcast(active: boolean) {
     useBroadcast.setState({ active });
     setNotificationPreviewsHidden(active);
     if (active) {
-        document.documentElement.classList.add(PRIVATE, ACTIVE);
+        document.documentElement.classList.add(ACTIVE);
+        syncBlurAttributes();
         container = document.createElement("div");
         container.className = "vc-eyayin-ui";
         document.body.append(container);
         root = createRoot(container);
-        syncRoute();
+        root.render(<BroadcastIndicator />);
     } else {
-        document.documentElement.classList.remove(ACTIVE, PRIVATE);
-        cancelAnimationFrame(routeFrame);
+        document.documentElement.classList.remove(ACTIVE);
+        syncBlurAttributes();
         root?.unmount();
         container?.remove();
         root = undefined;
@@ -138,39 +127,26 @@ function BroadcastButton() {
 
 export default definePlugin({
     name: "StreamPrivacy",
-    description: "Hide direct messages, usernames, avatars, and notification previews while screen sharing.",
+    description: "Blur direct messages, usernames, avatars, voice channels, and hide notification previews while screen sharing.",
     authors: [EwogDevs.OWog],
     tags: ["Privacy", "Utility"],
     dependencies: ["HeaderBarAPI"],
     enabledByDefault: true,
+    settings,
 
     headerBarButton: { icon: EyeSlashIcon, render: () => <BroadcastButton /> },
     toolboxActions: { "Toggle Stream Privacy": toggle },
-    flux: {
-        CHANNEL_SELECT({ guildId }: { guildId?: string | null; }) {
-            if (useBroadcast.getState().active && (!guildId || guildId === "@me")) document.documentElement.classList.add(PRIVATE);
-            routeAfterSelect();
-        }
-    },
 
     start() {
-        syncRoute();
         window.addEventListener("keydown", keyboard);
-        window.addEventListener("popstate", syncRoute);
-        window.navigation?.addEventListener("navigate", routePending);
-        window.navigation?.addEventListener("currententrychange", syncRoute);
         FluxDispatcher.addInterceptor(suppressPreview);
     },
 
     stop() {
         setBroadcast(false);
         window.removeEventListener("keydown", keyboard);
-        window.removeEventListener("popstate", syncRoute);
-        window.navigation?.removeEventListener("navigate", routePending);
-        window.navigation?.removeEventListener("currententrychange", syncRoute);
         const interceptors = FluxDispatcher._interceptors;
         const index = interceptors?.indexOf(suppressPreview) ?? -1;
         if (index !== -1) interceptors.splice(index, 1);
-        lastChannel = undefined;
     }
 });

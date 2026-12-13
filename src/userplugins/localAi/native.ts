@@ -1,4 +1,8 @@
-import type { IpcMainInvokeEvent } from "electron";
+import { DATA_DIR } from "@main/utils/constants";
+import { randomUUID } from "crypto";
+import { type IpcMainInvokeEvent, safeStorage } from "electron";
+import { mkdir, readFile, rename, unlink, writeFile } from "fs/promises";
+import { join } from "path";
 
 export type LocalAiProvider = "ollama" | "lmstudio" | "openai-compat";
 
@@ -24,6 +28,18 @@ export type LocalAiModelsResponse =
     | { ok: true; models: string[]; }
     | { ok: false; error: string; };
 
+export interface LocalAiSecretStatus {
+    available: boolean;
+    configured: boolean;
+    backend?: string;
+}
+
+export type LocalAiSecretWriteResult =
+    | { ok: true; configured: boolean; }
+    | { ok: false; error: string; };
+
+const API_KEY_SECRET_PATH = join(DATA_DIR, "ewog-localai-secret.enc");
+
 const MAX_PROMPT_CHARS = 24_000;
 const MAX_MODEL_LENGTH = 160;
 const MAX_API_KEY_LENGTH = 512;
@@ -37,6 +53,130 @@ const VALID_PROVIDERS: ReadonlySet<string> = new Set(["ollama", "lmstudio", "ope
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 const IPV6_LINK_LOCAL_RE = /^fe[89ab][0-9a-f]:/i;
 const IPV6_UNIQUE_LOCAL_RE = /^f[cd][0-9a-f]{2}:/i;
+
+let secretQueue = Promise.resolve();
+
+function serialSecret<T>(operation: () => Promise<T>): Promise<T> {
+    const result = secretQueue.then(operation);
+    secretQueue = result.then(() => undefined, () => undefined);
+    return result;
+}
+
+function getKeyringInfo(): { available: boolean; backend?: string; } {
+    let backend: string | undefined;
+    if (process.platform === "linux" && typeof safeStorage.getSelectedStorageBackend === "function") {
+        try {
+            backend = safeStorage.getSelectedStorageBackend();
+        } catch {
+            backend = undefined;
+        }
+    }
+
+    if (!safeStorage.isEncryptionAvailable()) {
+        return backend !== undefined ? { available: false, backend } : { available: false };
+    }
+
+    if (process.platform === "linux" && (backend === "basic_text" || backend === "unknown")) {
+        return { available: false, backend };
+    }
+
+    return backend !== undefined ? { available: true, backend } : { available: true };
+}
+
+function isEnoent(error: unknown): boolean {
+    return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
+}
+
+async function readSecretPayload(): Promise<string | null> {
+    try {
+        const raw = (await readFile(API_KEY_SECRET_PATH, "utf8")).trim();
+        return raw || null;
+    } catch {
+        return null;
+    }
+}
+
+async function deleteSecretFile(): Promise<void> {
+    try {
+        await unlink(API_KEY_SECRET_PATH);
+    } catch (error) {
+        if (!isEnoent(error)) throw error;
+    }
+}
+
+async function loadStoredApiKey(): Promise<string | undefined> {
+    if (!getKeyringInfo().available) return undefined;
+    const raw = await readSecretPayload();
+    if (!raw) return undefined;
+    try {
+        const decrypted = safeStorage.decryptString(Buffer.from(raw, "base64")).trim();
+        if (!decrypted || decrypted.length > MAX_API_KEY_LENGTH || /[\r\n]/.test(decrypted)) {
+            return undefined;
+        }
+        return decrypted;
+    } catch {
+        return undefined;
+    }
+}
+
+export function hasApiKey(_event: IpcMainInvokeEvent): Promise<LocalAiSecretStatus> {
+    return serialSecret(async () => {
+        const info = getKeyringInfo();
+        const configured = info.available
+            ? Boolean(await loadStoredApiKey())
+            : Boolean(await readSecretPayload());
+        return info.backend !== undefined
+            ? { available: info.available, configured, backend: info.backend }
+            : { available: info.available, configured };
+    });
+}
+
+export function setApiKey(_event: IpcMainInvokeEvent, value: unknown): Promise<LocalAiSecretWriteResult> {
+    return serialSecret(async () => {
+        if (typeof value !== "string") {
+            return { ok: false, error: "API key must be a string." };
+        }
+        const trimmed = value.trim();
+        if (!trimmed) {
+            try {
+                await deleteSecretFile();
+                return { ok: true, configured: false };
+            } catch {
+                return { ok: false, error: "Could not clear stored API key." };
+            }
+        }
+        if (trimmed.length > MAX_API_KEY_LENGTH || /[\r\n]/.test(trimmed)) {
+            return { ok: false, error: "API key is invalid." };
+        }
+        if (!getKeyringInfo().available) {
+            return { ok: false, error: "OS secure keyring is unavailable on this system." };
+        }
+
+        const tempPath = `${API_KEY_SECRET_PATH}.${randomUUID()}`;
+        try {
+            const encrypted = safeStorage.encryptString(trimmed).toString("base64");
+            await mkdir(DATA_DIR, { recursive: true });
+            await writeFile(tempPath, encrypted, { mode: 0o600, flag: "wx", encoding: "utf8" });
+            await rename(tempPath, API_KEY_SECRET_PATH);
+            return { ok: true, configured: true };
+        } catch {
+            return { ok: false, error: "Could not save encrypted API key." };
+        } finally {
+            await unlink(tempPath).catch(() => undefined);
+        }
+    });
+}
+
+export function clearApiKey(_event: IpcMainInvokeEvent): Promise<LocalAiSecretWriteResult> {
+    return serialSecret(async () => {
+        try {
+            await deleteSecretFile();
+            return { ok: true, configured: false };
+        } catch {
+            return { ok: false, error: "Could not remove stored API key." };
+        }
+    });
+}
 
 function isValidProvider(value: unknown): value is LocalAiProvider {
     return typeof value === "string" && VALID_PROVIDERS.has(value);
@@ -338,10 +478,12 @@ export async function chatComplete(
     }
     const cleanModel = model.trim();
 
-    if (apiKey !== undefined && (typeof apiKey !== "string" || apiKey.length > MAX_API_KEY_LENGTH)) {
+    if (apiKey !== undefined && (typeof apiKey !== "string" || apiKey.length > MAX_API_KEY_LENGTH || /[\r\n]/.test(apiKey))) {
         return { ok: false, error: "API key is invalid." };
     }
-    const cleanApiKey = typeof apiKey === "string" ? apiKey.trim() : "";
+    const storedApiKey = await serialSecret(() => loadStoredApiKey());
+    const explicitApiKey = typeof apiKey === "string" ? apiKey.trim() : "";
+    const cleanApiKey = storedApiKey || explicitApiKey;
 
     if (typeof systemPrompt !== "string") {
         return { ok: false, error: "System prompt must be a string." };
@@ -464,10 +606,12 @@ export async function listLocalModels(
     }
     const { base } = validated;
 
-    if (apiKey !== undefined && (typeof apiKey !== "string" || apiKey.length > MAX_API_KEY_LENGTH)) {
+    if (apiKey !== undefined && (typeof apiKey !== "string" || apiKey.length > MAX_API_KEY_LENGTH || /[\r\n]/.test(apiKey))) {
         return { ok: false, error: "API key is invalid." };
     }
-    const cleanApiKey = typeof apiKey === "string" ? apiKey.trim() : "";
+    const storedApiKey = await serialSecret(() => loadStoredApiKey());
+    const explicitApiKey = typeof apiKey === "string" ? apiKey.trim() : "";
+    const cleanApiKey = storedApiKey || explicitApiKey;
 
     const endpoint = provider === "ollama"
         ? `${normalizeOllamaBase(base)}/api/tags`

@@ -1,7 +1,7 @@
 import { DATA_DIR, THEMES_DIR } from "@main/utils/constants";
-import { createHash } from "crypto";
-import { app, type IpcMainInvokeEvent, shell } from "electron";
-import { mkdir, rename, stat, unlink, writeFile } from "fs/promises";
+import { createHash, randomUUID } from "crypto";
+import { app, type IpcMainInvokeEvent, safeStorage, shell } from "electron";
+import { mkdir, readFile, rename, stat, unlink, writeFile } from "fs/promises";
 import { homedir } from "os";
 import { basename, join, resolve } from "path";
 
@@ -26,6 +26,8 @@ const MAX_REDIRECTS = 5;
 const CHECK_TIMEOUT_MS = 8000;
 const DOWNLOAD_TIMEOUT_MS = 30_000;
 const USER_AGENT = "EwogUpdater/1.0";
+const GITHUB_TOKEN_SECRET_PATH = join(DATA_DIR, "ewog-updater-secret.enc");
+const MAX_TOKEN_LENGTH = 512;
 
 interface GitHubReleaseAsset {
     name: string;
@@ -86,7 +88,137 @@ export type ApplyUpdateResult =
         error: string;
     };
 
+export interface UpdaterSecretStatus {
+    available: boolean;
+    configured: boolean;
+    backend?: string;
+}
+
+export type UpdaterSecretWriteResult =
+    | { ok: true; configured: boolean; }
+    | { ok: false; error: string; };
+
 let applyInFlight = false;
+let secretQueue = Promise.resolve();
+
+function serialSecret<T>(operation: () => Promise<T>): Promise<T> {
+    const result = secretQueue.then(operation);
+    secretQueue = result.then(() => undefined, () => undefined);
+    return result;
+}
+
+function getKeyringInfo(): { available: boolean; backend?: string; } {
+    let backend: string | undefined;
+    if (process.platform === "linux" && typeof safeStorage.getSelectedStorageBackend === "function") {
+        try {
+            backend = safeStorage.getSelectedStorageBackend();
+        } catch {
+            backend = undefined;
+        }
+    }
+
+    if (!safeStorage.isEncryptionAvailable()) {
+        return backend !== undefined ? { available: false, backend } : { available: false };
+    }
+
+    if (process.platform === "linux" && (backend === "basic_text" || backend === "unknown")) {
+        return { available: false, backend };
+    }
+
+    return backend !== undefined ? { available: true, backend } : { available: true };
+}
+
+function isEnoent(error: unknown): boolean {
+    return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
+}
+
+async function readSecretPayload(): Promise<string | null> {
+    try {
+        const raw = (await readFile(GITHUB_TOKEN_SECRET_PATH, "utf8")).trim();
+        return raw || null;
+    } catch {
+        return null;
+    }
+}
+
+async function deleteSecretFile(): Promise<void> {
+    try {
+        await unlink(GITHUB_TOKEN_SECRET_PATH);
+    } catch (error) {
+        if (!isEnoent(error)) throw error;
+    }
+}
+
+async function loadStoredGithubToken(): Promise<string | undefined> {
+    if (!getKeyringInfo().available) return undefined;
+    const raw = await readSecretPayload();
+    if (!raw) return undefined;
+    try {
+        const decrypted = safeStorage.decryptString(Buffer.from(raw, "base64"));
+        return normalizeToken(decrypted);
+    } catch {
+        return undefined;
+    }
+}
+
+export function hasGithubToken(_event: IpcMainInvokeEvent): Promise<UpdaterSecretStatus> {
+    return serialSecret(async () => {
+        const info = getKeyringInfo();
+        const configured = info.available
+            ? Boolean(await loadStoredGithubToken())
+            : Boolean(await readSecretPayload());
+        return info.backend !== undefined
+            ? { available: info.available, configured, backend: info.backend }
+            : { available: info.available, configured };
+    });
+}
+
+export function setGithubToken(_event: IpcMainInvokeEvent, value: unknown): Promise<UpdaterSecretWriteResult> {
+    return serialSecret(async () => {
+        if (typeof value !== "string") {
+            return { ok: false, error: "GitHub token must be a string." };
+        }
+        const trimmed = value.trim();
+        if (!trimmed) {
+            try {
+                await deleteSecretFile();
+                return { ok: true, configured: false };
+            } catch {
+                return { ok: false, error: "Could not clear stored GitHub token." };
+            }
+        }
+        if (trimmed.length > MAX_TOKEN_LENGTH || /[\r\n]/.test(trimmed)) {
+            return { ok: false, error: "GitHub token is invalid." };
+        }
+        if (!getKeyringInfo().available) {
+            return { ok: false, error: "OS secure keyring is unavailable on this system." };
+        }
+
+        const tempPath = `${GITHUB_TOKEN_SECRET_PATH}.${randomUUID()}`;
+        try {
+            const encrypted = safeStorage.encryptString(trimmed).toString("base64");
+            await mkdir(DATA_DIR, { recursive: true });
+            await writeFile(tempPath, encrypted, { mode: 0o600, flag: "wx", encoding: "utf8" });
+            await rename(tempPath, GITHUB_TOKEN_SECRET_PATH);
+            return { ok: true, configured: true };
+        } catch {
+            return { ok: false, error: "Could not save encrypted GitHub token." };
+        } finally {
+            await unlink(tempPath).catch(() => undefined);
+        }
+    });
+}
+
+export function clearGithubToken(_event: IpcMainInvokeEvent): Promise<UpdaterSecretWriteResult> {
+    return serialSecret(async () => {
+        try {
+            await deleteSecretFile();
+            return { ok: true, configured: false };
+        } catch {
+            return { ok: false, error: "Could not remove stored GitHub token." };
+        }
+    });
+}
 
 function normalizeRepo(input: unknown): string | null {
     const raw = typeof input === "string" ? input.trim() : "";
@@ -106,7 +238,7 @@ function normalizeRepo(input: unknown): string | null {
 function normalizeToken(input: unknown): string | undefined {
     if (typeof input !== "string") return undefined;
     const trimmed = input.trim();
-    if (!trimmed || /[\r\n]/.test(trimmed)) return undefined;
+    if (!trimmed || trimmed.length > MAX_TOKEN_LENGTH || /[\r\n]/.test(trimmed)) return undefined;
     return trimmed;
 }
 
@@ -432,7 +564,8 @@ export async function checkUpdate(
         };
     }
 
-    const cleanToken = normalizeToken(token);
+    const storedToken = await serialSecret(() => loadStoredGithubToken());
+    const cleanToken = storedToken ?? normalizeToken(token);
     const fetched = await fetchLatestRelease(cleanRepo, cleanToken, CHECK_TIMEOUT_MS);
     if (!fetched.ok) {
         return {
@@ -487,7 +620,8 @@ export async function applyUpdate(
     const pendingTempFiles: string[] = [];
 
     try {
-        const cleanToken = normalizeToken(token);
+        const storedToken = await serialSecret(() => loadStoredGithubToken());
+        const cleanToken = storedToken ?? normalizeToken(token);
         const fetched = await fetchLatestRelease(cleanRepo, cleanToken, DOWNLOAD_TIMEOUT_MS);
         if (!fetched.ok) {
             return { ok: false, error: fetched.error };

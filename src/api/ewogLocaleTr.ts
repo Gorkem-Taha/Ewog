@@ -605,7 +605,25 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
     },
     StreamPrivacy: {
         name: "Yayın Gizlilik Modu",
-        description: "Ekran paylaşımı sırasında DM'leri, kullanıcı adlarını, avatarları ve bildirimleri tek tıkla gizler."
+        description: "Ekran paylaşımı sırasında DM'leri, kullanıcı adlarını, avatarları, ses kanallarını ve isteğe bağlı sohbet/sunucuları tek tıkla bulanıklaştırır, bildirim önizlemelerini gizler.",
+        settings: {
+            blurAmount: {
+                name: "Bulanıklık Şiddeti",
+                description: "Yayın Gizliliği açıkken hassas alanlara uygulanan piksel cinsinden bulanıklık şiddeti."
+            },
+            blurMessages: {
+                name: "Mesajları Bulanıklaştır",
+                description: "Sohbet mesaj içeriklerini, yerleştirmeleri, ekleri ve yanıtları bulanıklaştır."
+            },
+            blurServers: {
+                name: "Sunucuları ve Kanalları Bulanıklaştır",
+                description: "Sunucu listesi/dock simgelerini, sunucu başlıklarını ve kanal adlarını bulanıklaştır."
+            },
+            unblurOnHover: {
+                name: "Üzerine Gelince Netleştir",
+                description: "Fareyle üzerine gelinen öğenin bulanıklığını geçici olarak kaldır (yayında yanlışlıkla sızıntı olmaması için kapalı bırak)."
+            }
+        }
     },
     StreamViewers: {
         name: "Yayın İzleyicileri",

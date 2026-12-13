@@ -390,7 +390,7 @@ export function makeRoleGradientStyle(
         return { color: resolved.primary };
     }
 
-    const shouldAnimate = settings.store.animateGradient || resolved.isHolographic;
+    const shouldAnimate = settings.store.animateGradient;
 
     return {
         color: resolved.primary,

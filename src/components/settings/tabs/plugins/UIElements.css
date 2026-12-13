@@ -35,9 +35,35 @@
     width: 100%;
     align-items: center;
 
-    :last-child {
+    > :last-child {
         margin-left: auto;
     }
+}
+
+.vc-plugin-ui-elements-row-label {
+    min-width: 0;
+    flex: 1;
+}
+
+.vc-plugin-ui-elements-row-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.vc-plugin-ui-elements-order-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.vc-plugin-ui-elements-order-btn {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    font-size: 13px;
+    line-height: 1;
 }
 
 .vc-plugin-ui-elements-description {

@@ -5,7 +5,7 @@ import type { DecoratorProps } from "@api/MemberListDecorators";
 import type { MessageDecorationProps } from "@api/MessageDecorations";
 import { definePluginSettings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
-import type { Activity } from "@ewog/discord-types";
+import type { Activity, FluxStore } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import definePlugin, { OptionType } from "@utils/types";
@@ -45,6 +45,14 @@ const CHAT_KEY: ["inChat"] = ["inChat"];
 const MEMBER_KEY: ["inMemberList"] = ["inMemberList"];
 const SIZE_KEY: ["size"] = ["size"];
 const EMPTY_ACTIVITIES: Activity[] = [];
+const EMPTY_STORES: FluxStore[] = [];
+
+let presenceStores: FluxStore[] | undefined;
+
+function getPresenceStores(): FluxStore[] {
+    if (!presenceStores && PresenceStore) presenceStores = [PresenceStore];
+    return presenceStores ?? EMPTY_STORES;
+}
 
 const PRIORITY: Record<number, number> = { 1: 0, 0: 1, 2: 2, 3: 3, 5: 4 };
 
@@ -163,7 +171,7 @@ function ActivityHoverCard({ activities, pos }: { activities: Activity[]; pos: C
 
 export const UserActivityAvatar = ErrorBoundary.wrap(({ userId, sizeOverride }: { userId: string; sizeOverride?: number; }) => {
     const { size } = settings.use(SIZE_KEY);
-    const sig = useStateFromStores([PresenceStore], () => getActivitySignature(userId), [userId]);
+    const sig = useStateFromStores(getPresenceStores(), () => getActivitySignature(userId), [userId]);
     const activities = useMemo(() => (sig ? getRealActivities(userId) : EMPTY_ACTIVITIES), [sig, userId]);
     const [pos, setPos] = useState<CardPos | null>(null);
 

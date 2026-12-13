@@ -1,7 +1,7 @@
 import { t, useEwogLanguage } from "@api/EwogI18n";
 import { isPluginEnabled } from "@api/PluginManager";
 import ErrorBoundary from "@components/ErrorBoundary";
-import type { Guild } from "@ewog/discord-types";
+import type { FluxStore, Guild } from "@ewog/discord-types";
 import { isHiddenChannel, isHiddenGuild, isHiddenUser, settings as lockSettings, useConcealKey } from "@userplugins/privacyLock/state";
 import { isUnread, ROUTE as INBOX_ROUTE, useInbox } from "@userplugins/reportsHub/store";
 import { useBroadcastActive } from "@userplugins/streamPrivacy";
@@ -64,6 +64,55 @@ const LOCK_KEYS: ["hiddenGuilds", "hiddenChannels"] = ["hiddenGuilds", "hiddenCh
 const MAX_VOICE_CHANNELS = 4;
 const MAX_VOICE_MEMBERS = 6;
 const SERVER_CARD_MAX_WIDTH = 312;
+const EMPTY_STORES: FluxStore[] = [];
+
+let voiceStateStores: FluxStore[] | undefined;
+let selectedGuildStores: FluxStore[] | undefined;
+let sortedGuildStores: FluxStore[] | undefined;
+let dmMentionStores: FluxStore[] | undefined;
+let readSentinelStores: FluxStore[] | undefined;
+
+function getVoiceStateStores(): FluxStore[] {
+    if (!voiceStateStores && VoiceStateStore) voiceStateStores = [VoiceStateStore];
+    return voiceStateStores ?? EMPTY_STORES;
+}
+
+function getSelectedGuildStores(): FluxStore[] {
+    if (!selectedGuildStores && SelectedGuildStore) selectedGuildStores = [SelectedGuildStore];
+    return selectedGuildStores ?? EMPTY_STORES;
+}
+
+function getSortedGuildStores(): FluxStore[] {
+    if (!sortedGuildStores && SortedGuildStore && GuildStore) {
+        sortedGuildStores = [SortedGuildStore, GuildStore];
+    }
+    return sortedGuildStores ?? EMPTY_STORES;
+}
+
+function getDmMentionStores(): FluxStore[] {
+    if (!dmMentionStores && GuildReadStateStore && RelationshipStore) {
+        dmMentionStores = [GuildReadStateStore, RelationshipStore];
+    }
+    return dmMentionStores ?? EMPTY_STORES;
+}
+
+function getReadSentinelStores(): FluxStore[] {
+    if (!readSentinelStores && GuildReadStateStore && UserGuildSettingsStore) {
+        readSentinelStores = [GuildReadStateStore, UserGuildSettingsStore];
+    }
+    return readSentinelStores ?? EMPTY_STORES;
+}
+
+function getGuildVoiceSignature(guildId: string): string {
+    const states = VoiceStateStore.getVoiceStates(guildId);
+    if (!states) return "";
+    let sig = "";
+    for (const state of Object.values(states)) {
+        if (!state?.channelId) continue;
+        sig += `${state.userId}:${state.channelId}:${state.selfMute || state.mute || state.suppress ? 1 : 0}${state.selfDeaf || state.deaf ? 1 : 0}${state.selfStream || state.stream ? 1 : 0}${state.selfVideo ? 1 : 0};`;
+    }
+    return sig;
+}
 
 function initials(name: string) {
     return name
@@ -445,14 +494,18 @@ function ServerVoiceHoverCard({
     const lang = useEwogLanguage();
     const locale = lang === "tr" ? "tr" : "en";
     const { hiddenGuilds, hiddenChannels } = lockSettings.use(LOCK_KEYS);
-    const voiceVersion = useStateFromStores([VoiceStateStore], () => VoiceStateStore.getVoiceStateVersion());
+    const voiceSignature = useStateFromStores(
+        getVoiceStateStores(),
+        () => (isHiddenGuild(guild.id) ? "" : getGuildVoiceSignature(guild.id)),
+        [guild.id, hiddenGuilds]
+    );
 
     const voicePreview = useMemo(() => {
-        void voiceVersion;
+        void voiceSignature;
         void concealKey;
         void hiddenGuilds;
         void hiddenChannels;
-        if (isHiddenGuild(guild.id)) return null;
+        if (!voiceSignature || isHiddenGuild(guild.id)) return null;
 
         const states = VoiceStateStore.getVoiceStates(guild.id);
         if (!states) return null;
@@ -505,7 +558,7 @@ function ServerVoiceHoverCard({
         channels.sort((a, b) => (a.position - b.position) || (b.members.length - a.members.length));
 
         return { totalUsers, channels };
-    }, [guild.id, voiceVersion, concealKey, hiddenGuilds, hiddenChannels, lang, locale]);
+    }, [guild.id, voiceSignature, concealKey, hiddenGuilds, hiddenChannels, lang, locale]);
 
     const isPortal = Boolean(portalStyle);
 
@@ -672,7 +725,31 @@ function FolderPopout({
     const [editingName, setEditingName] = useState(folder.name);
     const [hoveredGuild, setHoveredGuild] = useState<{ guild: Guild; style: CSSProperties; } | null>(null);
     const { hiddenGuilds, hiddenChannels } = lockSettings.use(LOCK_KEYS);
-    const voiceVersion = useStateFromStores([VoiceStateStore], () => VoiceStateStore.getVoiceStateVersion());
+    const voiceCountsKey = useStateFromStores(
+        getVoiceStateStores(),
+        () => {
+            void concealKey;
+            void hiddenGuilds;
+            void hiddenChannels;
+            if (broadcast) return "";
+
+            let key = "";
+            for (const guild of folder.guilds) {
+                if (isHiddenGuild(guild.id)) continue;
+                const states = VoiceStateStore.getVoiceStates(guild.id);
+                if (!states) continue;
+                let count = 0;
+                for (const state of Object.values(states)) {
+                    if (!state?.channelId) continue;
+                    if (isHiddenChannel(state.channelId) || isHiddenUser(state.userId)) continue;
+                    count++;
+                }
+                if (count > 0) key += `${guild.id}:${count};`;
+            }
+            return key;
+        },
+        [folder.guilds, concealKey, hiddenGuilds, hiddenChannels, broadcast]
+    );
 
     useEffect(() => {
         setEditingName(folder.name);
@@ -687,27 +764,18 @@ function FolderPopout({
     }, [folder.guilds, broadcast]);
 
     const voiceCounts = useMemo(() => {
-        void voiceVersion;
-        void concealKey;
-        void hiddenGuilds;
-        void hiddenChannels;
         const counts = new Map<string, number>();
-        if (broadcast) return counts;
+        if (!voiceCountsKey) return counts;
 
-        for (const guild of folder.guilds) {
-            if (isHiddenGuild(guild.id)) continue;
-            const states = VoiceStateStore.getVoiceStates(guild.id);
-            if (!states) continue;
-            let count = 0;
-            for (const state of Object.values(states)) {
-                if (!state?.channelId) continue;
-                if (isHiddenChannel(state.channelId) || isHiddenUser(state.userId)) continue;
-                count++;
-            }
-            if (count > 0) counts.set(guild.id, count);
+        for (const entry of voiceCountsKey.split(";")) {
+            if (!entry) continue;
+            const sep = entry.indexOf(":");
+            if (sep <= 0) continue;
+            const count = Number(entry.slice(sep + 1));
+            if (count > 0) counts.set(entry.slice(0, sep), count);
         }
         return counts;
-    }, [folder.guilds, voiceVersion, concealKey, hiddenGuilds, hiddenChannels, broadcast]);
+    }, [voiceCountsKey]);
 
     const computePortalStyle = useCallback((): CSSProperties => {
         const popoutRect = popoutRef.current?.getBoundingClientRect();
@@ -928,15 +996,15 @@ function DockInner() {
         };
     }, []);
 
-    const selectedGuildId = useStateFromStores([SelectedGuildStore], () => SelectedGuildStore.getGuildId());
-    const roots = useStateFromStores([SortedGuildStore, GuildStore], () => SortedGuildStore.getGuildsTree().getRoots());
-    const allGuildIds = useStateFromStores([SortedGuildStore, GuildStore], () => SortedGuildStore.getFlattenedGuildIds());
+    const selectedGuildId = useStateFromStores(getSelectedGuildStores(), () => SelectedGuildStore.getGuildId());
+    const roots = useStateFromStores(getSortedGuildStores(), () => SortedGuildStore.getGuildsTree().getRoots());
+    const allGuildIds = useStateFromStores(getSortedGuildStores(), () => SortedGuildStore.getFlattenedGuildIds());
     const dmMentions = useStateFromStores(
-        [GuildReadStateStore, RelationshipStore],
+        getDmMentionStores(),
         () => GuildReadStateStore.getPrivateChannelMentionCount() + RelationshipStore.getPendingCount()
     );
     const readSentinel = useStateFromStores(
-        [GuildReadStateStore, UserGuildSettingsStore],
+        getReadSentinelStores(),
         () => GuildReadStateStore.getStoreChangeSentinel()
     );
 

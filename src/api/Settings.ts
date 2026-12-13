@@ -70,6 +70,8 @@ export interface Settings {
         chatBarButtons: SettingsPluginUiElements;
         headerBarButtons: SettingsPluginUiElements;
         channelToolbarButtons: SettingsPluginUiElements;
+        headerBarOrder: string[];
+        channelToolbarOrder: string[];
     },
 
     notifications: {
@@ -110,7 +112,9 @@ const DefaultSettings: Settings = {
         chatBarButtons: {},
         messagePopoverButtons: {},
         headerBarButtons: {},
-        channelToolbarButtons: {}
+        channelToolbarButtons: {},
+        headerBarOrder: [],
+        channelToolbarOrder: []
     },
 
     notifications: {

@@ -89,11 +89,9 @@
     border-radius: 22px;
     background: color-mix(
         in srgb,
-        var(--ewog-bar, var(--background-floating, #14151a)) 88%,
+        var(--ewog-bar, var(--background-floating, #14151a)) 94%,
         transparent
     );
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
     border: 1px solid color-mix(in srgb, #ffffff 14%, transparent);
     box-shadow:
         0 14px 36px rgba(0, 0, 0, 0.48),

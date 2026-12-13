@@ -1,15 +1,15 @@
 # Ewog
 
-**A fast, privacy-first, bilingual (English / Turkish) Discord desktop client mod for Windows 10/11 and Linux — powered by 80 original built-in plugins, a low-memory performance engine, WebGL GPU Aurora shaders, active anti-phishing/anti-RAT protection, local AI summarization, WebRTC diagnostics, real-time voice DSP, and a single-binary cross-platform installer.**
+**A fast, privacy-first, bilingual (English / Turkish) Discord desktop client mod for Windows 10/11 and Linux — powered by 87 original built-in plugins, Discord Data Lab analytics, a low-memory performance engine, WebGL GPU Aurora shaders, active anti-phishing/anti-RAT protection, local AI summarization, WebRTC diagnostics, real-time voice DSP, OS-keyring secret storage, and a single-binary cross-platform installer.**
 
-> [Highlights](#-key-highlights) · [Language Switcher](#-bilingual-english--turkish-live-language-switcher) · [Performance Engine](#-performance--resource-engine) · [Quick Install](#-quick-install--standalone-installer-windows--linux) · [Build from Source](#-building-from-source) · [All 80 Plugins](#-built-in-original-plugins-80) · [Platform Matrix](#-windows-vs-linux-feature-matrix) · [License & Attribution](#-license--upstream-attribution) · [Türkçe Kılavuz](#-türkçe-kılavuz)
+> [Highlights](#-key-highlights) · [Language Switcher](#-bilingual-english--turkish-live-language-switcher) · [Performance Engine](#-performance--resource-engine) · [Quick Install](#-quick-install--standalone-installer-windows--linux) · [Build from Source](#-building-from-source) · [All 87 Plugins](#-built-in-original-plugins-87) · [Platform Matrix](#-windows-vs-linux-feature-matrix) · [License & Attribution](#-license--upstream-attribution) · [Türkçe Kılavuz](#-türkçe-kılavuz)
 
 ---
 
 ## ✨ Key Highlights
 
-- **80 Built-In Original Plugins:** Every user-facing plugin in `src/userplugins/` is written specifically for Ewog with clean, descriptive names, per-feature toggles, and zero third-party cloud dependencies.
-- **Live Bilingual UI (English Default + Turkish):** Switch instantly between **English** and **Türkçe** in **Settings → Ewog → Language** — no restart required. Plugin titles, descriptions, settings, search, and custom panels all update live.
+- **87 Built-In Original Plugins:** Every user-facing plugin in `src/userplugins/` is written specifically for Ewog with clean, descriptive names, per-feature toggles, right-click hide/reorder top-bar buttons, and zero third-party telemetry.
+- **Live Bilingual UI (English Default + Turkish):** Switch instantly between **English** and **Türkçe** in **Settings → Ewog → Language** — no restart required. Every Ewog setting tab, sidebar item, Ewog Desktop setting, plugin card, modal, and custom panel updates live.
 - **Performance & Memory Engine (`ClientBoost` + `LiteMode`):** V8 heap cap (`--max-old-space-size=1024`), GPU rasterization, 100 MB disk cache ceiling, automatic background sleep on window blur/minimize (pausing videos, shaders, and CSS animations for ~0% idle GPU), 144 FPS isolated message scrolling (`content-visibility: auto`), and bounded history caches.
 - **WebGL GPU Aurora Shader (`CustomBackground`):** Smooth 30 FPS multi-ribbon northern-lights GPU shader using ~5 MB VRAM with zero video decoding, 4 color palettes, Chameleon theme color sync, and automatic sleep when unfocused or streaming — alongside full `.mp4`/`.webm`/`.gif`/`.png` custom and desktop wallpaper sync.
 - **Modern Redesigned Interface:** Bottom macOS-style `ServerDock` with drag-and-drop folders and live voice previews, redesigned `DirectMessageUI` with favorites and instant filters, frosted-glass `HeaderBarUI` / `ChatInputUI` / `ChannelListUI` / `MemberListUI`, and live `ThemePalette` switcher.
@@ -102,7 +102,7 @@ Or run the guided script: `powershell -ExecutionPolicy Bypass -File .\scripts\in
 
 ---
 
-## 🧩 Built-In Original Plugins (80)
+## 🧩 Built-In Original Plugins (87)
 
 All 80 original plugins live in `src/userplugins/` and can be enabled, disabled, or customized under **Settings → Ewog → Plugins**. Existing users upgrading from earlier versions keep all settings automatically via built-in migration.
 
@@ -138,7 +138,7 @@ All 80 original plugins live in `src/userplugins/` and can be enabled, disabled,
 | **ActivityIcons** | On | Compact circular game/music/stream activity badges next to usernames with rich hover cards. |
 | **CommandSpotlight** | On | Press **`Ctrl+Shift+P`** or **`Alt+Space`** for instant navigation across servers, channels, DMs, theme palettes, and quick actions. |
 | **ServerChannelMap** | On | Displays a structured category map of all accessible channels in the current server with instant filtering. |
-| **QuickStatusPresets** | On | One-click top header bar switcher for Discord online status and custom status presets, plus Save Current Status. |
+| **QuickStatusPresets** | On | One-click top header bar switcher for Discord online status and custom status presets — edit or delete any preset (including defaults), restore defaults, and Save Current Status. |
 | **FriendsSince** | On | Displays friendship start date & duration, locally cached mutual server count, and account creation age on user profiles. |
 | **UserIntel** | On | Right-click any user to open a deep inspection modal with live official badges, banner/avatar zoom, mutual servers & colored roles, live voice/activity status, and local history. |
 | **FriendsManager** | On | Searchable, sortable Friends Manager dashboard inside `ReportsHub` showing friendship age, mutual servers, live voice status, pending/blocked tabs, and 1-click Inspect/Watchlist/VIP controls. |
@@ -172,13 +172,25 @@ All 80 original plugins live in `src/userplugins/` and can be enabled, disabled,
 | **MessageReminders** | On | Right-click any message to set quick presets (`15m`, `1h`, `3h`, `Tomorrow 10:00`) or custom reminders with click-to-jump desktop notifications and `ReportsHub` alerts. |
 | **LocalAI** | On | Privacy-first chat summarizer ("Summarize Recent Messages") and message/code assistant powered by local Ollama, LM Studio, or optional custom OpenAI-compatible API key. |
 | **EwogAutomations** | On | Visual local If-This-Then-That automation rule engine inside `ReportsHub` connecting games, voice, streams, watchlist, and schedules to `LiteMode`, status, theme, and notifications. |
-| **ModCommandCenter** | On | Server moderation hub in `ReportsHub` featuring live Audit Log viewer & JSON export, heuristic Fake/Alt Account risk scanner + join-raid alerts, and Role & Dangerous Permissions matrix. |
+| **ModCommandCenter** | On | Server moderation hub in `ReportsHub` featuring live Audit Log viewer & JSON export, heuristic Fake/Alt Account risk scanner + join-raid alerts, and full 52-permission Role & Permissions matrix. |
 | **CacheInspector** | On | Visual IndexedDB per-plugin storage breakdown and cross-platform local disk folder inspector (`Pictures/Ewog`, `Videos/Ewog`, Ewog config, Chromium cache) with safe 1-click cleanup. |
 | **ModerationRadar** | On | Tracks friend removals, declined requests, timeouts, server mute/deafen, and voice kicks/moves with audit-log actor lookup. |
 | **RoleChanges** | On | Logs role additions (green) and removals (red) with offline catch-up and audit-log actor lookup. |
 | **ProfileHistory** | Off | Records friends' username, display name, and avatar changes with large avatar preview, album saving, and download. |
 | **MentionTracker** | Off | Captures role mentions, `@everyone`/`@here`, and custom keywords into `ReportsHub`. |
 | **DailySummary / UnifiedSearch / UserSummary** | Off | Daily activity recaps, cross-report/file search, and per-user interaction summaries. |
+
+### 5. Discord Data Lab (`ReportsHub → Discord Data Lab`)
+| Plugin | Default | Description |
+| --- | :---: | --- |
+| **AffinityRadar** | On | Visualizes Discord's internal affinity scores (Overall / DM / Voice / Server) for your top 25 closest users, top servers/channels, non-friends with high affinity, and inactive friends. |
+| **DataPackageWrapped** | On | 100% local Discord GDPR `package.zip` / folder analyzer (with ZIP-bomb memory caps) generating an interactive Wrapped dashboard with top contacts, 24h & weekday heatmaps, words, and emojis. |
+| **ServerPulse** | On | Live server online/platform/boost pulse, top active games, busiest voice channels, and a global "Who is Playing What?" lobby finder across friends and mutual servers. |
+| **ChatAnalytics** | On | Polite on-demand DM & channel analyzer computing message share split, median/average reply speed, 24h heatmap, top emojis/words, and longest daily streak. |
+| **ServerChangelog** | On | Logs silent server changes across joined guilds: added/deleted/renamed channels, roles, custom emojis/stickers (with CDN preview & download), and server icon/banner updates. |
+| **VoiceSessionStats** | On | Measures real speaking time per participant (`SPEAKING` events), turn counts, mute durations, and Silent/Ghost viewers in voice calls with a 50-session history browser. |
+| **NitroBoostTracker** | On | Read-only dashboard for active Nitro renewal, server boosts, next boost badge milestone countdown, transfer cooldowns, gift inventory, and maskable spend summary. |
+| **ActivityHistory** | On | Passively records your and your friends' game playtime (7d / 30d / all-time) and Spotify artists/tracks to build playtime charts and friend **Music Taste Match (%)** cards. |
 | **PrivacyLock** | Off | PIN lock on startup/idle/minimize (`Ctrl+L`), automatic voice mute/deafen on lock, notification redaction, and a hidden server/DM vault. |
 | **StreamPrivacy** | On | One-click streaming privacy mode that blurs/hides DMs, names, avatars, and notifications while sharing your screen. |
 | **LinkShield** | Off | Warns on disguised phishing links, shorteners, and risky file extensions; optional stranger DM link quarantine. |

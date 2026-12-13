@@ -6,6 +6,7 @@ import type { MessageDecorationProps } from "@api/MessageDecorations";
 import type { NicknameIconProps } from "@api/NicknameIcons";
 import { definePluginSettings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
+import type { FluxStore } from "@ewog/discord-types";
 import { isHiddenChannel, isHiddenGuild, useConcealKey } from "@userplugins/privacyLock/state";
 import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
@@ -61,6 +62,22 @@ const CHAT_KEY: ["inChat"] = ["inChat"];
 const MEMBER_KEY: ["inMemberList"] = ["inMemberList"];
 const PROFILE_KEY: ["inProfile"] = ["inProfile"];
 const FRIENDS_KEY: ["inFriendsList"] = ["inFriendsList"];
+const EMPTY_STORES: FluxStore[] = [];
+
+let voiceStateStores: FluxStore[] | undefined;
+let voiceCardStores: FluxStore[] | undefined;
+
+function getVoiceStateStores(): FluxStore[] {
+    if (!voiceStateStores && VoiceStateStore) voiceStateStores = [VoiceStateStore];
+    return voiceStateStores ?? EMPTY_STORES;
+}
+
+function getVoiceCardStores(): FluxStore[] {
+    if (!voiceCardStores && VoiceStateStore && UserStore && GuildMemberStore) {
+        voiceCardStores = [VoiceStateStore, UserStore, GuildMemberStore];
+    }
+    return voiceCardStores ?? getVoiceStateStores();
+}
 
 export type VoiceBadgeVariant = "default" | "compact" | "profile" | "friend";
 
@@ -132,7 +149,7 @@ function VoiceHoverCard({ channelId, guildId, guildName, channelName, targetUser
     const lang = useEwogLanguage();
     const locale = lang === "tr" ? "tr" : "en";
     const members = useStateFromStores<VoiceMemberEntry[]>(
-        [VoiceStateStore, UserStore, GuildMemberStore],
+        getVoiceCardStores(),
         () => {
             const states = Object.values(VoiceStateStore.getVoiceStatesForChannel(channelId) ?? {});
             return states
@@ -231,7 +248,7 @@ export const UserVoiceBadge = ErrorBoundary.wrap(({ userId, compact, variant }: 
     const concealKey = useConcealKey();
     // Return primitive key so unrelated VoiceStateStore updates across other servers never re-render this badge
     const voiceKey = useStateFromStores(
-        [VoiceStateStore],
+        getVoiceStateStores(),
         () => {
             const state = VoiceStateStore.getVoiceStateForUser(userId);
             const channelId = state?.channelId;

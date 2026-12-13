@@ -32,7 +32,7 @@ html[data-egelistirilmisrol="true"]:not([data-elitemod-no-roles="true"]):not(
     -webkit-text-fill-color: transparent !important; /* Reveal clipped gradient text */
 }
 
-/* Optional smooth gradient shift (or holographic shimmer) */
+/* Optional smooth gradient shift when explicitly enabled */
 html[data-egelistirilmisrol="true"][data-egelistirilmisrol-animate="true"]:not(
         [data-elitemod-no-roles="true"]
     ):not([data-egelistirilmisrol-mode="discord-only"])
@@ -44,22 +44,52 @@ html[data-egelistirilmisrol="true"][data-egelistirilmisrol-animate="true"]:not(
     [data-ewog-role-grad="true"]:not([data-ewog-rel])[class*="nameAndDecorators_"]
     [class*="username_"]
     > [class*="name_"],
+/* Holographic mode animates only on hover by default unless animateGradient is enabled */
 html[data-egelistirilmisrol="true"][data-egelistirilmisrol-mode="holographic"]:not(
         [data-elitemod-no-roles="true"]
     )
     [data-ewog-role-grad="true"][data-ewog-role-holo="true"]:not(
         [data-ewog-rel]
-    )[class*="headerText_"]
+    )[class*="headerText_"]:hover
     [class*="username_"],
 html[data-egelistirilmisrol="true"][data-egelistirilmisrol-mode="holographic"]:not(
         [data-elitemod-no-roles="true"]
     )
     [data-ewog-role-grad="true"][data-ewog-role-holo="true"]:not(
         [data-ewog-rel]
+    )[class*="nameAndDecorators_"]:hover
+    [class*="username_"]
+    > [class*="name_"],
+html[data-egelistirilmisrol="true"][data-egelistirilmisrol-mode="holographic"]:not(
+        [data-elitemod-no-roles="true"]
+    )
+    [class*="member_"]:hover
+    [data-ewog-role-grad="true"][data-ewog-role-holo="true"]:not(
+        [data-ewog-rel]
     )[class*="nameAndDecorators_"]
     [class*="username_"]
     > [class*="name_"] {
     animation: vc-egelistirilmisrol-shift 6s linear infinite;
+}
+
+/* Pause gradient animation cleanly when window is sleeping or animations are disabled */
+html[data-ewog-sleeping="true"]
+    [data-ewog-role-grad="true"][class*="headerText_"]
+    [class*="username_"],
+html[data-ewog-sleeping="true"]
+    [data-ewog-role-grad="true"][class*="nameAndDecorators_"]
+    [class*="username_"]
+    > [class*="name_"],
+html[data-ewog-sleeping="true"] [style*="vc-egelistirilmisrol-shift"],
+html[data-elitemod-no-anim="true"]
+    [data-ewog-role-grad="true"][class*="headerText_"]
+    [class*="username_"],
+html[data-elitemod-no-anim="true"]
+    [data-ewog-role-grad="true"][class*="nameAndDecorators_"]
+    [class*="username_"]
+    > [class*="name_"],
+html[data-elitemod-no-anim="true"] [style*="vc-egelistirilmisrol-shift"] {
+    animation-play-state: paused !important; /* Pause role gradient animation while sleeping or animations are disabled */
 }
 
 @keyframes vc-egelistirilmisrol-shift {
@@ -79,7 +109,8 @@ html[data-egelistirilmisrol="true"][data-egelistirilmisrol-mode="holographic"]:n
     html[data-egelistirilmisrol="true"]
         [data-ewog-role-grad="true"][class*="nameAndDecorators_"]
         [class*="username_"]
-        > [class*="name_"] {
+        > [class*="name_"],
+    html[data-egelistirilmisrol="true"] [style*="vc-egelistirilmisrol-shift"] {
         animation: none !important; /* Respect OS reduced-motion preference */
     }
 }

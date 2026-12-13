@@ -33,7 +33,8 @@ import type { CSSProperties, FormEvent, MouseEvent as ReactMouseEvent } from "re
 const cl = classNameFactory("vc-quickstatus-");
 const logger = new Logger("QuickStatusPresets");
 
-const STORAGE_KEY = "QuickStatusPresets_list_v1";
+const STORAGE_KEY_V1 = "QuickStatusPresets_list_v1";
+const STORAGE_KEY_V2 = "QuickStatusPresets_list_v2";
 const PANEL_WIDTH = 356;
 const VIEWPORT_MARGIN = 12;
 
@@ -113,6 +114,13 @@ interface StatusPreset {
     isDefault?: boolean;
 }
 
+interface PresetInput {
+    label: string;
+    status: OnlineStatus;
+    emoji: string;
+    text: string;
+}
+
 const DEFAULT_PRESETS: readonly StatusPreset[] = [
     {
         id: "default-clear",
@@ -170,7 +178,8 @@ const StatusSetting = getUserSettingLazy<OnlineStatus>("status", "status");
 const CustomStatusSetting = getUserSettingLazy<CustomStatusValue | undefined>("status", "customStatus");
 
 let pluginRunning = false;
-let customPresets: StatusPreset[] = [];
+let presetsLoaded = false;
+let allPresets: StatusPreset[] = [];
 const stateListeners = new Set<() => void>();
 let pendingUpdate: Promise<void> = Promise.resolve();
 
@@ -188,7 +197,7 @@ function isOnlineStatus(value: unknown): value is OnlineStatus {
     return typeof value === "string" && (ONLINE_STATUSES as readonly string[]).includes(value);
 }
 
-function sanitizeCustomPresets(raw: unknown): StatusPreset[] {
+function sanitizePresets(raw: unknown): StatusPreset[] {
     if (!Array.isArray(raw)) return [];
     const result: StatusPreset[] = [];
     const seen = new Set<string>();
@@ -201,22 +210,60 @@ function sanitizeCustomPresets(raw: unknown): StatusPreset[] {
         const status = isOnlineStatus(record.status) ? record.status : "online";
         const emoji = typeof record.emoji === "string" ? record.emoji.trim().slice(0, 16) : "";
         const text = typeof record.text === "string" ? record.text.trim().slice(0, 128) : "";
+        const preset: StatusPreset = { id, label: label.slice(0, 48), status, emoji, text };
+        if (typeof record.labelTr === "string" && record.labelTr.trim()) {
+            preset.labelTr = record.labelTr.trim().slice(0, 48);
+        }
+        if (typeof record.textTr === "string") {
+            preset.textTr = record.textTr.trim().slice(0, 128);
+        }
+        if (record.isDefault === true) {
+            preset.isDefault = true;
+        }
         seen.add(id);
-        result.push({ id, label: label.slice(0, 48), status, emoji, text });
+        result.push(preset);
     }
     return result;
 }
 
-async function loadCustomPresets(): Promise<StatusPreset[]> {
-    const raw = await DataStore.get<unknown>(STORAGE_KEY);
-    return sanitizeCustomPresets(raw);
+async function loadPresets(): Promise<StatusPreset[]> {
+    const rawV2 = await DataStore.get<unknown>(STORAGE_KEY_V2);
+    if (rawV2 !== undefined) {
+        return sanitizePresets(rawV2);
+    }
+
+    const rawV1 = await DataStore.get<unknown>(STORAGE_KEY_V1);
+    const legacyCustom = sanitizePresets(rawV1);
+    const seeded: StatusPreset[] = DEFAULT_PRESETS.map(preset => ({ ...preset }));
+    const seen = new Set(seeded.map(preset => preset.id));
+
+    for (const item of legacyCustom) {
+        if (!seen.has(item.id)) {
+            seen.add(item.id);
+            seeded.push(item);
+        }
+    }
+
+    await DataStore.set(STORAGE_KEY_V2, seeded);
+    return seeded;
 }
 
-async function persistCustomPresets(next: StatusPreset[]): Promise<void> {
-    await DataStore.set(STORAGE_KEY, next);
-    if (pluginRunning) {
-        customPresets = next;
+async function getPresetsSnapshot(): Promise<StatusPreset[]> {
+    if (pluginRunning && presetsLoaded) {
+        return allPresets;
     }
+    const loaded = await loadPresets();
+    if (pluginRunning) {
+        allPresets = loaded;
+        presetsLoaded = true;
+    }
+    return loaded;
+}
+
+async function persistPresets(next: StatusPreset[]): Promise<void> {
+    await DataStore.set(STORAGE_KEY_V2, next);
+    allPresets = next;
+    presetsLoaded = true;
     notifyListeners();
 }
 
@@ -288,16 +335,31 @@ function useLiveStatus(): LiveStatus {
     return parseLiveStatusKey(key);
 }
 
-function useCustomPresets(): StatusPreset[] {
-    const [presets, setPresets] = useState<StatusPreset[]>(() => (pluginRunning ? [...customPresets] : []));
+function usePresets(): StatusPreset[] {
+    const [presets, setPresets] = useState<StatusPreset[]>(() => (presetsLoaded ? [...allPresets] : []));
 
     useEffect(() => {
+        let active = true;
         const sync = () => {
-            setPresets(pluginRunning ? [...customPresets] : []);
+            setPresets(presetsLoaded ? [...allPresets] : []);
         };
         stateListeners.add(sync);
-        sync();
+
+        if (presetsLoaded) {
+            sync();
+        } else {
+            void loadPresets()
+                .then(loaded => {
+                    if (!active) return;
+                    allPresets = loaded;
+                    presetsLoaded = true;
+                    setPresets([...loaded]);
+                })
+                .catch(err => logger.warn("Failed to load status presets.", err));
+        }
+
         return () => {
+            active = false;
             stateListeners.delete(sync);
         };
     }, []);
@@ -479,8 +541,8 @@ async function applyPreset(preset: StatusPreset, lang: EwogLanguage): Promise<vo
     });
 }
 
-async function createCustomPreset(
-    input: { label: string; status: OnlineStatus; emoji: string; text: string; },
+async function createPreset(
+    input: PresetInput,
     lang: EwogLanguage,
     options?: { silentToast?: boolean; }
 ): Promise<StatusPreset | null> {
@@ -502,9 +564,9 @@ async function createCustomPreset(
     };
 
     try {
-        const existing = pluginRunning ? customPresets : await loadCustomPresets();
+        const existing = await getPresetsSnapshot();
         const next = [...existing, created];
-        await persistCustomPresets(next);
+        await persistPresets(next);
         if (!options?.silentToast) {
             showToast({
                 text: t(`Added preset "${created.label}".`, `"${created.label}" ön ayarı eklendi.`, lang),
@@ -513,7 +575,7 @@ async function createCustomPreset(
         }
         return created;
     } catch (err) {
-        logger.warn("Failed to save custom status preset.", err);
+        logger.warn("Failed to save status preset.", err);
         showToast({
             text: t("Could not save preset.", "Ön ayar kaydedilemedi.", lang),
             variant: "critical"
@@ -522,20 +584,107 @@ async function createCustomPreset(
     }
 }
 
-async function deleteCustomPreset(presetId: string, lang: EwogLanguage): Promise<boolean> {
-    try {
-        const existing = pluginRunning ? customPresets : await loadCustomPresets();
-        const next = existing.filter(item => item.id !== presetId);
-        await persistCustomPresets(next);
+async function updatePreset(
+    presetId: string,
+    input: PresetInput,
+    lang: EwogLanguage
+): Promise<StatusPreset | null> {
+    const trimmedLabel = input.label.trim();
+    if (!trimmedLabel) {
         showToast({
-            text: t("Custom preset deleted.", "Özel ön ayar silindi.", lang),
+            text: t("Enter a name for the preset.", "Ön ayar için bir ad gir.", lang),
+            variant: "critical"
+        });
+        return null;
+    }
+
+    try {
+        const existing = await getPresetsSnapshot();
+        let updatedPreset: StatusPreset | null = null;
+        const next = existing.map(item => {
+            if (item.id !== presetId) return item;
+            updatedPreset = {
+                id: item.id,
+                label: trimmedLabel.slice(0, 48),
+                status: input.status,
+                emoji: input.emoji.trim().slice(0, 16),
+                text: input.text.trim().slice(0, 128),
+                ...(item.isDefault ? { isDefault: true } : {})
+            };
+            return updatedPreset;
+        });
+
+        if (!updatedPreset) {
+            showToast({
+                text: t("Preset could not be found.", "Ön ayar bulunamadı.", lang),
+                variant: "critical"
+            });
+            return null;
+        }
+
+        await persistPresets(next);
+        const saved: StatusPreset = updatedPreset;
+        showToast({
+            text: t(`Updated preset "${saved.label}".`, `"${saved.label}" ön ayarı güncellendi.`, lang),
+            variant: "success"
+        });
+        return saved;
+    } catch (err) {
+        logger.warn("Failed to update status preset.", err);
+        showToast({
+            text: t("Could not update preset.", "Ön ayar güncellenemedi.", lang),
+            variant: "critical"
+        });
+        return null;
+    }
+}
+
+async function deletePreset(presetId: string, lang: EwogLanguage): Promise<boolean> {
+    try {
+        const existing = await getPresetsSnapshot();
+        const next = existing.filter(item => item.id !== presetId);
+        await persistPresets(next);
+        showToast({
+            text: t("Preset deleted.", "Ön ayar silindi.", lang),
             variant: "success"
         });
         return true;
     } catch (err) {
-        logger.warn("Failed to delete custom status preset.", err);
+        logger.warn("Failed to delete status preset.", err);
         showToast({
             text: t("Could not delete preset.", "Ön ayar silinemedi.", lang),
+            variant: "critical"
+        });
+        return false;
+    }
+}
+
+async function restoreDefaultPresets(lang: EwogLanguage): Promise<boolean> {
+    try {
+        const existing = await getPresetsSnapshot();
+        const existingIds = new Set(existing.map(item => item.id));
+        const missing = DEFAULT_PRESETS.filter(def => !existingIds.has(def.id)).map(def => ({ ...def }));
+
+        if (missing.length === 0) {
+            showToast({
+                text: t("All default presets are already in your list.", "Tüm varsayılan ön ayarlar zaten listende.", lang)
+            });
+            return false;
+        }
+
+        const next = [...missing, ...existing];
+        await persistPresets(next);
+        showToast({
+            text: missing.length === 1
+                ? t("Restored 1 default preset.", "1 varsayılan ön ayar geri yüklendi.", lang)
+                : t(`Restored ${missing.length} default presets.`, `${missing.length} varsayılan ön ayar geri yüklendi.`, lang),
+            variant: "success"
+        });
+        return true;
+    } catch (err) {
+        logger.warn("Failed to restore default status presets.", err);
+        showToast({
+            text: t("Could not restore default presets.", "Varsayılan ön ayarlar geri yüklenemedi.", lang),
             variant: "critical"
         });
         return false;
@@ -550,7 +699,7 @@ async function saveCurrentStatusAsPreset(lang: EwogLanguage): Promise<StatusPres
         ? `${emoji ? `${emoji} ` : ""}${text}`.slice(0, 48)
         : (emoji ? `${emoji} ${statusLabel}` : statusLabel);
 
-    const created = await createCustomPreset({ label, status, emoji, text }, lang, { silentToast: true });
+    const created = await createPreset({ label, status, emoji, text }, lang, { silentToast: true });
     if (created) {
         showToast({
             text: t(`Saved preset "${created.label}".`, `"${created.label}" ön ayarı kaydedildi.`, lang),
@@ -627,6 +776,48 @@ function BookmarkSaveIcon({ size = 13 }: { size?: number; }) {
     );
 }
 
+function EditIcon({ size = 13 }: { size?: number; }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+                d="M15.232 5.232a2.5 2.5 0 1 1 3.536 3.536L8.5 19.036 4 20l.964-4.5L15.232 5.232Z"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+        </svg>
+    );
+}
+
+function TrashIcon({ size = 13 }: { size?: number; }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+                d="M4 7h16M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l.85 11.5a1.5 1.5 0 0 0 1.5 1.5h6.3a1.5 1.5 0 0 0 1.5-1.5L17.5 7"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+        </svg>
+    );
+}
+
+function RestoreIcon({ size = 12 }: { size?: number; }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+                d="M3 12a9 9 0 1 0 2.64-6.36L3 8m0-5v5h5"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+        </svg>
+    );
+}
+
 interface QuickStatusPopoverProps {
     anchorRect: DOMRect | null;
     onClose: () => void;
@@ -635,15 +826,17 @@ interface QuickStatusPopoverProps {
 const QuickStatusPopover = ErrorBoundary.wrap(({ anchorRect, onClose }: QuickStatusPopoverProps) => {
     const lang = useEwogLanguage();
     const live = useLiveStatus();
-    const savedPresets = useCustomPresets();
+    const presets = usePresets();
 
-    const [showCreator, setShowCreator] = useState(false);
-    const [newLabel, setNewLabel] = useState("");
-    const [newStatus, setNewStatus] = useState<OnlineStatus>(live.status);
-    const [newEmoji, setNewEmoji] = useState("");
-    const [newText, setNewText] = useState("");
+    const [editorOpen, setEditorOpen] = useState(false);
+    const [editingId, setEditingId] = useState<string | null>(null);
+    const [formLabel, setFormLabel] = useState("");
+    const [formStatus, setFormStatus] = useState<OnlineStatus>(live.status);
+    const [formEmoji, setFormEmoji] = useState("");
+    const [formText, setFormText] = useState("");
     const [coords, setCoords] = useState<{ top: number; left: number; }>({ top: 44, left: VIEWPORT_MARGIN });
     const panelRef = useRef<HTMLDivElement>(null);
+    const bodyRef = useRef<HTMLDivElement>(null);
 
     const updatePosition = useCallback(() => {
         const viewportW = window.innerWidth;
@@ -669,7 +862,7 @@ const QuickStatusPopover = ErrorBoundary.wrap(({ anchorRect, onClose }: QuickSta
 
     useLayoutEffect(() => {
         updatePosition();
-    }, [updatePosition, showCreator, savedPresets.length]);
+    }, [updatePosition, editorOpen, presets.length]);
 
     useEffect(() => {
         const onPointerDown = (event: MouseEvent) => {
@@ -698,51 +891,91 @@ const QuickStatusPopover = ErrorBoundary.wrap(({ anchorRect, onClose }: QuickSta
         };
     }, [onClose, updatePosition]);
 
-    const openCreator = () => {
-        if (!showCreator) {
-            setNewStatus(live.status);
-        }
-        setShowCreator(prev => !prev);
+    const closeEditor = () => {
+        setEditorOpen(false);
+        setEditingId(null);
     };
 
-    const handleCreateAndApply = async (event: FormEvent<HTMLFormElement>) => {
+    const openCreator = () => {
+        if (editorOpen && editingId === null) {
+            closeEditor();
+            return;
+        }
+        setEditingId(null);
+        setFormLabel("");
+        setFormStatus(live.status);
+        setFormEmoji("");
+        setFormText("");
+        setEditorOpen(true);
+        bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    const openEditorForPreset = (preset: StatusPreset) => {
+        setEditingId(preset.id);
+        setFormLabel(getPresetLabel(preset, lang));
+        setFormStatus(preset.status);
+        setFormEmoji(preset.emoji);
+        setFormText(getPresetText(preset, lang));
+        setEditorOpen(true);
+        bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    const handleSubmitForm = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        const created = await createCustomPreset(
-            {
-                label: newLabel,
-                status: newStatus,
-                emoji: newEmoji,
-                text: newText
-            },
-            lang,
-            { silentToast: true }
-        );
+        const payload: PresetInput = {
+            label: formLabel,
+            status: formStatus,
+            emoji: formEmoji,
+            text: formText
+        };
+
+        if (editingId !== null) {
+            const updated = await updatePreset(editingId, payload, lang);
+            if (!updated) return;
+            setFormLabel("");
+            setFormEmoji("");
+            setFormText("");
+            closeEditor();
+            return;
+        }
+
+        const created = await createPreset(payload, lang, { silentToast: true });
         if (!created) return;
 
-        setNewLabel("");
-        setNewEmoji("");
-        setNewText("");
-        setShowCreator(false);
+        setFormLabel("");
+        setFormEmoji("");
+        setFormText("");
+        closeEditor();
         await applyPreset(created, lang);
     };
 
+    const handleDeleteCard = async (presetId: string) => {
+        const ok = await deletePreset(presetId, lang);
+        if (ok && editingId === presetId) {
+            closeEditor();
+        }
+    };
+
     const hasCustomStatus = Boolean(live.emoji || live.text);
+    const hasMissingDefaults = DEFAULT_PRESETS.some(def => !presets.some(item => item.id === def.id));
     const statusMeta = STATUS_META[live.status];
     const panelStyle: CSSProperties = {
         top: `${coords.top}px`,
         left: `${coords.left}px`
     };
 
-    const renderPresetCard = (preset: StatusPreset, removable: boolean) => {
+    const renderPresetCard = (preset: StatusPreset) => {
         const active = isPresetActive(preset, live, lang);
+        const editing = editorOpen && editingId === preset.id;
         const meta = STATUS_META[preset.status];
+        const presetLabel = getPresetLabel(preset, lang);
         const customText = getPresetText(preset, lang);
         const detail = customText || t(meta.en, meta.tr, lang);
 
         return (
             <div
                 key={preset.id}
-                className={cl("preset-card", { active })}
+                className={cl("preset-card", { active, editing })}
                 style={{ "--qs-status-color": meta.color } as CSSProperties}
             >
                 <button
@@ -762,7 +995,7 @@ const QuickStatusPopover = ErrorBoundary.wrap(({ anchorRect, onClose }: QuickSta
                         </span>
                     ) : null}
                     <span className={cl("preset-meta")}>
-                        <span className={cl("preset-name")}>{getPresetLabel(preset, lang)}</span>
+                        <span className={cl("preset-name")}>{presetLabel}</span>
                         <span className={cl("preset-sub")}>{detail}</span>
                     </span>
                     {active ? (
@@ -771,20 +1004,40 @@ const QuickStatusPopover = ErrorBoundary.wrap(({ anchorRect, onClose }: QuickSta
                         </span>
                     ) : null}
                 </button>
-                {removable ? (
-                    <button
-                        type="button"
-                        className={cl("preset-delete")}
-                        onClick={event => {
-                            event.stopPropagation();
-                            void deleteCustomPreset(preset.id, lang);
-                        }}
-                        aria-label={t(`Delete ${preset.label}`, `${preset.label} ön ayarını sil`, lang)}
-                        title={t("Delete preset", "Ön ayarı sil", lang)}
-                    >
-                        <CloseIcon size={12} />
-                    </button>
-                ) : null}
+                <div className={cl("preset-actions")}>
+                    <Tooltip text={t("Edit preset", "Ön ayarı düzenle", lang)} position="top">
+                        {tooltipProps => (
+                            <button
+                                {...tooltipProps}
+                                type="button"
+                                className={cl("preset-action-btn", "preset-edit", { active: editing })}
+                                onClick={event => {
+                                    event.stopPropagation();
+                                    openEditorForPreset(preset);
+                                }}
+                                aria-label={t(`Edit ${presetLabel}`, `${presetLabel} ön ayarını düzenle`, lang)}
+                            >
+                                <EditIcon size={12} />
+                            </button>
+                        )}
+                    </Tooltip>
+                    <Tooltip text={t("Delete preset", "Ön ayarı sil", lang)} position="top">
+                        {tooltipProps => (
+                            <button
+                                {...tooltipProps}
+                                type="button"
+                                className={cl("preset-action-btn", "preset-delete")}
+                                onClick={event => {
+                                    event.stopPropagation();
+                                    void handleDeleteCard(preset.id);
+                                }}
+                                aria-label={t(`Delete ${presetLabel}`, `${presetLabel} ön ayarını sil`, lang)}
+                            >
+                                <TrashIcon size={12} />
+                            </button>
+                        )}
+                    </Tooltip>
+                </div>
             </div>
         );
     };
@@ -867,15 +1120,17 @@ const QuickStatusPopover = ErrorBoundary.wrap(({ anchorRect, onClose }: QuickSta
                 ) : null}
             </div>
 
-            <div className={cl("popover-body")}>
-                {showCreator ? (
-                    <form className={cl("creator")} onSubmit={event => void handleCreateAndApply(event)}>
+            <div ref={bodyRef} className={cl("popover-body")}>
+                {editorOpen ? (
+                    <form className={cl("creator")} onSubmit={event => void handleSubmitForm(event)}>
                         <div className={cl("creator-title")}>
-                            {t("New Preset", "Yeni Ön Ayar", lang)}
+                            {editingId !== null
+                                ? t("Edit Preset", "Ön Ayarı Düzenle", lang)
+                                : t("New Preset", "Yeni Ön Ayar", lang)}
                         </div>
                         <TextInput
-                            value={newLabel}
-                            onChange={setNewLabel}
+                            value={formLabel}
+                            onChange={setFormLabel}
                             maxLength={48}
                             autoFocus
                             placeholder={t("Preset name (e.g. Studying)", "Ön ayar adı (örn. Ders çalışıyor)", lang)}
@@ -883,14 +1138,14 @@ const QuickStatusPopover = ErrorBoundary.wrap(({ anchorRect, onClose }: QuickSta
                         <div className={cl("mini-status-row")} role="group" aria-label={t("Online Status", "Çevrimiçi Durumu", lang)}>
                             {ONLINE_STATUSES.map(statusKey => {
                                 const meta = STATUS_META[statusKey];
-                                const selected = newStatus === statusKey;
+                                const selected = formStatus === statusKey;
                                 return (
                                     <button
                                         key={statusKey}
                                         type="button"
                                         className={cl("mini-status-pill", { active: selected })}
                                         style={{ "--qs-status-color": meta.color } as CSSProperties}
-                                        onClick={() => setNewStatus(statusKey)}
+                                        onClick={() => setFormStatus(statusKey)}
                                         aria-pressed={selected}
                                         title={t(meta.en, meta.tr, lang)}
                                     >
@@ -903,8 +1158,8 @@ const QuickStatusPopover = ErrorBoundary.wrap(({ anchorRect, onClose }: QuickSta
                         <div className={cl("creator-custom-row")}>
                             <div className={cl("creator-emoji-wrap")}>
                                 <TextInput
-                                    value={newEmoji}
-                                    onChange={setNewEmoji}
+                                    value={formEmoji}
+                                    onChange={setFormEmoji}
                                     maxLength={16}
                                     placeholder="📚"
                                     aria-label={t("Emoji", "Emoji", lang)}
@@ -912,8 +1167,8 @@ const QuickStatusPopover = ErrorBoundary.wrap(({ anchorRect, onClose }: QuickSta
                             </div>
                             <div className={cl("creator-text-wrap")}>
                                 <TextInput
-                                    value={newText}
-                                    onChange={setNewText}
+                                    value={formText}
+                                    onChange={setFormText}
                                     maxLength={128}
                                     placeholder={t("Custom status text", "Özel durum metni", lang)}
                                     aria-label={t("Custom status text", "Özel durum metni", lang)}
@@ -925,42 +1180,65 @@ const QuickStatusPopover = ErrorBoundary.wrap(({ anchorRect, onClose }: QuickSta
                                 type="button"
                                 size="small"
                                 variant="secondary"
-                                onClick={() => setShowCreator(false)}
+                                onClick={closeEditor}
                             >
                                 {t("Cancel", "İptal", lang)}
                             </Button>
                             <Button type="submit" size="small" variant="primary">
-                                {t("Save & Apply", "Kaydet ve Uygula", lang)}
+                                {editingId !== null
+                                    ? t("Save Changes", "Değişiklikleri Kaydet", lang)
+                                    : t("Save & Apply", "Kaydet ve Uygula", lang)}
                             </Button>
                         </div>
                     </form>
                 ) : null}
 
                 <div className={cl("group")}>
-                    <div className={cl("group-label")}>
-                        {t("Presets", "Ön Ayarlar", lang)}
+                    <div className={cl("group-header")}>
+                        <span className={cl("group-label")}>
+                            {t("Presets", "Ön Ayarlar", lang)}
+                        </span>
+                        <Tooltip
+                            text={t("Restore any deleted default presets without removing your custom ones", "Özel ön ayarlarını silmeden kaldırılan varsayılan ön ayarları geri yükler", lang)}
+                            position="top"
+                        >
+                            {tooltipProps => (
+                                <button
+                                    {...tooltipProps}
+                                    type="button"
+                                    className={cl("restore-btn", { highlighted: hasMissingDefaults })}
+                                    onClick={() => void restoreDefaultPresets(lang)}
+                                >
+                                    <RestoreIcon size={11} />
+                                    <span>{t("Restore Defaults", "Varsayılanları Geri Yükle", lang)}</span>
+                                </button>
+                            )}
+                        </Tooltip>
                     </div>
-                    <div className={cl("preset-list")}>
-                        {DEFAULT_PRESETS.map(preset => renderPresetCard(preset, false))}
-                    </div>
-                </div>
-
-                {savedPresets.length > 0 ? (
-                    <div className={cl("group")}>
-                        <div className={cl("group-label")}>
-                            {t("Custom Presets", "Özel Ön Ayarlar", lang)}
-                        </div>
+                    {presets.length > 0 ? (
                         <div className={cl("preset-list")}>
-                            {savedPresets.map(preset => renderPresetCard(preset, true))}
+                            {presets.map(renderPresetCard)}
                         </div>
-                    </div>
-                ) : null}
+                    ) : (
+                        <div className={cl("empty-presets")}>
+                            <span>{t("No presets saved yet.", "Henüz kayıtlı ön ayar yok.", lang)}</span>
+                            <button
+                                type="button"
+                                className={cl("restore-btn", "highlighted")}
+                                onClick={() => void restoreDefaultPresets(lang)}
+                            >
+                                <RestoreIcon size={11} />
+                                <span>{t("Restore Defaults", "Varsayılanları Geri Yükle", lang)}</span>
+                            </button>
+                        </div>
+                    )}
+                </div>
             </div>
 
             <div className={cl("popover-footer")}>
                 <button
                     type="button"
-                    className={cl("footer-btn", "footer-primary", { active: showCreator })}
+                    className={cl("footer-btn", "footer-primary", { active: editorOpen && editingId === null })}
                     onClick={openCreator}
                 >
                     <PlusIcon size={13} />
@@ -1048,60 +1326,53 @@ const QuickStatusHeaderButton = ErrorBoundary.wrap(QuickStatusHeaderButtonInner,
 function SettingsPanelInner() {
     const lang = useEwogLanguage();
     const live = useLiveStatus();
-    const [savedPresets, setSavedPresets] = useState<StatusPreset[]>(() => (pluginRunning ? [...customPresets] : []));
+    const presets = usePresets();
+
+    const [editingId, setEditingId] = useState<string | null>(null);
     const [label, setLabel] = useState("");
     const [status, setStatus] = useState<OnlineStatus>("online");
     const [emoji, setEmoji] = useState("");
     const [text, setText] = useState("");
-
-    useEffect(() => {
-        let active = true;
-        const sync = () => {
-            if (pluginRunning) setSavedPresets([...customPresets]);
-        };
-        stateListeners.add(sync);
-
-        void loadCustomPresets()
-            .then(list => {
-                if (!active) return;
-                if (pluginRunning) customPresets = list;
-                setSavedPresets(list);
-            })
-            .catch(err => logger.warn("Failed to load custom status presets.", err));
-
-        return () => {
-            active = false;
-            stateListeners.delete(sync);
-        };
-    }, []);
 
     const statusOptions = ONLINE_STATUSES.map(value => ({
         value,
         label: t(STATUS_META[value].en, STATUS_META[value].tr, lang)
     }));
 
-    async function handleAddPreset() {
-        const created = await createCustomPreset({ label, status, emoji, text }, lang);
-        if (!created) return;
-        setSavedPresets(prev => (prev.some(item => item.id === created.id) ? prev : [...prev, created]));
+    const resetForm = () => {
+        setEditingId(null);
         setLabel("");
+        setStatus("online");
         setEmoji("");
         setText("");
+    };
+
+    const startEditing = (preset: StatusPreset) => {
+        setEditingId(preset.id);
+        setLabel(getPresetLabel(preset, lang));
+        setStatus(preset.status);
+        setEmoji(preset.emoji);
+        setText(getPresetText(preset, lang));
+    };
+
+    async function handleSavePreset() {
+        if (editingId !== null) {
+            const updated = await updatePreset(editingId, { label, status, emoji, text }, lang);
+            if (updated) resetForm();
+            return;
+        }
+        const created = await createPreset({ label, status, emoji, text }, lang);
+        if (created) resetForm();
     }
 
     async function handleDeletePreset(presetId: string) {
-        const ok = await deleteCustomPreset(presetId, lang);
-        if (ok) {
-            setSavedPresets(prev => prev.filter(item => item.id !== presetId));
+        const ok = await deletePreset(presetId, lang);
+        if (ok && editingId === presetId) {
+            resetForm();
         }
     }
 
-    async function handleSaveCurrent() {
-        const created = await saveCurrentStatusAsPreset(lang);
-        if (created) {
-            setSavedPresets(prev => (prev.some(item => item.id === created.id) ? prev : [...prev, created]));
-        }
-    }
+    const editingPreset = editingId !== null ? presets.find(item => item.id === editingId) : undefined;
 
     return (
         <div className={cl("panel")}>
@@ -1109,65 +1380,37 @@ function SettingsPanelInner() {
                 <div className={cl("section-header")}>
                     <div>
                         <div className={cl("heading")}>
-                            {t("Built-in Presets", "Yerleşik Ön Ayarlar", lang)}
+                            {t("Status Presets", "Durum Ön Ayarları", lang)}
                         </div>
                         <div className={cl("hint")}>
-                            {t("Click the status pill in the top header bar to switch statuses or create presets in one click.", "Tek tıkla durum değiştirmek veya ön ayar oluşturmak için üst çubuktaki durum kapsülüne tıkla.", lang)}
+                            {t("Edit, delete, or add any preset. Click the status pill in the top header bar to switch in one click.", "Tüm ön ayarları düzenleyebilir, silebilir veya yenilerini ekleyebilirsin. Tek tıkla geçiş için üst çubuktaki durum kapsülüne tıkla.", lang)}
                         </div>
                     </div>
-                    <Button size="small" variant="secondary" onClick={() => void handleSaveCurrent()}>
-                        {t("Save Current Status", "Mevcut Durumu Kaydet", lang)}
-                    </Button>
+                    <div className={cl("section-actions")}>
+                        <Button size="small" variant="secondary" onClick={() => void restoreDefaultPresets(lang)}>
+                            {t("Restore Defaults", "Varsayılanları Geri Yükle", lang)}
+                        </Button>
+                        <Button size="small" variant="secondary" onClick={() => void saveCurrentStatusAsPreset(lang)}>
+                            {t("Save Current Status", "Mevcut Durumu Kaydet", lang)}
+                        </Button>
+                    </div>
                 </div>
 
-                <div className={cl("list")}>
-                    {DEFAULT_PRESETS.map(preset => {
-                        const active = isPresetActive(preset, live, lang);
-                        return (
-                            <div key={preset.id} className={cl("row", { active })}>
-                                <div className={cl("row-info")}>
-                                    <span
-                                        className={cl("badge-dot")}
-                                        style={{ backgroundColor: STATUS_META[preset.status].color }}
-                                    />
-                                    <div className={cl("row-text")}>
-                                        <span className={cl("row-label")}>{getPresetLabel(preset, lang)}</span>
-                                        <span className={cl("row-detail")}>{formatPresetSummary(preset, lang)}</span>
-                                    </div>
-                                </div>
-                                <div className={cl("row-actions")}>
-                                    <Button
-                                        size="small"
-                                        variant={active ? "primary" : "secondary"}
-                                        onClick={() => void applyPreset(preset, lang)}
-                                    >
-                                        {active ? t("Active", "Aktif", lang) : t("Apply", "Uygula", lang)}
-                                    </Button>
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
-            </div>
-
-            <div className={cl("section")}>
-                <div className={cl("heading")}>
-                    {t("Custom Presets", "Özel Ön Ayarlar", lang)}
-                </div>
-
-                {savedPresets.length > 0 ? (
+                {presets.length > 0 ? (
                     <div className={cl("list")}>
-                        {savedPresets.map(preset => {
+                        {presets.map(preset => {
                             const active = isPresetActive(preset, live, lang);
+                            const editing = editingId === preset.id;
+                            const presetLabel = getPresetLabel(preset, lang);
                             return (
-                                <div key={preset.id} className={cl("row", { active })}>
+                                <div key={preset.id} className={cl("row", { active, editing })}>
                                     <div className={cl("row-info")}>
                                         <span
                                             className={cl("badge-dot")}
                                             style={{ backgroundColor: STATUS_META[preset.status].color }}
                                         />
                                         <div className={cl("row-text")}>
-                                            <span className={cl("row-label")}>{preset.label}</span>
+                                            <span className={cl("row-label")}>{presetLabel}</span>
                                             <span className={cl("row-detail")}>{formatPresetSummary(preset, lang)}</span>
                                         </div>
                                     </div>
@@ -1179,9 +1422,32 @@ function SettingsPanelInner() {
                                         >
                                             {active ? t("Active", "Aktif", lang) : t("Apply", "Uygula", lang)}
                                         </Button>
-                                        <Button size="small" variant="dangerSecondary" onClick={() => void handleDeletePreset(preset.id)}>
-                                            {t("Delete", "Sil", lang)}
-                                        </Button>
+                                        <Tooltip text={t("Edit preset", "Ön ayarı düzenle", lang)} position="top">
+                                            {tooltipProps => (
+                                                <button
+                                                    {...tooltipProps}
+                                                    type="button"
+                                                    className={cl("row-icon-btn", "preset-edit", { active: editing })}
+                                                    onClick={() => startEditing(preset)}
+                                                    aria-label={t(`Edit ${presetLabel}`, `${presetLabel} ön ayarını düzenle`, lang)}
+                                                >
+                                                    <EditIcon size={14} />
+                                                </button>
+                                            )}
+                                        </Tooltip>
+                                        <Tooltip text={t("Delete preset", "Ön ayarı sil", lang)} position="top">
+                                            {tooltipProps => (
+                                                <button
+                                                    {...tooltipProps}
+                                                    type="button"
+                                                    className={cl("row-icon-btn", "preset-delete")}
+                                                    onClick={() => void handleDeletePreset(preset.id)}
+                                                    aria-label={t(`Delete ${presetLabel}`, `${presetLabel} ön ayarını sil`, lang)}
+                                                >
+                                                    <TrashIcon size={14} />
+                                                </button>
+                                            )}
+                                        </Tooltip>
                                     </div>
                                 </div>
                             );
@@ -1189,9 +1455,17 @@ function SettingsPanelInner() {
                     </div>
                 ) : (
                     <div className={cl("hint")}>
-                        {t("No custom presets yet. Create one below or right from the header bar popover.", "Henüz özel ön ayar yok. Aşağıdan veya üst çubuktaki açılır karttan hemen oluşturabilirsin.", lang)}
+                        {t("No presets yet. Create one below or click Restore Defaults.", "Henüz ön ayar yok. Aşağıdan oluşturabilir veya Varsayılanları Geri Yükle düğmesini kullanabilirsin.", lang)}
                     </div>
                 )}
+            </div>
+
+            <div className={cl("section")}>
+                <div className={cl("heading")}>
+                    {editingPreset
+                        ? t(`Edit Preset · ${getPresetLabel(editingPreset, lang)}`, `Ön Ayarı Düzenle · ${getPresetLabel(editingPreset, lang)}`, lang)
+                        : t("Add New Preset", "Yeni Ön Ayar Ekle", lang)}
+                </div>
 
                 <div className={cl("form")}>
                     <div className={cl("field")}>
@@ -1235,8 +1509,15 @@ function SettingsPanelInner() {
                 </div>
 
                 <div className={cl("form-actions")}>
-                    <Button size="small" variant="primary" onClick={() => void handleAddPreset()}>
-                        {t("Add Preset", "Ön Ayar Ekle", lang)}
+                    {editingId !== null ? (
+                        <Button size="small" variant="secondary" onClick={resetForm}>
+                            {t("Cancel", "İptal", lang)}
+                        </Button>
+                    ) : null}
+                    <Button size="small" variant="primary" onClick={() => void handleSavePreset()}>
+                        {editingId !== null
+                            ? t("Save Changes", "Değişiklikleri Kaydet", lang)
+                            : t("Add Preset", "Ön Ayar Ekle", lang)}
                     </Button>
                 </div>
             </div>
@@ -1264,19 +1545,21 @@ export default definePlugin({
     async start() {
         pluginRunning = true;
         try {
-            const loaded = await loadCustomPresets();
+            const loaded = await loadPresets();
             if (pluginRunning) {
-                customPresets = loaded;
+                allPresets = loaded;
+                presetsLoaded = true;
                 notifyListeners();
             }
         } catch (err) {
-            logger.warn("Failed to load custom status presets.", err);
+            logger.warn("Failed to load status presets.", err);
         }
     },
 
     stop() {
         pluginRunning = false;
-        customPresets = [];
+        presetsLoaded = false;
+        allPresets = [];
         notifyListeners();
     }
 });

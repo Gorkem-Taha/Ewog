@@ -10,7 +10,8 @@ import { EwogDevs } from "@utils/constants";
 import { Logger } from "@utils/Logger";
 import { classes } from "@utils/misc";
 import definePlugin, { OptionType, type PluginNative } from "@utils/types";
-import { Modal, openModal, showToast, useEffect, useState } from "@webpack/common";
+import { Modal, openModal, showToast, TextInput, useEffect, useState } from "@webpack/common";
+import type { KeyboardEvent } from "react";
 
 const logger = new Logger("AutoUpdater");
 const Native = EwogNative.pluginHelpers.AutoUpdater as PluginNative<typeof import("./native")>;
@@ -22,6 +23,7 @@ const UPDATE_MODAL_KEY = "vc-eguncelleme-modal";
 
 type UpdateCheckResult = Awaited<ReturnType<typeof Native.checkUpdate>>;
 type UpdateCheckSuccess = Extract<UpdateCheckResult, { ok: true; }>;
+type GithubTokenStatus = Awaited<ReturnType<typeof Native.hasGithubToken>>;
 
 interface UpdaterState {
     checking: boolean;
@@ -37,6 +39,7 @@ const currentVersionTag = `v${VERSION.replace(/^v/i, "")}`;
 
 let startupTimer: ReturnType<typeof setTimeout> | undefined;
 let checkPromise: Promise<UpdateCheckResult> | undefined;
+let tokenMigrationPromise: Promise<void> | undefined;
 
 let updaterState: UpdaterState = {
     checking: false,
@@ -122,15 +125,40 @@ const settings = definePluginSettings({
     },
     githubToken: {
         type: OptionType.STRING,
-        description: "Optional GitHub access token (only required for private repositories).",
+        description: "Legacy GitHub access token migrated to OS keyring.",
         default: "",
-        placeholder: "ghp_... (optional)"
+        hidden: true
+    },
+    githubTokenStore: {
+        type: OptionType.COMPONENT,
+        component: () => <GithubTokenSettingsCard />
     },
     checkNow: {
         type: OptionType.COMPONENT,
         component: props => <UpdateSettingsPanel closePluginSettings={props.closePluginSettings} />
     }
 });
+
+function migrateLegacyGithubToken(): Promise<void> {
+    const legacy = settings.store.githubToken.trim();
+    if (!legacy) return Promise.resolve();
+    if (tokenMigrationPromise) return tokenMigrationPromise;
+
+    tokenMigrationPromise = Native.setGithubToken(legacy)
+        .then(result => {
+            if (result.ok) {
+                settings.store.githubToken = "";
+            }
+        })
+        .catch(error => {
+            logger.warn("Failed to migrate legacy GitHub token to OS keyring.", error);
+        })
+        .finally(() => {
+            tokenMigrationPromise = undefined;
+        });
+
+    return tokenMigrationPromise;
+}
 
 async function runUpdateCheck(manual: boolean): Promise<UpdateCheckResult> {
     if (checkPromise) return checkPromise;
@@ -139,10 +167,11 @@ async function runUpdateCheck(manual: boolean): Promise<UpdateCheckResult> {
 
     const work = (async () => {
         try {
+            await migrateLegacyGithubToken();
             const result = await Native.checkUpdate(
                 currentVersionTag,
                 settings.store.repo,
-                settings.store.githubToken || undefined
+                settings.store.githubToken.trim()
             );
             const now = Date.now();
             if (result.ok) {
@@ -201,9 +230,10 @@ async function runApplyUpdate() {
 
     updateState({ applying: true, applyError: null });
     try {
+        await migrateLegacyGithubToken();
         const res = await Native.applyUpdate(
             settings.store.repo,
-            settings.store.githubToken || undefined
+            settings.store.githubToken.trim()
         );
         if (!res.ok) {
             updateState({ applying: false, applyError: res.error });
@@ -464,6 +494,186 @@ function openUpdateModal() {
     );
 }
 
+const GITHUB_TOKEN_SETTING_KEYS: ["githubToken"] = ["githubToken"];
+
+function GithubTokenSettingsCard() {
+    const lang = useEwogLanguage();
+    const { githubToken: legacyToken } = settings.use(GITHUB_TOKEN_SETTING_KEYS);
+    const [status, setStatus] = useState<GithubTokenStatus | null>(null);
+    const [draft, setDraft] = useState("");
+    const [busy, setBusy] = useState(false);
+
+    useEffect(() => {
+        let alive = true;
+
+        void (async () => {
+            await migrateLegacyGithubToken();
+            const current = await Native.hasGithubToken();
+            if (alive) setStatus(current);
+        })().catch(error => {
+            logger.warn("Failed to read GitHub token status.", error);
+        });
+
+        return () => {
+            alive = false;
+        };
+    }, []);
+
+    async function refreshStatus() {
+        const current = await Native.hasGithubToken();
+        setStatus(current);
+    }
+
+    async function handleSave() {
+        const trimmed = draft.trim();
+        if (busy || !trimmed) return;
+
+        setBusy(true);
+        try {
+            const result = await Native.setGithubToken(trimmed);
+            if (!result.ok) {
+                showToast({ text: result.error, variant: "critical" });
+                return;
+            }
+            settings.store.githubToken = "";
+            setDraft("");
+            await refreshStatus();
+            showToast({
+                text: t(
+                    "GitHub token encrypted and saved in OS keyring.",
+                    "GitHub belirteci işletim sistemi anahtarlığına şifreli olarak kaydedildi.",
+                    lang
+                ),
+                variant: "success"
+            });
+        } catch {
+            showToast({
+                text: t("Could not save GitHub token.", "GitHub belirteci kaydedilemedi.", lang),
+                variant: "critical"
+            });
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function handleClear() {
+        if (busy) return;
+
+        setBusy(true);
+        try {
+            const result = await Native.clearGithubToken();
+            if (!result.ok) {
+                showToast({ text: result.error, variant: "critical" });
+                return;
+            }
+            settings.store.githubToken = "";
+            setDraft("");
+            await refreshStatus();
+            showToast({
+                text: t("GitHub token cleared.", "GitHub belirteci temizlendi.", lang),
+                variant: "success"
+            });
+        } catch {
+            showToast({
+                text: t("Could not clear GitHub token.", "GitHub belirteci temizlenemedi.", lang),
+                variant: "critical"
+            });
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+        if (event.key === "Enter" && draft.trim() && status?.available && !busy) {
+            event.preventDefault();
+            void handleSave();
+        }
+    }
+
+    const canClear = Boolean(status?.configured || legacyToken.trim());
+    const keyringUnavailable = Boolean(status && !status.available);
+
+    let badgeLabel = t("Checking...", "Kontrol ediliyor...", lang);
+    let badgeTone: "neutral" | "positive" | "danger" = "neutral";
+
+    if (keyringUnavailable) {
+        badgeLabel = t("OS keyring unavailable", "Sistem anahtarlığı kullanılamıyor", lang);
+        badgeTone = "danger";
+    } else if (status?.configured) {
+        badgeLabel = t("Encrypted & saved in OS keyring", "İşletim sistemi anahtarlığında şifreli kayıtlı", lang);
+        badgeTone = "positive";
+    } else if (status) {
+        badgeLabel = t("Not set", "Ayarlı değil", lang);
+        badgeTone = "neutral";
+    }
+
+    return (
+        <div className="vc-eguncelleme-settings-card">
+            <div className="vc-eguncelleme-settings-top">
+                <div className="vc-eguncelleme-settings-meta">
+                    <span className="vc-eguncelleme-settings-title">
+                        {t("GitHub Access Token (Optional)", "GitHub Erişim Belirteci (İsteğe Bağlı)", lang)}
+                    </span>
+                    <span className="vc-eguncelleme-settings-sub">
+                        {t(
+                            "Only required for private repositories or higher API rate limits. Stored encrypted in your OS keyring.",
+                            "Yalnızca özel depolar veya daha yüksek API limitleri için gerekir. İşletim sistemi anahtarlığında şifreli saklanır.",
+                            lang
+                        )}
+                    </span>
+                </div>
+                <span className={classes("vc-eguncelleme-status-pill", `vc-eguncelleme-status-${badgeTone}`)}>
+                    {badgeLabel}
+                </span>
+            </div>
+
+            {keyringUnavailable ? (
+                <div className={classes("vc-eguncelleme-settings-status", "vc-eguncelleme-text-danger")}>
+                    {t(
+                        "OS secure keyring storage (safeStorage) is unavailable on this system. Enable or unlock a system keyring (such as GNOME Keyring or KWallet on Linux) to store encrypted tokens.",
+                        "İşletim sistemi güvenli anahtarlığı (safeStorage) bu sistemde kullanılamıyor. Şifreli belirteç kaydetmek için sistem anahtarlığını (Linux'ta GNOME Keyring veya KWallet gibi) etkinleştirin.",
+                        lang
+                    )}
+                    {status?.backend ? ` (${status.backend})` : ""}
+                </div>
+            ) : null}
+
+            <TextInput
+                type="password"
+                autoComplete="off"
+                value={draft}
+                onChange={setDraft}
+                onKeyDown={handleKeyDown}
+                disabled={busy || !status?.available}
+                maxLength={512}
+                placeholder={status?.configured
+                    ? t("Enter a new GitHub token to replace the saved one", "Kayıtlı belirteci değiştirmek için yeni GitHub belirteci gir", lang)
+                    : t("ghp_... (optional)", "ghp_... (isteğe bağlı)", lang)}
+                aria-label={t("GitHub Access Token", "GitHub Erişim Belirteci", lang)}
+            />
+
+            <div className="vc-eguncelleme-settings-actions">
+                <Button
+                    size="small"
+                    variant="primary"
+                    disabled={busy || !status?.available || !draft.trim()}
+                    onClick={() => void handleSave()}
+                >
+                    {t("Save", "Kaydet", lang)}
+                </Button>
+                <Button
+                    size="small"
+                    variant="secondary"
+                    disabled={busy || !canClear}
+                    onClick={() => void handleClear()}
+                >
+                    {t("Clear", "Temizle", lang)}
+                </Button>
+            </div>
+        </div>
+    );
+}
+
 function UpdateSettingsPanel({ closePluginSettings }: { closePluginSettings(): void; }) {
     const lang = useEwogLanguage();
     const state = useUpdaterState();
@@ -585,6 +795,8 @@ export default definePlugin({
     },
 
     start() {
+        void migrateLegacyGithubToken();
+
         if (!settings.store.autoCheck) return;
 
         const lastCheck = readStoredLastCheck();
