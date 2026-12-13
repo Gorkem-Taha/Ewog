@@ -152,6 +152,50 @@ interface LiveConnection {
     verified: boolean;
 }
 
+interface LiveProfileBadge {
+    id: string;
+    description: string;
+    icon: string;
+    link?: string;
+}
+
+interface LiveProfileData {
+    badges: LiveProfileBadge[];
+    premiumSince: string | null;
+    premiumGuildSince: string | null;
+    legacyUsername: string | null;
+    pronouns: string | null;
+    accentColor: number | null;
+}
+
+function parseRawProfile(raw: unknown): LiveProfileData | null {
+    if (typeof raw !== "object" || raw === null) return null;
+    const rec = raw as Record<string, unknown>;
+    const rawBadges = Array.isArray(rec.badges) ? rec.badges : [];
+    const badges: LiveProfileBadge[] = [];
+    for (const b of rawBadges) {
+        if (typeof b !== "object" || b === null) continue;
+        const br = b as Record<string, unknown>;
+        const id = typeof br.id === "string" ? br.id : "";
+        const description = typeof br.description === "string" ? br.description : "";
+        const icon = typeof br.icon === "string" ? br.icon : "";
+        const link = typeof br.link === "string" ? br.link : undefined;
+        if (!id && !description) continue;
+        badges.push({ id: id || description, description: description || id, icon, link });
+    }
+    const userProfile = typeof rec.user_profile === "object" && rec.user_profile !== null
+        ? rec.user_profile as Record<string, unknown>
+        : {};
+    return {
+        badges,
+        premiumSince: typeof rec.premium_since === "string" ? rec.premium_since : null,
+        premiumGuildSince: typeof rec.premium_guild_since === "string" ? rec.premium_guild_since : null,
+        legacyUsername: typeof rec.legacy_username === "string" ? rec.legacy_username : null,
+        pronouns: typeof userProfile.pronouns === "string" && userProfile.pronouns.trim() ? userProfile.pronouns.trim() : null,
+        accentColor: typeof userProfile.accent_color === "number" ? userProfile.accent_color : null
+    };
+}
+
 function parseRawAuthorizedApps(raw: unknown): LiveAuthorizedApp[] {
     if (!Array.isArray(raw)) return [];
     const list: LiveAuthorizedApp[] = [];
@@ -237,6 +281,7 @@ function AccountSecurityInner() {
     const [remoteApps, setRemoteApps] = useState<LiveAuthorizedApp[] | null>(null);
     const [remoteSessions, setRemoteSessions] = useState<LiveAuthSession[] | null>(null);
     const [remoteConnections, setRemoteConnections] = useState<LiveConnection[] | null>(null);
+    const [remoteProfile, setRemoteProfile] = useState<LiveProfileData | null>(null);
     const [revokingId, setRevokingId] = useState<string | null>(null);
 
     const threats = useSecurityLog(s => s.events);
@@ -247,10 +292,17 @@ function AccountSecurityInner() {
     const fetchLiveSecurityData = useCallback(async (showFeedback = false) => {
         setLoadingRemote(true);
         try {
-            const [appsRes, sessionsRes, connRes] = await Promise.allSettled([
+            const myId = UserStore?.getCurrentUser?.()?.id;
+            const [appsRes, sessionsRes, connRes, profileRes] = await Promise.allSettled([
                 RestAPI.get({ url: "/oauth2/tokens" }),
                 RestAPI.get({ url: "/auth/sessions" }),
-                RestAPI.get({ url: "/users/@me/connections" })
+                RestAPI.get({ url: "/users/@me/connections" }),
+                myId
+                    ? RestAPI.get({
+                        url: `/users/${myId}/profile`,
+                        query: { with_mutual_guilds: false, with_mutual_friends_count: false }
+                    })
+                    : Promise.resolve(null)
             ]);
 
             if (appsRes.status === "fulfilled") {
@@ -262,10 +314,14 @@ function AccountSecurityInner() {
             if (connRes.status === "fulfilled") {
                 setRemoteConnections(parseRawConnections(connRes.value?.body));
             }
+            if (profileRes.status === "fulfilled" && profileRes.value) {
+                const parsed = parseRawProfile(profileRes.value?.body);
+                if (parsed) setRemoteProfile(parsed);
+            }
             setRemoteLoaded(true);
             if (showFeedback) {
                 showToast({
-                    text: t("Authorized apps and active sessions refreshed.", "Yetkili uygulamalar ve aktif oturumlar yenilendi.", lang),
+                    text: t("Profile badges, authorized apps, and sessions refreshed.", "Rozetler, yetkili uygulamalar ve aktif oturumlar yenilendi.", lang),
                     variant: "success"
                 });
             }
@@ -473,7 +529,11 @@ function AccountSecurityInner() {
         const list: { key: string; label: string; iconUrl?: string; emoji?: string; }[] = [];
         const seen = new Set<string>();
 
-        for (const badge of profile?.badges ?? []) {
+        const officialBadges = (remoteProfile?.badges && remoteProfile.badges.length > 0)
+            ? remoteProfile.badges
+            : (profile?.badges ?? []);
+
+        for (const badge of officialBadges) {
             const key = badge.id || badge.description;
             if (seen.has(key)) continue;
             seen.add(key);
@@ -484,14 +544,11 @@ function AccountSecurityInner() {
             });
         }
 
-        const combinedFlags = Number(me.publicFlags ?? 0) | Number(me.flags ?? 0);
-        for (const fb of FLAG_BADGES) {
-            if ((combinedFlags & fb.bit) !== 0) {
-                const alreadyCovered = list.some(item =>
-                    item.key.toLowerCase().includes(fb.id) ||
-                    item.label.toLowerCase().includes(fb.label.toLowerCase())
-                );
-                if (!alreadyCovered) {
+        // Only use bitmask fallback if official profile badges have not loaded yet
+        if (list.length === 0) {
+            const combinedFlags = Number(me.publicFlags ?? 0) | Number(me.flags ?? 0);
+            for (const fb of FLAG_BADGES) {
+                if ((combinedFlags & fb.bit) !== 0) {
                     list.push({
                         key: `flag:${fb.id}`,
                         label: t(fb.label, fb.labelTr, lang),
@@ -499,11 +556,8 @@ function AccountSecurityInner() {
                     });
                 }
             }
-        }
 
-        if (me.premiumType && me.premiumType > 0) {
-            const hasNitroBadge = list.some(item => item.key.toLowerCase().includes("premium") || item.label.toLowerCase().includes("nitro"));
-            if (!hasNitroBadge) {
+            if (me.premiumType && me.premiumType > 0) {
                 list.push({
                     key: "nitro",
                     label: premiumName(me.premiumType, lang),
@@ -513,7 +567,7 @@ function AccountSecurityInner() {
         }
 
         return list;
-    }, [snapshot, lang]);
+    }, [snapshot, remoteProfile, lang]);
 
     const securityChecklist = useMemo(() => {
         if (!snapshot) return { score: 0, items: [] as { id: string; label: string; ok: boolean; warn?: boolean; points: number; detail: string; }[] };
@@ -598,7 +652,11 @@ function AccountSecurityInner() {
 
     const { me, profile } = snapshot;
     const scoreColor = securityChecklist.score >= 80 ? "#22c55e" : securityChecklist.score >= 50 ? "#f59e0b" : "#ef4444";
-    const accentHex = formatColorHex(profile?.accentColor);
+    const accentHex = formatColorHex(profile?.accentColor ?? remoteProfile?.accentColor);
+    const effectivePremiumSince = profile?.premiumSince ?? remoteProfile?.premiumSince ?? null;
+    const effectivePremiumGuildSince = profile?.premiumGuildSince ?? remoteProfile?.premiumGuildSince ?? null;
+    const effectivePronouns = profile?.pronouns || remoteProfile?.pronouns || null;
+    const effectiveLegacyUsername = profile?.legacyUsername || remoteProfile?.legacyUsername || null;
     const createdStr = snapshot.createdAtMs > 0
         ? `${moment(snapshot.createdAtMs).locale(lang === "tr" ? "tr" : "en").format("D MMMM YYYY HH:mm")} (${formatAge(Date.now() - snapshot.createdAtMs, lang)})`
         : "—";
@@ -773,8 +831,13 @@ function AccountSecurityInner() {
 
                 {/* Badges Gallery */}
                 <section className={cl("wl-card")}>
-                    <div className={cl("wl-card-title")}>
-                        {t("Discord Badges", "Discord Rozetleri", lang)} ({decodedBadges.length})
+                    <div className={cl("wl-card-header")}>
+                        <span className={cl("wl-card-title")}>
+                            {t("Discord Badges", "Discord Rozetleri", lang)} ({decodedBadges.length})
+                        </span>
+                        <Button size="small" variant="secondary" disabled={loadingRemote} onClick={() => void fetchLiveSecurityData(true)}>
+                            {loadingRemote ? t("Loading...", "Yükleniyor...", lang) : t("Refresh", "Yenile", lang)}
+                        </Button>
                     </div>
                     {decodedBadges.length > 0 ? (
                         <div className={cl("acct-badges")}>
@@ -787,7 +850,9 @@ function AccountSecurityInner() {
                         </div>
                     ) : (
                         <span className={cl("wl-muted")}>
-                            {t("No public badges detected yet. Opening your Discord profile once loads extended profile badges.", "Henüz herkese açık rozet algılanmadı. Discord profilini bir kez açmak genişletilmiş rozetleri yükler.", lang)}
+                            {loadingRemote
+                                ? t("Fetching your profile badges from Discord...", "Profil rozetlerin Discord'dan çekiliyor...", lang)
+                                : t("No badges found on your Discord profile.", "Discord profilinde rozet bulunamadı.", lang)}
                         </span>
                     )}
                 </section>
@@ -818,16 +883,22 @@ function AccountSecurityInner() {
                                 <span>{t("Nitro Subscription", "Nitro Aboneliği", lang)}</span>
                                 <strong>{premiumName(me.premiumType, lang)}</strong>
                             </div>
-                            {profile?.premiumSince ? (
+                            {effectivePremiumSince ? (
                                 <div className={cl("acct-kv")}>
                                     <span>{t("Nitro Since", "Nitro Başlangıcı", lang)}</span>
-                                    <strong>{moment(profile.premiumSince).locale(lang === "tr" ? "tr" : "en").format("D MMM YYYY")}</strong>
+                                    <strong>{moment(effectivePremiumSince).locale(lang === "tr" ? "tr" : "en").format("D MMM YYYY")}</strong>
                                 </div>
                             ) : null}
-                            {profile?.premiumGuildSince ? (
+                            {effectivePremiumGuildSince ? (
                                 <div className={cl("acct-kv")}>
                                     <span>{t("Boosting Since", "Sunucu Takviyesi Başlangıcı", lang)}</span>
-                                    <strong>{moment(profile.premiumGuildSince).locale(lang === "tr" ? "tr" : "en").format("D MMM YYYY")}</strong>
+                                    <strong>{moment(effectivePremiumGuildSince).locale(lang === "tr" ? "tr" : "en").format("D MMM YYYY")}</strong>
+                                </div>
+                            ) : null}
+                            {effectiveLegacyUsername ? (
+                                <div className={cl("acct-kv")}>
+                                    <span>{t("Legacy Username", "Eski Kullanıcı Adı", lang)}</span>
+                                    <strong>{effectiveLegacyUsername}</strong>
                                 </div>
                             ) : null}
                             <div className={cl("acct-kv")}>
@@ -844,10 +915,10 @@ function AccountSecurityInner() {
                                     <strong style={{ color: accentHex }}>{accentHex}</strong>
                                 </div>
                             ) : null}
-                            {profile?.pronouns ? (
+                            {effectivePronouns ? (
                                 <div className={cl("acct-kv")}>
                                     <span>{t("Pronouns", "Zamirler", lang)}</span>
-                                    <strong>{profile.pronouns}</strong>
+                                    <strong>{effectivePronouns}</strong>
                                 </div>
                             ) : null}
                             {snapshot.voiceLabel ? (
