@@ -1,7 +1,7 @@
 {
     "name": "ewog",
     "version": "1.17.4",
-    "description": "A customizable, bilingual (EN/TR) Discord desktop client mod with 86 built-in original plugins, Discord Data Lab analytics, custom themes, and performance optimizations.",
+    "description": "Unofficial Discord desktop client mod for Windows and Linux, with 86 plugins and an English/Turkish interface.",
     "homepage": "https://github.com/Gorkem-Taha/Ewog#readme",
     "bugs": {
         "url": "https://github.com/Gorkem-Taha/Ewog/issues"

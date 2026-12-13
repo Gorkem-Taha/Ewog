@@ -2,7 +2,7 @@
 
 For the full feature overview and plugin list, see [README.md](./README.md).
 
-## Option 1 — Standalone Installer (Recommended)
+## Option 1: Installer (recommended)
 
 Download the latest binary from [GitHub Releases](https://github.com/Gorkem-Taha/Ewog/releases/latest):
 
@@ -18,7 +18,7 @@ Download the latest binary from [GitHub Releases](https://github.com/Gorkem-Taha
   ./ewog-setup-linux --update
   ```
 
-## Option 2 — Build & Install from Source
+## Option 2: Build from source
 
 Prerequisites: **Git**, **Node.js 22+**, **pnpm**, and **Go 1.22+**.
 

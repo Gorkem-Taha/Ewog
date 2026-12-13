@@ -5,12 +5,12 @@ Ewog is a Discord desktop client mod for Windows 10/11 and Linux, built on the E
 [Download](https://github.com/Gorkem-Taha/Ewog/releases/latest) · [Install](#install) · [Plugins](#plugins) · [Privacy](#privacy-and-network-access) · [Build from source](#build-from-source) · [Türkçe](#türkçe)
 
 > [!WARNING]
-> Ewog is an unofficial project and is not affiliated with or endorsed by Discord. Modifying the Discord client is against [Discord's Terms of Service](https://discord.com/terms), and plugins such as `HiddenChannels`, `MessageLogger`, and `VoiceFollow` may carry additional risk. You use Ewog at your own responsibility.
+> Ewog is an unofficial project and is not affiliated with or endorsed by Discord. Modifying the Discord client is against [Discord's Terms of Service](https://discord.com/terms), and plugins such as `HiddenChannels`, `MessageLogger`, and `VoiceFollow` may carry additional risk. Use Ewog at your own risk.
 
 ## What it does
 
 - **Interface:** moves the server list into a bottom dock, redesigns the DM list, header, composer, and member list, and adds theme palettes and custom backgrounds.
-- **Reports:** `ReportsHub` collects mentions, role changes, moderation events, voice logs, bookmarks, and statistics in one page stored on your computer.
+- **Reports:** `ReportsHub` can collect mentions, role changes, moderation events, voice logs, bookmarks, and statistics on one page, stored on your computer. Some of these reports are off by default.
 - **Voice and media:** synced lyrics, screen recording, per-user volume memory, connection diagnostics, and a voice limiter with EQ.
 - **Privacy:** PIN lock, stream blur, metadata stripping, outgoing message checks, encrypted backups, and optional encrypted DMs.
 - **Performance:** pauses background work when Discord is not focused, limits caches, and offers a reduced-effects mode for games and slower computers.
@@ -43,7 +43,7 @@ With `sudo`, files still go to your own `~/.config/Ewog` and Discord is started 
 | Uninstall and restore stock Discord | `2` | `--uninstall` |
 | Update from GitHub | `5` | `--update` |
 
-The installer closes Discord, installs Ewog, and enables the theme. After that, `AutoUpdater` checks for new versions at startup and installs them from inside Discord.
+The installer closes Discord, installs Ewog, and enables the theme. After that, `AutoUpdater` checks for new versions at startup and lets you install them from inside Discord.
 
 ## Plugins
 
@@ -83,7 +83,7 @@ All 86 plugins live in `src/userplugins/` and can be turned on, off, or configur
 | **MemberListUI** | On | Restyles the member list and adds a small voice room card above your profile area. |
 | **EnhancedRoleStyles** | On | Shows gradient and holographic role colors in chat, member lists, voice, reactions, and polls. |
 | **UsernameDisplay** | On | Shows `(@username)` next to display names, colored by relationship. |
-| **PlatformIndicators** | On | Shows whether users are on desktop, mobile, web, or console. |
+| **PlatformIndicators** | On | Shows whether users are on desktop, mobile, web, console, or VR. |
 | **ActivityIcons** | On | Shows game, music, and stream badges next to usernames. |
 | **CommandSpotlight** | On | Opens a search palette for servers, channels, DMs, and actions with `Ctrl+Shift+P` or `Alt+Space`. |
 | **ServerChannelMap** | On | Shows a filterable map of the channels you can access in a server. |
@@ -205,7 +205,7 @@ Ewog does not collect telemetry and has no server of its own. Reports, logs, and
 
 | Service | When | What is sent |
 | --- | --- | --- |
-| GitHub | At startup and when you check for updates | A request for release information. You can turn off the `AutoUpdater` check, but the built-in updater still checks once at startup. |
+| GitHub | At startup and when you check for updates | A request for release information. You can turn off the `AutoUpdater` check, but the built-in updater still checks at startup. |
 | ClearVision (GitHub Pages) and Imgur | When the bundled OWog theme is enabled, which the installer does by default | Requests for stylesheets and the background image |
 | LRCLIB | When the lyrics panel is open | Track title, artist, album, and duration |
 | Google Translate | When you translate a message or draft | The text being translated |
@@ -282,7 +282,7 @@ Güncellemek için `--update`, kaldırıp orijinal Discord'a dönmek için `--un
 ### Öne çıkanlar
 
 - **Arayüz:** `ServerDock` sunucu listesini alta taşır, `DirectMessageUI` özel mesaj listesini yeniler, `CustomBackground` ise Aurora efektini, masaüstü duvar kâğıdını veya kendi dosyanı arka plan yapar.
-- **Raporlar:** `ReportsHub`; bahsetmeleri, rol değişikliklerini, moderasyon olaylarını, ses kayıtlarını ve yer imlerini tek sayfada toplar. Discord Veri Laboratuvarı da buradan açılır.
+- **Raporlar:** `ReportsHub`; bahsetmeleri, rol değişikliklerini, moderasyon olaylarını, ses kanalı günlüklerini ve yer imlerini tek sayfada toplayabilir; bu raporların bazıları varsayılan olarak kapalıdır. Discord Veri Laboratuvarı da buradan açılır.
 - **Günlük kullanım (`ClientBoost`):**
   - Ses kanalına yanlışlıkla girmemen için onay ister.
   - Özel mesaj aramasında tek başına kaldığında Discord'un aramayı birkaç dakika sonra kapatmasını önler.
@@ -291,7 +291,7 @@ Güncellemek için `--update`, kaldırıp orijinal Discord'a dönmek için `--un
   - Bildirim seslerini, konuşanların sesini değiştirmeden ayarlar ve gönderdiğin bağlantılardan takip parametrelerini siler.
 - **Şifreli özel mesajlar (`EndToEndEncryption`):** Metinleri ve ekleri AES-256-GCM ile şifreler, anahtar değişimi için ECDH P-256 kullanır. İki tarafta da Ewog'un kurulu ve eklentinin açık olması gerekir. Güvenmeden önce güvenlik kodunu karşı tarafla başka bir kanaldan karşılaştır. Özellik bağımsız bir denetimden geçmemiştir.
 
-Eklentilerin tam listesi ve varsayılan durumları [Plugins](#plugins) bölümündedir. Uygulama içindeki açıklamalar Türkçedir.
+Eklentilerin tam listesi ve varsayılan durumları [Plugins](#plugins) bölümündedir. Dili Türkçeye çevirdiğinde uygulama içindeki açıklamalar da Türkçe görünür.
 
 ### Performans
 
@@ -303,7 +303,7 @@ Discord odakta değilken arka plan videoları, Aurora efekti ve animasyonlar dur
 
 Ewog telemetri toplamaz ve kendine ait bir sunucusu yoktur. Raporlar ve istatistikler bilgisayarında kalır. Bazı özellikler ilgili servislere istek gönderir:
 
-- Güncelleme denetimi açılışta GitHub'a bağlanır. `AutoUpdater` denetimi kapatılabilir, ancak yerleşik güncelleyici açılışta yine bir kez denetim yapar.
+- Güncelleme denetimi açılışta GitHub'a bağlanır. `AutoUpdater` denetimi kapatılabilir, ancak yerleşik güncelleyici açılışta yine denetim yapar.
 - Kurulumla etkinleşen OWog teması, stil dosyalarını ClearVision'dan (GitHub Pages), arka plan görselini Imgur'dan yükler.
 - Şarkı sözü paneli açıkken parça bilgileri LRCLIB'e gönderilir.
 - Çeviri düğmesine bastığında ilgili metin Google Translate'e gönderilir.
