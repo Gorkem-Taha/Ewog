@@ -274,9 +274,9 @@ export const startPlugin = traceFunction("startPlugin", function startPlugin(p: 
     if (renderNicknameIcon) addNicknameIcon(name, renderNicknameIcon);
     if (headerBarButton) {
         if (headerBarButton.location === "channeltoolbar") {
-            addChannelToolbarButton(name, headerBarButton.render, headerBarButton.priority);
+            addChannelToolbarButton(name, headerBarButton.render, headerBarButton.priority, headerBarButton.icon);
         } else {
-            addHeaderBarButton(name, headerBarButton.render, headerBarButton.priority);
+            addHeaderBarButton(name, headerBarButton.render, headerBarButton.priority, headerBarButton.icon);
         }
     }
     if (audioProcessor) addAudioProcessor(name, audioProcessor);

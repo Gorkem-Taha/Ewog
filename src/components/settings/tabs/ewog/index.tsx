@@ -6,11 +6,12 @@ import { useSettings } from "@api/Settings";
 import { Divider } from "@components/Divider";
 import { FormSwitch } from "@components/FormSwitch";
 import { Heading } from "@components/Heading";
-import { FolderIcon, GithubIcon, LogIcon, PaintbrushIcon, RestartIcon } from "@components/Icons";
+import { FolderIcon, GithubIcon, LogIcon, PaintbrushIcon, PluginsIcon, RestartIcon } from "@components/Icons";
 import { Notice } from "@components/Notice";
 import { Paragraph } from "@components/Paragraph";
 import { openPluginModal, SettingsTab, wrapTab } from "@components/settings";
 import { QuickAction, QuickActionCard } from "@components/settings/QuickAction";
+import { openUIElementsModal } from "@components/settings/tabs/plugins/UIElements";
 import NoTrack from "@plugins/_core/noTrack";
 import SettingsPlugin from "@plugins/_core/settings";
 import { gitRemote } from "@shared/ewogUserAgent";
@@ -248,6 +249,11 @@ function EwogSettings() {
             </Paragraph>
 
             <QuickActionCard>
+                <QuickAction
+                    Icon={PluginsIcon}
+                    text={t("Top Bar & UI Buttons", "Üst Çubuk ve Arayüz Butonları", lang)}
+                    action={openUIElementsModal}
+                />
                 <QuickAction
                     Icon={LogIcon}
                     text={t("Notification Log", "Bildirim Günlüğü", lang)}

@@ -43,3 +43,17 @@
 .vc-plugin-ui-elements-description {
     color: var(--text-subtle);
 }
+
+.vc-plugin-ui-elements-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.vc-plugin-ui-elements-bulk-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}

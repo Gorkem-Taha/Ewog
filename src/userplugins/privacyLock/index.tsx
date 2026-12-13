@@ -227,9 +227,9 @@ const KindLockButton = ErrorBoundary.wrap(({ kind }: { kind: SecretKind; }) => {
 }, { noop: true });
 
 const HEADER_BUTTONS = [
-    { id: "vc-elock-dms", render: () => <KindLockButton kind="dms" />, priority: 1 },
-    { id: "vc-elock-guilds", render: () => <KindLockButton kind="guilds" />, priority: 2 },
-    { id: "vc-elock-app", render: () => <AppLockButton />, priority: 3 }
+    { id: "vc-elock-dms", render: () => <KindLockButton kind="dms" />, priority: 1, icon: ICONS.dms.closed },
+    { id: "vc-elock-guilds", render: () => <KindLockButton kind="guilds" />, priority: 2, icon: ICONS.guilds.closed },
+    { id: "vc-elock-app", render: () => <AppLockButton />, priority: 3, icon: LockIcon }
 ];
 
 export default definePlugin({
@@ -335,7 +335,7 @@ export default definePlugin({
         document.addEventListener("visibilitychange", onVisibility);
         idleTimer = setInterval(checkIdle, 15_000);
         systemTimer = setInterval(checkSystemLock, 10_000);
-        for (const { id, render, priority } of HEADER_BUTTONS) addHeaderBarButton(id, render, priority);
+        for (const { id, render, priority, icon } of HEADER_BUTTONS) addHeaderBarButton(id, render, priority, icon);
     },
 
     stop() {

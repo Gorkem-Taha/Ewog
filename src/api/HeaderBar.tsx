@@ -5,6 +5,8 @@ import { findComponentByCodeLazy, findCssClassesLazy } from "@webpack";
 import { Clickable, Tooltip, useEffect, useState } from "@webpack/common";
 import type { ComponentType, JSX, MouseEventHandler, ReactNode } from "react";
 
+import { useSettings } from "./Settings";
+
 const logger = new Logger("HeaderBarAPI");
 
 const HeaderBarClasses = findCssClassesLazy("clickable", "selected", "badge", "badgeContainer");
@@ -62,6 +64,7 @@ export interface HeaderBarButtonData {
 interface ButtonEntry {
     render: HeaderBarButtonFactory;
     priority: number;
+    icon?: ComponentType<any>;
 }
 
 /**
@@ -129,11 +132,27 @@ export function ChannelToolbarButton(props: ChannelToolbarButtonProps) {
     return <HeaderBarIcon {...props} />;
 }
 
-const headerBarButtons = new Map<string, ButtonEntry>();
-const channelToolbarButtons = new Map<string, ButtonEntry>();
+export const HeaderBarButtonMap = new Map<string, ButtonEntry>();
+export const ChannelToolbarButtonMap = new Map<string, ButtonEntry>();
+
+const headerBarButtons = HeaderBarButtonMap;
+const channelToolbarButtons = ChannelToolbarButtonMap;
 
 const headerBarListeners = new Set<() => void>();
 const channelToolbarListeners = new Set<() => void>();
+
+const HEADER_BAR_SETTINGS_KEYS: Parameters<typeof useSettings>[0] = ["uiElements.headerBarButtons.*"];
+const CHANNEL_TOOLBAR_SETTINGS_KEYS: Parameters<typeof useSettings>[0] = ["uiElements.channelToolbarButtons.*"];
+
+export function subscribeHeaderBarButtons(listener: () => void): () => void {
+    headerBarListeners.add(listener);
+    return () => { headerBarListeners.delete(listener); };
+}
+
+export function subscribeChannelToolbarButtons(listener: () => void): () => void {
+    channelToolbarListeners.add(listener);
+    return () => { channelToolbarListeners.delete(listener); };
+}
 
 /**
  * Adds a button to the header bar (title bar area).
@@ -151,8 +170,8 @@ const channelToolbarListeners = new Set<() => void>();
  *     />
  * ));
  */
-export function addHeaderBarButton(id: string, render: HeaderBarButtonFactory, priority = 0) {
-    headerBarButtons.set(id, { render, priority });
+export function addHeaderBarButton(id: string, render: HeaderBarButtonFactory, priority = 0, icon?: ComponentType<any>) {
+    headerBarButtons.set(id, { render, priority, icon });
     headerBarListeners.forEach(listener => listener());
 }
 
@@ -182,8 +201,8 @@ export function removeHeaderBarButton(id: string) {
  *     />
  * ));
  */
-export function addChannelToolbarButton(id: string, render: HeaderBarButtonFactory, priority = 0) {
-    channelToolbarButtons.set(id, { render, priority });
+export function addChannelToolbarButton(id: string, render: HeaderBarButtonFactory, priority = 0, icon?: ComponentType<any>) {
+    channelToolbarButtons.set(id, { render, priority, icon });
     channelToolbarListeners.forEach(listener => listener());
 }
 
@@ -199,6 +218,8 @@ export function removeChannelToolbarButton(id: string) {
 
 function HeaderBarButtons() {
     const [, forceUpdate] = useState(0);
+    const { uiElements } = useSettings(HEADER_BAR_SETTINGS_KEYS);
+    const buttonSettings = uiElements?.headerBarButtons;
 
     useEffect(() => {
         const listener = () => forceUpdate(n => n + 1);
@@ -207,6 +228,7 @@ function HeaderBarButtons() {
     }, []);
 
     return Array.from(headerBarButtons)
+        .filter(([id]) => buttonSettings?.[id]?.enabled !== false)
         .sort(([, a], [, b]) => a.priority - b.priority)
         .map(([id, { render: Button }]) => (
             <ErrorBoundary noop key={id} onError={e => logger.error(`Failed to render header bar button: ${id}`, e.error)}>
@@ -217,6 +239,8 @@ function HeaderBarButtons() {
 
 function ChannelToolbarButtons() {
     const [, forceUpdate] = useState(0);
+    const { uiElements } = useSettings(CHANNEL_TOOLBAR_SETTINGS_KEYS);
+    const buttonSettings = uiElements?.channelToolbarButtons;
 
     useEffect(() => {
         const listener = () => forceUpdate(n => n + 1);
@@ -225,6 +249,7 @@ function ChannelToolbarButtons() {
     }, []);
 
     return Array.from(channelToolbarButtons)
+        .filter(([id]) => buttonSettings?.[id]?.enabled !== false)
         .sort(([, a], [, b]) => a.priority - b.priority)
         .map(([id, { render: Button }]) => (
             <ErrorBoundary noop key={id} onError={e => logger.error(`Failed to render channel toolbar button: ${id}`, e.error)}>
