@@ -1,4 +1,4 @@
-import { t, useEwogLanguage } from "@api/EwogI18n";
+import { getEwogLanguage, t } from "@api/EwogI18n";
 import { definePluginSettings } from "@api/Settings";
 import { BackupRestoreIcon, LogIcon, MainSettingsIcon, PaintbrushIcon, PatchHelperIcon, PluginsIcon, UpdaterIcon } from "@components/Icons";
 import {
@@ -153,10 +153,12 @@ export default definePlugin({
         const resolvedTrTitle = trTitle ?? CUSTOM_ENTRY_TR_FALLBACK[key] ?? CUSTOM_ENTRY_TR_FALLBACK[title] ?? title;
         const resolvedTrPanelTitle = trPanelTitle ?? (panelTitle === title ? resolvedTrTitle : (CUSTOM_ENTRY_TR_FALLBACK[panelTitle] ?? panelTitle));
 
+        const searchTerms = Array.from(new Set([title, panelTitle, resolvedTrTitle, resolvedTrPanelTitle]));
+
         const panel: SettingsLayoutNode = {
             key: key + "_panel",
             type: LayoutTypes.PANEL,
-            useTitle: () => t(panelTitle, resolvedTrPanelTitle, useEwogLanguage()),
+            useTitle: () => t(panelTitle, resolvedTrPanelTitle, getEwogLanguage()),
             buildLayout: () => [{
                 type: LayoutTypes.CATEGORY,
                 key: key + "_category",
@@ -164,13 +166,7 @@ export default definePlugin({
                     type: LayoutTypes.CUSTOM,
                     key: key + "_custom",
                     Component: Component,
-                    useSearchTerms: () => {
-                        const lang = useEwogLanguage();
-                        const terms = lang === "tr"
-                            ? [resolvedTrTitle, resolvedTrPanelTitle, title, panelTitle]
-                            : [title, panelTitle, resolvedTrTitle, resolvedTrPanelTitle];
-                        return [...new Set(terms)];
-                    }
+                    useSearchTerms: () => searchTerms
                 }]
             }]
         };
@@ -178,7 +174,7 @@ export default definePlugin({
         return ({
             key,
             type: LayoutTypes.SIDEBAR_ITEM,
-            useTitle: () => t(title, resolvedTrTitle, useEwogLanguage()),
+            useTitle: () => t(title, resolvedTrTitle, getEwogLanguage()),
             icon: () => <Icon width={20} height={20} />,
             buildLayout: () => [panel]
         });
@@ -252,7 +248,7 @@ export default definePlugin({
         const ewogSection: SettingsLayoutNode = {
             key: "ewog_section",
             type: LayoutTypes.SECTION,
-            useTitle: () => t("Ewog Settings", "Ewog Ayarları", useEwogLanguage()),
+            useTitle: () => t("Ewog Settings", "Ewog Ayarları", getEwogLanguage()),
             buildLayout: () => ewogEntries
         };
 

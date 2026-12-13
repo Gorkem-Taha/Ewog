@@ -4,7 +4,7 @@ import { ChatBarButtonMap } from "@api/ChatButtons";
 import { type EwogLanguage, getLocalizedPluginTitle, t, useEwogLanguage } from "@api/EwogI18n";
 import { ChannelToolbarButtonMap, HeaderBarButtonMap, subscribeChannelToolbarButtons, subscribeHeaderBarButtons } from "@api/HeaderBar";
 import { MessagePopoverButtonMap } from "@api/MessagePopover";
-import { SettingsPluginUiElements, useSettings } from "@api/Settings";
+import { type Settings, useSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import { Card } from "@components/Card";
 import { Heading } from "@components/Heading";
@@ -19,6 +19,9 @@ import { Clickable, Modal, openModal, useEffect, useState } from "@webpack/commo
 import type { ComponentType } from "react";
 
 const cl = classNameFactory("vc-plugin-ui-elements-");
+const UI_ELEMENTS_KEYS: Parameters<typeof useSettings>[0] = ["uiElements.*"];
+
+type UiElementSectionKey = keyof Settings["uiElements"];
 
 const CUSTOM_BUTTON_LABELS: Record<string, { en: string; tr: string; }> = {
     "vc-elock-dms": { en: "PrivacyLock — Hidden DMs", tr: "Gizlilik Kilidi — Gizli DM'ler" },
@@ -65,25 +68,32 @@ export function UIElementsButton() {
 function Section(props: {
     title: string;
     description: string;
-    settings: SettingsPluginUiElements;
+    uiElements: Settings["uiElements"];
+    sectionKey: UiElementSectionKey;
     buttonMap: Map<string, { icon?: ComponentType<any>; }>;
     showBulkActions?: boolean;
 }) {
     const lang = useEwogLanguage();
-    const { buttonMap, description, title, settings, showBulkActions } = props;
+    const { buttonMap, description, title, uiElements, sectionKey, showBulkActions } = props;
+    const sectionSettings = uiElements?.[sectionKey];
 
     const entries = Array.from(buttonMap.entries()).sort(([a], [b]) =>
         getDisplayButtonName(a, lang).localeCompare(getDisplayButtonName(b, lang))
     );
 
+    const setButtonEnabled = (id: string, enabled: boolean) => {
+        const group = uiElements[sectionKey] ?? (uiElements[sectionKey] = {});
+        const existing = group[id];
+        if (existing) {
+            existing.enabled = enabled;
+        } else {
+            group[id] = { enabled };
+        }
+    };
+
     const setAll = (enabled: boolean) => {
         for (const [id] of entries) {
-            const existing = settings[id];
-            if (existing) {
-                existing.enabled = enabled;
-            } else {
-                settings[id] = { enabled };
-            }
+            setButtonEnabled(id, enabled);
         }
     };
 
@@ -95,15 +105,8 @@ function Section(props: {
                 <Icon height={20} width={20} />
                 <span>{displayName}</span>
                 <Switch
-                    checked={settings[name]?.enabled ?? true}
-                    onChange={v => {
-                        const existing = settings[name];
-                        if (existing) {
-                            existing.enabled = v;
-                        } else {
-                            settings[name] = { enabled: v };
-                        }
-                    }}
+                    checked={sectionSettings?.[name]?.enabled ?? true}
+                    onChange={v => setButtonEnabled(name, v)}
                 />
             </Paragraph>
         );
@@ -140,7 +143,7 @@ function Section(props: {
 
 function UIElementsModal(props: RenderModalProps) {
     const lang = useEwogLanguage();
-    const { uiElements } = useSettings(["uiElements.*"]);
+    const { uiElements } = useSettings(UI_ELEMENTS_KEYS);
     const [, forceUpdate] = useState(0);
 
     useEffect(() => {
@@ -153,9 +156,6 @@ function UIElementsModal(props: RenderModalProps) {
         };
     }, []);
 
-    const headerBarSettings = uiElements.headerBarButtons ?? (uiElements.headerBarButtons = {});
-    const channelToolbarSettings = uiElements.channelToolbarButtons ?? (uiElements.channelToolbarButtons = {});
-
     return (
         <Modal {...props} size="md" title={t("Manage plugin UI elements", "Eklenti arayüz öğelerini yönet", lang)}>
             <div className={cl("modal-content")}>
@@ -167,7 +167,8 @@ function UIElementsModal(props: RenderModalProps) {
                         lang
                     )}
                     buttonMap={HeaderBarButtonMap}
-                    settings={headerBarSettings}
+                    uiElements={uiElements}
+                    sectionKey="headerBarButtons"
                     showBulkActions
                 />
                 {ChannelToolbarButtonMap.size > 0 && (
@@ -179,7 +180,8 @@ function UIElementsModal(props: RenderModalProps) {
                             lang
                         )}
                         buttonMap={ChannelToolbarButtonMap}
-                        settings={channelToolbarSettings}
+                        uiElements={uiElements}
+                        sectionKey="channelToolbarButtons"
                         showBulkActions
                     />
                 )}
@@ -187,13 +189,15 @@ function UIElementsModal(props: RenderModalProps) {
                     title={t("Chatbar Buttons", "Sohbet Çubuğu Butonları", lang)}
                     description={t("These are the buttons on the right side of the chat input bar", "Sohbet giriş çubuğunun sağ tarafında yer alan butonlar", lang)}
                     buttonMap={ChatBarButtonMap}
-                    settings={uiElements.chatBarButtons}
+                    uiElements={uiElements}
+                    sectionKey="chatBarButtons"
                 />
                 <Section
                     title={t("Message Popover Buttons", "Mesaj Üzeri Butonlar", lang)}
                     description={t("These are the floating buttons on the right when you hover over a message", "Bir mesajın üzerine geldiğinde sağda açılan butonlar", lang)}
                     buttonMap={MessagePopoverButtonMap}
-                    settings={uiElements.messagePopoverButtons}
+                    uiElements={uiElements}
+                    sectionKey="messagePopoverButtons"
                 />
             </div>
         </Modal>
