@@ -1,0 +1,86 @@
+.vc-aguard-banner {
+    max-width: 580px;
+    margin-top: 6px;
+    padding: 8px 12px;
+    border: 1px solid color-mix(in srgb, var(--status-danger) 45%, transparent);
+    border-left: 3px solid var(--status-danger);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--status-danger) 14%, transparent);
+    color: var(--text-default);
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.vc-aguard-banner-title {
+    font-weight: 700;
+    color: var(--text-feedback-critical, var(--status-danger));
+}
+
+.vc-aguard-banner-list {
+    margin: 4px 0 0;
+    padding-left: 18px;
+    list-style: disc;
+}
+
+.vc-aguard-banner-list li {
+    overflow-wrap: anywhere;
+}
+
+.vc-aguard-alert {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    text-align: left;
+}
+
+.vc-aguard-alert-box {
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, var(--status-danger) 50%, transparent);
+    border-left: 4px solid var(--status-danger);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--status-danger) 14%, transparent);
+    color: var(--text-default);
+    font-size: 13.5px;
+    line-height: 1.45;
+}
+
+.vc-aguard-alert-box.vc-aguard-warn {
+    border-color: color-mix(in srgb, var(--status-warning) 50%, transparent);
+    border-left-color: var(--status-warning);
+    background: color-mix(in srgb, var(--status-warning) 14%, transparent);
+}
+
+.vc-aguard-url {
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--background-mod-subtle);
+    font-family: var(--font-code);
+    font-size: 12.5px;
+    color: var(--text-default);
+    overflow-wrap: anywhere;
+}
+
+.vc-aguard-scopes {
+    margin: 0;
+    padding-left: 18px;
+    list-style: disc;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.vc-aguard-scope-code {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--status-danger) 18%, transparent);
+    color: var(--text-feedback-critical, var(--status-danger));
+    font-family: var(--font-code);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.vc-aguard-note {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--text-muted);
+}

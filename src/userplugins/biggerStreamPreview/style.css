@@ -1,0 +1,37 @@
+.vc-biggerstreampreview-host {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 10000;
+    pointer-events: none;
+}
+
+.vc-biggerstreampreview-btn {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 9px;
+    border-radius: 6px;
+    background: rgba(17, 18, 20, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(6px);
+    transition: background-color 0.14s ease, transform 0.14s ease;
+}
+
+.vc-biggerstreampreview-btn:hover {
+    background: var(--brand-500, #5865f2);
+    border-color: rgba(255, 255, 255, 0.28);
+}
+
+.vc-biggerstreampreview-icon {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+}

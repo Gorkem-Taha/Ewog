@@ -1,0 +1,129 @@
+.vc-mreminders-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 4px 0;
+}
+
+.vc-mreminders-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.vc-mreminders-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ewog-text, var(--header-secondary, #b5bac1));
+}
+
+.vc-mreminders-error {
+    font-size: 12px;
+    color: var(--text-danger, #f23f43);
+}
+
+.vc-mreminders-about-empty {
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px dashed rgba(255, 255, 255, 0.14);
+    color: var(--ewog-muted, var(--text-muted, #949ba4));
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.vc-mreminders-about-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.vc-mreminders-about-header {
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--ewog-muted, var(--header-secondary, #b5bac1));
+}
+
+.vc-mreminders-about-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: color-mix(
+        in srgb,
+        var(--ewog-panel, var(--background-secondary, #1e1f26)) 82%,
+        transparent
+    );
+}
+
+.vc-mreminders-about-avatar,
+.vc-mreminders-about-avatar-fallback {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    object-fit: cover;
+}
+
+.vc-mreminders-about-avatar-fallback {
+    display: grid;
+    place-items: center;
+    background: var(--ewog-accent, #9214c4);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.vc-mreminders-about-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.vc-mreminders-about-top {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.vc-mreminders-about-author {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ewog-text, var(--text-normal, #f2f3f5));
+}
+
+.vc-mreminders-about-due {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: color-mix(in srgb, var(--ewog-accent, #c084fc) 75%, #ffffff);
+}
+
+.vc-mreminders-about-note {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ewog-text, var(--text-normal, #dcddde));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-mreminders-about-preview {
+    font-size: 12px;
+    color: var(--ewog-muted, var(--text-muted, #949ba4));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-mreminders-about-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}

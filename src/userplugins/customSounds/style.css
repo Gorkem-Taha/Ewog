@@ -1,0 +1,133 @@
+.vc-customsounds-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.vc-customsounds-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--background-modifier-accent);
+    background: var(--background-secondary);
+}
+
+.vc-customsounds-header-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.vc-customsounds-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--header-primary);
+}
+
+.vc-customsounds-subtitle {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.vc-customsounds-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.vc-customsounds-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--background-modifier-accent);
+    background: var(--background-secondary-alt, var(--background-secondary));
+    transition: border-color 0.15s ease;
+}
+
+.vc-customsounds-card-active {
+    border-color: var(--brand-500, var(--brand-experiment));
+}
+
+.vc-customsounds-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.vc-customsounds-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1 1 180px;
+}
+
+.vc-customsounds-name-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.vc-customsounds-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--header-primary);
+}
+
+.vc-customsounds-id {
+    padding: 1px 6px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-family: var(--font-code);
+    color: var(--text-muted);
+    background: var(--background-tertiary);
+}
+
+.vc-customsounds-file {
+    font-size: 12px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-customsounds-file-custom {
+    color: var(--text-default);
+}
+
+.vc-customsounds-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.vc-customsounds-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-top: 4px;
+    border-top: 1px solid var(--background-modifier-accent);
+}
+
+.vc-customsounds-volume-label {
+    flex-shrink: 0;
+    min-width: 78px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted);
+}
+
+.vc-customsounds-slider {
+    flex: 1 1 auto;
+    min-width: 120px;
+}

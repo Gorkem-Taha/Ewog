@@ -26,7 +26,8 @@ const PLUGINS = [
     "ServerDock", "DirectMessageUI", "UsernameDisplay", "ActivityIcons", "StreamViewers", "ActivityToggle",
     "VoiceIndicators", "HeaderBarUI", "ChatInputUI", "ChannelListUI", "MemberListUI", "CommandSpotlight", "ThemePalette", "MusicControls",
     "VoiceVolumeMemory", "CustomBackground", "VoiceFriendsTracker", "TimestampBuilder", "ScreenRecorder", "RoleChanges",
-    "PlatformIndicators", "MessageLogger", "EnhancedRoleStyles", "ServerBots", "VoiceActivityLog", "LiteMode", "PerformanceMonitor", "AutoUpdater", "HiddenChannels", "MediaSaver", "ClientBoost"
+    "PlatformIndicators", "MessageLogger", "EnhancedRoleStyles", "ServerBots", "VoiceActivityLog", "LiteMode", "PerformanceMonitor", "AutoUpdater", "HiddenChannels", "MediaSaver", "ClientBoost",
+    "ChannelTabs", "MessageBookmarks", "MessageReminders", "QuickTranslate", "ImageZoom", "BiggerStreamPreview", "CustomSounds", "QuickStatusPresets", "FriendsSince", "AccountGuard"
 ];
 const isHistoryKey = (key: IDBValidKey) => key === REPORTS_KEY || key === DAYS_KEY || key === ARCHIVE_KEY;
 const ownsKey = (key: IDBValidKey) => typeof key === "string" && PLUGINS.some(name => key.startsWith(`${name}_`));

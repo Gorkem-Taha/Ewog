@@ -5,7 +5,8 @@ import { t, useEwogLanguage } from "@api/EwogI18n";
 import { definePluginSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import type { User } from "@ewog/discord-types";
-import { addReport, type ReportMember, type Tone } from "@userplugins/reportsHub";
+import { addReport, jumpTo, type ReportMember, ROUTE, type Tone } from "@userplugins/reportsHub";
+import { requestInboxView } from "@userplugins/reportsHub/viewMeta";
 import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import definePlugin, { OptionType } from "@utils/types";
@@ -140,6 +141,22 @@ function place(channelId: string) {
     return `**${guild ?? t("a server", "bir sunucu")}** › **🔊 ${channel?.name ?? t("channel", "kanal")}**`;
 }
 
+export function getWatchedUserIds(): string[] {
+    return settings.store.users;
+}
+
+export function useWatchedUserIds(): string[] {
+    return settings.use(USERS_KEY).users;
+}
+
+export function isWatchedUser(id: string): boolean {
+    return isWatched(id);
+}
+
+export function toggleWatchedUser(id: string) {
+    toggleUser(id);
+}
+
 function toggleUser(id: string) {
     const { users } = settings.store;
     settings.store.users = users.includes(id) ? users.filter(u => u !== id) : [...users, id];
@@ -148,14 +165,27 @@ function toggleUser(id: string) {
 
 const userMenu: NavContextMenuPatchCallback = (children, { user }: { user?: User; }) => {
     if (!user || user.id === UserStore.getCurrentUser().id) return;
+    const watched = isWatched(user.id);
     children.push(
         <Menu.MenuCheckboxItem
             id="vc-ewatchlist-toggle"
             label={t("Watchlist", "İzleme listesi")}
-            checked={isWatched(user.id)}
+            checked={watched}
             action={() => toggleUser(user.id)}
         />
     );
+    if (watched) {
+        children.push(
+            <Menu.MenuItem
+                id="vc-ewatchlist-open-page"
+                label={t("Open Watchlist Page", "İzleme Sayfasını Aç")}
+                action={() => {
+                    requestInboxView("watchlistHub", user.id);
+                    jumpTo(ROUTE);
+                }}
+            />
+        );
+    }
 };
 
 function WatchedList() {

@@ -1,4 +1,40 @@
 export const VIEW_META = {
+    accountSecurity: {
+        plugin: "ReportsHub",
+        name: "Account & Security",
+        nameTr: "Hesap ve güvenlik",
+        icon: "🛡️",
+        color: "#22c55e",
+        preview: "Badges, account details & security shield",
+        previewTr: "Rozetler, hesap detayları ve güvenlik kalkanı"
+    },
+    watchlistHub: {
+        plugin: "WatchlistAlerts",
+        name: "Watchlist Pages",
+        nameTr: "İzleme listesi sayfaları",
+        icon: "👁️",
+        color: "#a855f7",
+        preview: "Dedicated dossier page for each watched user",
+        previewTr: "İzlenen her kişi için özel takip sayfası"
+    },
+    searchAndUsers: {
+        plugin: "ReportsHub",
+        name: "Search & User Lookup",
+        nameTr: "Arama ve kullanıcı özeti",
+        icon: "⌕",
+        color: "#476eaa",
+        preview: "Unified search and user history lookup",
+        previewTr: "Birleşik arama ve kullanıcı geçmişi özeti"
+    },
+    bookmarks: {
+        plugin: "MessageBookmarks",
+        name: "Bookmarks",
+        nameTr: "Yer imleri",
+        icon: "🔖",
+        color: "#f59e0b",
+        preview: "Saved messages with tags and jump links",
+        previewTr: "Etiketli kayıtlı mesajlar ve hızlı geçiş"
+    },
     daily: {
         plugin: "DailySummary",
         name: "Daily Summary",
@@ -47,14 +83,22 @@ export const VIEW_META = {
 };
 
 let pendingInboxView: string | null = null;
+let pendingInboxTarget: string | null = null;
 
-export function requestInboxView(view: string) {
+export function requestInboxView(view: string, target?: string) {
     pendingInboxView = view;
-    window.dispatchEvent(new CustomEvent("ewog:einbox-select", { detail: { view } }));
+    pendingInboxTarget = target ?? null;
+    window.dispatchEvent(new CustomEvent("ewog:einbox-select", { detail: { view, target: target ?? null } }));
 }
 
 export function consumePendingInboxView(): string | null {
     const next = pendingInboxView;
     pendingInboxView = null;
+    return next;
+}
+
+export function consumePendingInboxTarget(): string | null {
+    const next = pendingInboxTarget;
+    pendingInboxTarget = null;
     return next;
 }

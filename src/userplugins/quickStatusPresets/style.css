@@ -1,0 +1,142 @@
+.vc-quickstatus-icon-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.vc-quickstatus-dot {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    border: 1.5px solid var(--background-tertiary);
+    pointer-events: none;
+}
+
+.vc-quickstatus-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.vc-quickstatus-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid var(--background-modifier-accent);
+    background: var(--background-secondary);
+}
+
+.vc-quickstatus-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.vc-quickstatus-heading {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--header-primary);
+}
+
+.vc-quickstatus-hint {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.vc-quickstatus-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.vc-quickstatus-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--background-modifier-accent);
+    background: var(--background-primary);
+    flex-wrap: wrap;
+}
+
+.vc-quickstatus-row-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 180px;
+}
+
+.vc-quickstatus-badge-dot {
+    flex-shrink: 0;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+}
+
+.vc-quickstatus-row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.vc-quickstatus-row-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--header-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-quickstatus-row-detail {
+    font-size: 12px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-quickstatus-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.vc-quickstatus-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.vc-quickstatus-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.vc-quickstatus-field-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted);
+}
+
+.vc-quickstatus-form-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 2px;
+}

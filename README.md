@@ -1,14 +1,14 @@
 # Ewog
 
-**A fast, privacy-first, bilingual (English / Turkish) Discord desktop client mod for Windows 10/11 and Linux — powered by 60 original built-in plugins, a low-memory performance engine, WebGL GPU Aurora shaders, and a single-binary cross-platform installer.**
+**A fast, privacy-first, bilingual (English / Turkish) Discord desktop client mod for Windows 10/11 and Linux — powered by 70 original built-in plugins, a low-memory performance engine, WebGL GPU Aurora shaders, active anti-phishing/anti-RAT protection, and a single-binary cross-platform installer.**
 
-> [Highlights](#-key-highlights) · [Language Switcher](#-bilingual-english--turkish-live-language-switcher) · [Performance Engine](#-performance--resource-engine) · [Quick Install](#-quick-install--standalone-installer-windows--linux) · [Build from Source](#-building-from-source) · [All 60 Plugins](#-built-in-original-plugins-60) · [Platform Matrix](#-windows-vs-linux-feature-matrix) · [License & Attribution](#-license--upstream-attribution) · [Türkçe Kılavuz](#-türkçe-kılavuz)
+> [Highlights](#-key-highlights) · [Language Switcher](#-bilingual-english--turkish-live-language-switcher) · [Performance Engine](#-performance--resource-engine) · [Quick Install](#-quick-install--standalone-installer-windows--linux) · [Build from Source](#-building-from-source) · [All 70 Plugins](#-built-in-original-plugins-70) · [Platform Matrix](#-windows-vs-linux-feature-matrix) · [License & Attribution](#-license--upstream-attribution) · [Türkçe Kılavuz](#-türkçe-kılavuz)
 
 ---
 
 ## ✨ Key Highlights
 
-- **60 Built-In Original Plugins:** Every user-facing plugin in `src/userplugins/` is written specifically for Ewog with clean, descriptive names, per-feature toggles, and zero third-party cloud dependencies.
+- **70 Built-In Original Plugins:** Every user-facing plugin in `src/userplugins/` is written specifically for Ewog with clean, descriptive names, per-feature toggles, and zero third-party cloud dependencies.
 - **Live Bilingual UI (English Default + Turkish):** Switch instantly between **English** and **Türkçe** in **Settings → Ewog → Language** — no restart required. Plugin titles, descriptions, settings, search, and custom panels all update live.
 - **Performance & Memory Engine (`ClientBoost` + `LiteMode`):** V8 heap cap (`--max-old-space-size=1024`), GPU rasterization, 100 MB disk cache ceiling, automatic background sleep on window blur/minimize (pausing videos, shaders, and CSS animations for ~0% idle GPU), 144 FPS isolated message scrolling (`content-visibility: auto`), and bounded history caches.
 - **WebGL GPU Aurora Shader (`CustomBackground`):** Smooth 30 FPS multi-ribbon northern-lights GPU shader using ~5 MB VRAM with zero video decoding, 4 color palettes, Chameleon theme color sync, and automatic sleep when unfocused or streaming — alongside full `.mp4`/`.webm`/`.gif`/`.png` custom and desktop wallpaper sync.
@@ -45,7 +45,7 @@ Classic Electron clients tend to grow unbounded in RAM and waste GPU cycles whil
 
 ## ⭐ Quick Install — Standalone Installer (Windows & Linux)
 
-No Git, Node.js, or pnpm required. The standalone Go installer bundles Ewog, all 60 plugins, and the `OWog.css` theme into a single binary:
+No Git, Node.js, or pnpm required. The standalone Go installer bundles Ewog, all 70 plugins, and the `OWog.css` theme into a single binary:
 
 1. Download the latest release binary from **[Releases](https://github.com/Gorkem-Taha/Ewog/releases/latest)**:
    - **Windows 10/11:** Download `EwogSetup.exe` and double-click it. *(If SmartScreen prompts, click **More info → Run anyway**.)*
@@ -57,7 +57,7 @@ No Git, Node.js, or pnpm required. The standalone Go installer bundles Ewog, all
 2. Press **`1`** (Enter) in the interactive menu — or run non-interactively with `--install`.
 3. The installer automatically:
    - Detects and cleanly closes Discord,
-   - Installs Ewog, all 60 built-in plugins, and `OWog.css`,
+   - Installs Ewog, all 70 built-in plugins, and `OWog.css`,
    - Enables `OWog.css` in settings automatically,
    - Optionally relaunches Discord right away.
 4. **In-app Updates:** `AutoUpdater` checks for new releases on startup and applies SHA-256 verified updates in one click. You can also update via CLI using `--update`.
@@ -102,9 +102,9 @@ Or run the guided script: `powershell -ExecutionPolicy Bypass -File .\scripts\in
 
 ---
 
-## 🧩 Built-In Original Plugins (60)
+## 🧩 Built-In Original Plugins (70)
 
-All 60 original plugins live in `src/userplugins/` and can be enabled, disabled, or customized under **Settings → Ewog → Plugins**. Existing users upgrading from earlier versions keep all settings automatically via built-in migration.
+All 70 original plugins live in `src/userplugins/` and can be enabled, disabled, or customized under **Settings → Ewog → Plugins**. Existing users upgrading from earlier versions keep all settings automatically via built-in migration.
 
 ### 1. Performance, Client Enhancements & Inspection
 | Plugin | Default | Description |
@@ -117,7 +117,9 @@ All 60 original plugins live in `src/userplugins/` and can be enabled, disabled,
 | **ServerBots** | On | Lists every bot in the active server with verification badges, online status, roles, and Administrator / high-permission risk warnings. |
 | **PermissionPreview** | Off | Previews which loaded members gain or lose channel access before saving role permission changes. |
 | **MessageLogger** | On | Locally preserves deleted messages and edit histories inline and in a modal viewer, including deleted attachments and bot/self filters. |
-| **MediaSaver** | On | Adds right-click Save Image / Save Video / Copy Image at full original uncropped resolution on expanded media modals. |
+| **MediaSaver** | On | Adds right-click Save Image / Save Video / Copy Image at full original uncropped resolution on expanded media modals, plus click-to-enlarge & right-click save (4096px) for profile avatars and banners. |
+| **ImageZoom** | On | Real-time GPU-composited magnifying lens on chat images, avatars, and lightboxes (hold click or Shift + hover, mouse wheel adjusts 1.5×–6× magnification). |
+| **BiggerStreamPreview** | On | Enlarges any live stream's preview image to full size via hover button or right-click menu without joining the stream. |
 
 ### 2. UI, Themes & Visual Customization
 | Plugin | Default | Description |
@@ -136,6 +138,10 @@ All 60 original plugins live in `src/userplugins/` and can be enabled, disabled,
 | **ActivityIcons** | On | Compact circular game/music/stream activity badges next to usernames with rich hover cards. |
 | **CommandSpotlight** | On | Press **`Ctrl+Shift+P`** or **`Alt+Space`** for instant navigation across servers, channels, DMs, theme palettes, and quick actions. |
 | **ServerChannelMap** | On | Displays a structured category map of all accessible channels in the current server with instant filtering. |
+| **ChannelTabs** | On | Browser-style top channel and DM tab bar with pinning, unread/mention indicators, drag-free wheel scroll, persistence, and keyboard shortcuts (`Ctrl+Shift+T`, `Alt+←/→`). |
+| **QuickStatusPresets** | On | One-click top header bar switcher for Discord online status and custom status presets, plus Save Current Status. |
+| **FriendsSince** | On | Displays friendship start date & duration, locally cached mutual server count, and account creation age on user profiles. |
+| **CustomSounds** | On | Replaces Discord system sounds (message, mute, deafen, join, leave, call, stream) with your own `.mp3`/`.wav`/`.ogg` audio files and per-sound volume. |
 
 ### 3. Voice, Streaming, Music & Recording
 | Plugin | Default | Description |
@@ -154,7 +160,11 @@ All 60 original plugins live in `src/userplugins/` and can be enabled, disabled,
 ### 4. Reports, Privacy, Security & Chat Utilities
 | Plugin | Default | Description |
 | --- | :---: | --- |
-| **ReportsHub** | On | Unified local dashboard for Mentions, Role Changes, Moderation Radar, Profile History, Voice Activity Logs, Daily Summaries, Performance Monitor, Media Albums, and Screen Recordings. |
+| **ReportsHub** | On | Unified local dashboard featuring **Account & Security** (full account dossier, badges, 2FA/security score, live `AccountGuard` threat feed), **Dedicated Watchlist Pages** (per-person live status/voice/timeline/notes dossier), merged **Search & User Lookup**, **Bookmarks**, Mentions, Role Changes, Moderation Radar, Profile History, Voice Activity Logs, Daily Summaries, Performance Monitor, Media Albums, and Screen Recordings. |
+| **AccountGuard** | On | Active account protection shield blocking dangerous executable/script downloads, disguised double-extension traps (`.png.exe`, `.mp4.scr`, RLO spoofing), malicious `.svg` links, IP grabbers, Discord/Steam phishing domains, high-risk OAuth2 permission scopes, and accidental outgoing token leaks. |
+| **QuickTranslate** | On | One-click inline translation for incoming messages (`auto → EN/TR/DE/FR/ES/RU/JA`) plus a chat bar button to translate outgoing drafts directly in place. |
+| **MessageBookmarks** | On | Bookmark any message with custom tags, live search, and one-click jump inside `ReportsHub` and Watchlist person pages. |
+| **MessageReminders** | On | Right-click any message to set quick presets (`15m`, `1h`, `3h`, `Tomorrow 10:00`) or custom reminders with click-to-jump desktop notifications and `ReportsHub` alerts. |
 | **ModerationRadar** | On | Tracks friend removals, declined requests, timeouts, server mute/deafen, and voice kicks/moves with audit-log actor lookup. |
 | **RoleChanges** | On | Logs role additions (green) and removals (red) with offline catch-up and audit-log actor lookup. |
 | **ProfileHistory** | Off | Records friends' username, display name, and avatar changes with large avatar preview, album saving, and download. |
@@ -177,7 +187,7 @@ All 60 original plugins live in `src/userplugins/` and can be enabled, disabled,
 
 | Capability | Linux | Windows 10/11 |
 | --- | --- | --- |
-| All 60 UI, performance, voice, privacy, and chat plugins | Full support | Full support |
+| All 70 UI, performance, voice, privacy, and chat plugins | Full support | Full support |
 | **CustomBackground** WebGL GPU Aurora Shader | WebGL1 (~5 MB VRAM) | WebGL1 (~5 MB VRAM) |
 | **CustomBackground** Desktop Wallpaper Sync | Caelestia, swww/awww, hyprpaper, mpvpaper, KDE, GNOME, XFCE, feh, nitrogen | Windows Wallpaper, Lively Wallpaper, Wallpaper Engine, CachedFiles |
 | **MusicControls** (Player + Synced Lyrics) | MPRIS2 (`gdbus`) + Spotify Connect + LRCLIB | Windows GSMTC (WinRT) + Spotify Connect + LRCLIB |
@@ -208,7 +218,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md), [SECURITY.md](./SECURITY.md), and [SET
 Ewog is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [LICENSE](./LICENSE).
 
 - **Upstream Projects:** Ewog's base client loader, webpack patcher, Electron bootstrap, and internal APIs (`src/api`, `src/webpack`, `src/main`, `src/components`, `src/plugins/_core`, `src/plugins/_api`, `src/ewogplugins/_api`) are derived from **[Equicord](https://github.com/Equicord/Equicord)** and **[Vencord](https://github.com/Vendicated/Vencord)** (both `GPL-3.0-or-later`). Full copyright and license notices are preserved in [NOTICE](./NOTICE).
-- **Original Works:** All 60 plugins in `src/userplugins/`, custom Ewog themes, the bilingual localization engine (`EwogI18n`), and the standalone Go installer (`installer/`) are original Ewog works.
+- **Original Works:** All 70 plugins in `src/userplugins/`, custom Ewog themes, the bilingual localization engine (`EwogI18n`), and the standalone Go installer (`installer/`) are original Ewog works.
 - **Additional Notices:** Embedded third-party libraries (`idb-keyval`, BetterDiscord theme parser, `turkish-deasciifier`) are documented in [NOTICE](./NOTICE).
 
 ---
@@ -222,8 +232,8 @@ Ewog is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-
 2. Çalıştırıp **`1`** ile kur (güncellemek için `--update`, tamamen kaldırıp orijinal Discord'a dönmek için `--uninstall`).
 3. **Dil Değiştirme:** Ewog varsayılan olarak **İngilizce** açılır. **Ayarlar (⚙️) → Ewog → Language** alanından yeniden başlatmaya gerek kalmadan anında **Türkçe**'ye geçebilirsin.
 
-### Öne Çıkan Yenilikler (`v1.16.0`)
-- **60 Temiz İsimli Özgün Eklenti:** `ServerDock`, `DirectMessageUI`, `ReportsHub`, `CustomBackground`, `ClientBoost`, `LiteMode`, `HiddenChannels`, `MediaSaver`, `VoiceActivityLog`, `MusicControls`, `ScreenRecorder`, `PerformanceMonitor`, `PrivacyLock` ve daha fazlası.
+### Öne Çıkan Yenilikler
+- **70 Temiz İsimli Özgün Eklenti:** `AccountGuard`, `ChannelTabs`, `MessageBookmarks`, `MessageReminders`, `QuickTranslate`, `ImageZoom`, `BiggerStreamPreview`, `CustomSounds`, `QuickStatusPresets`, `FriendsSince`, `ServerDock`, `DirectMessageUI`, `ReportsHub`, `CustomBackground`, `ClientBoost`, `LiteMode`, `HiddenChannels`, `MediaSaver`, `VoiceActivityLog`, `MusicControls`, `ScreenRecorder`, `PerformanceMonitor`, `PrivacyLock` ve daha fazlası.
 - **Performans & Bellek Motoru:** Electron bellek/GPU bayrakları (`1024 MB` V8 tavanı, `100 MB` disk önbellek sınırı, arka planda otomatik uyku), 144 FPS izole mesaj kaydırma, sınırlı bellek geçmişleri ve video çözmeden ~5 MB VRAM ile çalışan **WebGL GPU Aurora Shader** arka plan modu.
 - **Günlük Pratik Araçlar (`ClientBoost`):** Yanlışlıkla sese girme koruması (çift tık veya onay penceresi), DM 3 dk çağrı + AFK engeli, seslide Spotify durmama, konuşanların sesine dokunmadan Discord bildirim seslerini ayrı kısma, hızlı tepki artırıcı (`3 → 12`) ve takip parametresi temizleyici.
 - **Lisans ve Atıf:** `GPL-3.0-or-later` ([LICENSE](./LICENSE)); çekirdek yükleyici için şeffaf Equicord/Vencord atfı [NOTICE](./NOTICE) dosyasında yer alır.

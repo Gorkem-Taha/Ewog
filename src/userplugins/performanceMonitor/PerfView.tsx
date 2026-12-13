@@ -449,6 +449,86 @@ const RESOURCE_PROFILES: Record<string, BilingualResourceProfile> = {
     },
 
     // Tier 1 — Very Low
+    AccountGuard: {
+        tier: 1,
+        tags: ["CPU"],
+        reason: [
+            "Lightweight click and message interceptor checking dangerous downloads, IP grabbers, phishing, OAuth2 traps, and token leaks.",
+            "Tehlikeli indirmeleri, IP yakalayıcıları, oltalama linklerini, OAuth2 tuzaklarını ve token sızıntılarını hafif biçimde denetler."
+        ]
+    },
+    ChannelTabs: {
+        tier: 2,
+        tags: ["DOM"],
+        reason: [
+            "Renders a lightweight browser-style tab strip for pinned and recently visited channels.",
+            "Sabitlenen ve son gezilen kanallar için hafif tarayıcı tarzı sekme çubuğu çizer."
+        ]
+    },
+    MessageBookmarks: {
+        tier: 1,
+        tags: ["Disk"],
+        reason: [
+            "Stores bookmarked messages locally in IndexedDB only when you add or open bookmarks.",
+            "Yer imine eklediğin mesajları yalnızca ekleme veya görüntüleme sırasında yerel olarak saklar."
+        ]
+    },
+    MessageReminders: {
+        tier: 1,
+        tags: ["CPU", "Disk"],
+        reason: [
+            "Schedules a single lightweight timer for the next due message reminder.",
+            "Yaklaşan mesaj hatırlatıcısı için tek bir hafif zamanlayıcı çalıştırır."
+        ]
+    },
+    QuickTranslate: {
+        tier: 1,
+        tags: ["Network/IPC"],
+        reason: [
+            "Runs translation requests strictly on demand when you click Translate; zero background work.",
+            "Çeviri isteklerini yalnızca Çevir düğmesine tıkladığında yapar; arka planda yük oluşturmaz."
+        ]
+    },
+    ImageZoom: {
+        tier: 1,
+        tags: ["GPU", "DOM"],
+        reason: [
+            "Mounts the GPU-composited magnifying lens only while actively holding or Shift-hovering an image.",
+            "GPU hızlandırmalı büyüteç merceğini yalnızca görseli büyütürken geçici olarak oluşturur."
+        ]
+    },
+    BiggerStreamPreview: {
+        tier: 1,
+        tags: ["DOM"],
+        reason: [
+            "Shows an enlarge button on stream previews only when hovered; zero background polling.",
+            "Yalnızca yayın önizleme kartının üzerine gelindiğinde büyütme düğmesini gösterir."
+        ]
+    },
+    CustomSounds: {
+        tier: 1,
+        tags: ["Memory", "Disk"],
+        reason: [
+            "Replaces selected Discord notification sounds from cached local audio overrides on playback.",
+            "Seçili Discord bildirim seslerini çalma anında yerel özel seslerle değiştirir."
+        ]
+    },
+    QuickStatusPresets: {
+        tier: 1,
+        tags: ["DOM"],
+        reason: [
+            "Adds a single status preset button to the top header bar; updates status only on click.",
+            "Üst çubuğa tek bir durum ön ayarı düğmesi ekler; yalnızca tıklandığında çalışır."
+        ]
+    },
+    FriendsSince: {
+        tier: 1,
+        tags: ["DOM"],
+        reason: [
+            "Reads local stores only when a user profile modal or popout is open.",
+            "Yalnızca bir kullanıcı profili açıldığında yerel mağazalardan arkadaşlık süresini okur."
+        ]
+    },
     LiteMode: {
         tier: 1,
         tags: ["GPU", "CPU"],

@@ -8,11 +8,10 @@ import type { ModalAction, RenderModalProps } from "@ewog/discord-types";
 import DailyView from "@userplugins/dailySummary/DailyView";
 import { dayKey, formatVoice, fullDay, useDaily } from "@userplugins/dailySummary/store";
 import { MediaAlbumView, saveUrlToAlbum } from "@userplugins/mediaAlbum.desktop";
+import { BookmarksView } from "@userplugins/messageBookmarks";
 import { PerfView } from "@userplugins/performanceMonitor/PerfView";
 import { isHiddenTarget, useConcealKey } from "@userplugins/privacyLock/state";
 import { CapturesView } from "@userplugins/screenRecorder.desktop";
-import { UnifiedSearchView } from "@userplugins/unifiedSearch";
-import { UserSummaryPane } from "@userplugins/userSummary";
 import { VoiceLogView } from "@userplugins/voiceActivityLog/VoiceLogView";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
@@ -20,39 +19,26 @@ import { findComponentByCodeLazy } from "@webpack";
 import { Alerts, Clickable, Modal, moment, openModal, React, showToast, TextInput, Tooltip, useEffect, useMemo, useRef, useState } from "@webpack/common";
 import type { ComponentType, CSSProperties, SVGProps } from "react";
 
+import { AccountSecurityView } from "./AccountSecurityView";
 import { parseJump, replyTo } from "./actions";
 import { DateFilter } from "./DateFilter";
 import { exportHistoryFile, importHistoryFile } from "./historyBackup";
 import { PaneHeader } from "./PaneHeader";
 import { reportSearch } from "./search";
+import { SearchAndUserView } from "./SearchAndUserView";
 import { CATEGORIES, Category, CATEGORY_KEYS, categoryOf, clearReports, deleteReport, getCategoryName, isUnread, jumpTo, markSeen, Report, reportTime, ROUTE, toggleStar, type Tone, TONES, useInbox } from "./store";
 import { consumePendingInboxView, VIEW_META } from "./viewMeta";
+import { WatchlistHubView } from "./WatchlistHubView";
 
 const cl = classNameFactory("vc-einbox-");
 
 const SPECIAL_VIEWS = {
+    accountSecurity: { ...VIEW_META.accountSecurity, Component: AccountSecurityView },
+    watchlistHub: { ...VIEW_META.watchlistHub, Component: WatchlistHubView },
+    searchAndUsers: { ...VIEW_META.searchAndUsers, Component: SearchAndUserView },
+    bookmarks: { ...VIEW_META.bookmarks, Component: BookmarksView },
     voiceLog: { ...VIEW_META.voiceLog, Component: VoiceLogView },
     perf: { ...VIEW_META.perf, Component: PerfView },
-    userDetails: {
-        plugin: "UserSummary",
-        name: "User Summary",
-        nameTr: "Kullanıcı özeti",
-        icon: "◎",
-        color: "#8566a2",
-        preview: "History lookup by user ID",
-        previewTr: "Kullanıcı kimliğine göre geçmiş",
-        Component: UserSummaryPane
-    },
-    unifiedSearch: {
-        plugin: "UnifiedSearch",
-        name: "Unified Search",
-        nameTr: "Birleşik arama",
-        icon: "⌕",
-        color: "#476eaa",
-        preview: "Reports and sent files",
-        previewTr: "Raporlar ve gönderilen dosyalar",
-        Component: UnifiedSearchView
-    },
     mediaAlbums: {
         plugin: "MediaAlbum",
         name: "Media Albums",
@@ -694,24 +680,30 @@ function isValidInboxView(candidate: unknown): candidate is View {
     return Object.hasOwn(SPECIAL_VIEWS, candidate) || Object.hasOwn(CATEGORIES, candidate);
 }
 
+function resolveInboxView(candidate: unknown): View | null {
+    if (candidate === "userDetails" || candidate === "unifiedSearch") return "searchAndUsers";
+    return isValidInboxView(candidate) ? candidate : null;
+}
+
 function InboxPage() {
     const lang = useEwogLanguage();
     const [view, setView] = useState<View>(() => {
-        const initial = consumePendingInboxView();
-        return initial && isValidInboxView(initial) ? initial : "all";
+        const initial = resolveInboxView(consumePendingInboxView());
+        return initial ?? "all";
     });
     const [date, setDate] = useState("");
     const reports = useVisibleReports();
     useSettings(SPECIAL_SETTING_PATHS);
-    const specials = SPECIAL_KEYS.filter(v => (!IS_WEB || (v !== "mediaAlbums" && v !== "captures")) && isPluginEnabled(SPECIAL_VIEWS[v].plugin));
+    const specials = SPECIAL_KEYS.filter(v => (!IS_WEB || (v !== "mediaAlbums" && v !== "captures")) && (SPECIAL_VIEWS[v].plugin === "ReportsHub" || isPluginEnabled(SPECIAL_VIEWS[v].plugin)));
     const Special = isSpecial(view) && specials.includes(view) ? SPECIAL_VIEWS[view].Component : null;
 
     useEffect(() => {
         const onSelect = (event: Event) => {
             const { detail } = event as CustomEvent<{ view?: unknown; }>;
-            if (isValidInboxView(detail?.view)) {
+            const resolved = resolveInboxView(detail?.view);
+            if (resolved) {
                 consumePendingInboxView();
-                setView(detail.view);
+                setView(resolved);
             }
         };
         window.addEventListener("ewog:einbox-select", onSelect);

@@ -725,5 +725,150 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
             online: { description: "Çevrimiçi olunca raporla." },
             users: { description: "İzlenen kullanıcılar." }
         }
+    },
+    AccountGuard: {
+        name: "Hesap Koruması",
+        description: "Tehlikeli indirmeleri, gizlenmiş dosyaları, SVG tuzaklarını, IP yakalayıcıları, oltalama alan adlarını, yüksek riskli OAuth2 bağlantılarını ve giden token sızıntılarını engelleyerek Discord hesabını korur.",
+        settings: {
+            blockDangerousDownloads: {
+                name: "Tehlikeli indirmeleri engelle",
+                description: "Tehlikeli çalıştırılabilir dosyalara, çift uzantılı sahte dosyalara ve harici SVG bağlantılarına tıklamaları engelle; şüpheli ek dosyaların altında uyarı göster."
+            },
+            blockIpGrabbersAndPhishing: {
+                name: "IP yakalayıcı ve oltalama sitelerini engelle",
+                description: "Bilinen IP yakalayıcı alan adlarına ve Discord veya Steam taklitçi oltalama alan adlarına tıklamaları engelle."
+            },
+            guardOAuthLinks: {
+                name: "OAuth2 izinlerini denetle",
+                description: "Yüksek riskli izinler isteyen Discord OAuth2 yetkilendirme bağlantılarını durdur ve istenen izinleri listele."
+            },
+            blockTokenLeak: {
+                name: "Token sızıntısını engelle",
+                description: "Discord hesap token'ı içeren giden mesajları gönderilmeden önce engelle."
+            }
+        }
+    },
+    BiggerStreamPreview: {
+        name: "Büyük Yayın Önizlemesi",
+        description: "Aktif bir canlı yayının önizlemesini yayına katılmadan sağ tık menüsüyle veya önizleme kartının üzerine gelerek tam boyutta büyütür.",
+        settings: {
+            showFloatingButton: {
+                description: "Discord yayın önizleme kartının üzerine gelindiğinde büyütme düğmesi göster."
+            },
+            clickPreviewToEnlarge: {
+                description: "Yayın önizleme görseline doğrudan tıklayınca yayına katılmak yerine önizlemeyi tam boyutta aç."
+            }
+        }
+    },
+    CustomSounds: {
+        name: "Özel Sistem Sesleri",
+        description: "Discord sistem seslerini kendi yüklediğin MP3, WAV veya OGG ses dosyalarıyla ve her ses için ayrı ses düzeyiyle değiştirir."
+    },
+    FriendsSince: {
+        name: "Arkadaşlık Süresi",
+        description: "Kullanıcı profillerinde arkadaşlık süresini, önbellekteki ortak sunucu sayısını ve hesap oluşturma tarihini gösterir.",
+        settings: {
+            showFriendsSince: {
+                name: "Arkadaşlık Tarihini Göster",
+                description: "Arkadaşlarının profilinde arkadaşlık başlangıç tarihini ve süresini göster."
+            },
+            showMutualServers: {
+                name: "Ortak Sunucuları Göster",
+                description: "Yerel olarak önbelleğe alınmış sunuculara göre ortak sunucu sayısını göster."
+            },
+            showAccountAge: {
+                name: "Hesap Yaşını Göster",
+                description: "Profillerde hesabın oluşturulma tarihini ve yaşını göster."
+            }
+        }
+    },
+    ImageZoom: {
+        name: "Görsel Büyüteç",
+        description: "Sohbet görsellerini, ekran görüntülerini, avatarları ve büyütülmüş medyaları gerçek zamanlı büyüteç merceği ve fare tekerleği yakınlaştırmasıyla ayrıntılı incelemeni sağlar.",
+        settings: {
+            triggerMode: {
+                description: "Görsellerde büyüteç merceğinin nasıl etkinleştirileceğini seç.",
+                options: {
+                    "hold-or-shift": "Büyütülmüş görselde basılı tut veya Shift + üzerine gel",
+                    "shift-only": "Yalnızca herhangi bir görselde Shift + üzerine gel",
+                    "hold-lightbox": "Yalnızca büyütülmüş görselde sol tıkı basılı tut"
+                }
+            },
+            defaultZoom: {
+                description: "Fare tekerleği ile değiştirmeden önceki başlangıç yakınlaştırma oranı."
+            },
+            lensSize: {
+                description: "Büyüteç merceğinin piksel cinsinden çapı veya kenar uzunluğu."
+            },
+            lensShape: {
+                description: "Büyüteç merceğinin görünüm şekli.",
+                options: {
+                    circle: "Daire",
+                    square: "Yuvarlatılmış Kare"
+                }
+            }
+        }
+    },
+    QuickStatusPresets: {
+        name: "Hızlı Durum Ön Ayarları",
+        description: "Üst çubuğa tek tıkla çevrimiçi durumunu ve özel durum metnini değiştiren özelleştirilebilir ön ayar menüsü ekler."
+    },
+    QuickTranslate: {
+        name: "Hızlı Çeviri",
+        description: "Sohbet mesajlarını tek tıkla mesaj altında satır içi çevirir ve sohbet çubuğundan taslak mesajını doğrudan hedef dile çevirmeni sağlar.",
+        settings: {
+            incomingTargetLang: {
+                description: "Gelen sohbet mesajları çevrilirken kullanılacak hedef dil.",
+                options: {
+                    "auto-ewog": "Ewog dilini kullan (EN / TR)",
+                    en: "İngilizce (EN)",
+                    tr: "Türkçe (TR)",
+                    de: "Almanca (DE)",
+                    fr: "Fransızca (FR)",
+                    es: "İspanyolca (ES)",
+                    ru: "Rusça (RU)",
+                    ja: "Japonca (JA)"
+                }
+            },
+            outgoingTargetLang: {
+                description: "Sohbet çubuğundaki düğme ile taslak mesajını çevirirken kullanılacak hedef dil.",
+                options: {
+                    en: "İngilizce (EN)",
+                    tr: "Türkçe (TR)",
+                    de: "Almanca (DE)",
+                    fr: "Fransızca (FR)",
+                    es: "İspanyolca (ES)"
+                }
+            },
+            showChatBarButton: {
+                description: "Mevcut taslağını tek tıkla çevirmek için sohbet giriş çubuğunda hızlı çeviri düğmesi göster."
+            }
+        }
+    },
+    ChannelTabs: {
+        name: "Kanal Sekmeleri",
+        description: "Uygulamanın üstüne sabitleme, okunmamış göstergeleri, kalıcılık ve klavye kısayolları içeren tarayıcı tarzı kanal ve DM sekme çubuğu ekler.",
+        settings: {
+            showUnreadDots: {
+                name: "Okunmamış Göstergelerini Göster",
+                description: "Etkin olmayan kanal sekmelerinde okunmamış ve bahsetme göstergelerini göster."
+            },
+            maxTabs: {
+                name: "Maksimum Sekme Sayısı",
+                description: "Sekme çubuğunda tutulacak en fazla açık sabitlenmemiş sekme sayısı."
+            },
+            compactMode: {
+                name: "Kompakt Mod",
+                description: "Daha ince ve kompakt bir kanal sekme çubuğu yüksekliği kullan."
+            }
+        }
+    },
+    MessageBookmarks: {
+        name: "Mesaj Yer İmleri",
+        description: "Herhangi bir mesajı özel etiketler, canlı arama ve konuşmaya tek tıkla atlama desteğiyle yer imlerine kaydet."
+    },
+    MessageReminders: {
+        name: "Mesaj Hatırlatmaları",
+        description: "Herhangi bir mesaj için hızlı ön ayarlar veya özel süreyle yerel hatırlatmalar planlar; zamanı gelince bildirim gönderir ve Rapor Merkezi'ne kaydeder."
     }
 };

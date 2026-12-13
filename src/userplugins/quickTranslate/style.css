@@ -1,0 +1,80 @@
+.vc-quicktranslate-card {
+    margin-top: 6px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--background-secondary);
+    border: 1px solid var(--background-modifier-accent);
+    border-left: 3px solid var(--brand-500, #5865f2);
+    max-width: 680px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--text-normal);
+    font-size: 14px;
+    line-height: 1.375;
+}
+
+.vc-quicktranslate-card.vc-quicktranslate-error {
+    border-left-color: var(--status-danger, #f23f42);
+}
+
+.vc-quicktranslate-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.vc-quicktranslate-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.vc-quicktranslate-icon {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    color: var(--text-muted);
+}
+
+.vc-quicktranslate-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--background-tertiary);
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.vc-quicktranslate-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.vc-quicktranslate-body {
+    white-space: pre-wrap;
+    word-break: break-word;
+    user-select: text;
+}
+
+.vc-quicktranslate-status {
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.vc-quicktranslate-chat-icon {
+    display: block;
+    transition: opacity 0.15s ease;
+}
+
+.vc-quicktranslate-chat-icon.vc-quicktranslate-busy {
+    opacity: 0.45;
+}
