@@ -16,6 +16,8 @@ import {
 } from "@webpack/common";
 import type { CSSProperties, MouseEvent } from "react";
 
+import { isWindowSleeping, subscribeWindowSleep } from "./runtimeHub";
+
 const cl = classNameFactory("vc-elitemod-");
 
 type ActivationMode = "always" | "game-only" | "manual";
@@ -29,6 +31,9 @@ const DOM_ATTRS = {
     noGif: "data-elitemod-no-gif",
     noBg: "data-elitemod-no-bg",
     simple: "data-elitemod-simple",
+    sleep: "data-elitemod-sleep",
+    scroll: "data-elitemod-scroll",
+    noFade: "data-elitemod-no-fade",
 } as const;
 
 const ALL_DOM_ATTRS = Object.values(DOM_ATTRS);
@@ -44,6 +49,9 @@ const SETTINGS_KEYS = [
     "disableGifAndEmojiEffects",
     "pauseBackgroundMedia",
     "simplifyLayout",
+    "sleepOnBlur",
+    "smoothScrollIsolation",
+    "noMessageFade",
 ] as const;
 
 const settings = definePluginSettings({
@@ -106,11 +114,30 @@ const settings = definePluginSettings({
         description: "Sohbet, üye listesi ve kenar çubuğunu sadeleştir (düşük GPU/DOM yükü).",
         default: true,
     },
+    sleepOnBlur: {
+        type: OptionType.BOOLEAN,
+        description:
+            "Pencere arka plana veya simge durumuna alındığında animasyonları ve arka plan medyasını otomatik uyut.",
+        default: true,
+    },
+    smoothScrollIsolation: {
+        type: OptionType.BOOLEAN,
+        description:
+            "Mesaj listesini tarayıcı katmanında izole et (144 FPS akıcı kaydırma ve düşük bellek).",
+        default: true,
+    },
+    noMessageFade: {
+        type: OptionType.BOOLEAN,
+        description: "Yeni ve silinen mesajlardaki yavaş solma geçişlerini kaldır.",
+        default: true,
+    },
 });
 
 let pluginRunning = false;
 let manualOverride: boolean | null = null;
 let activeGameName: string | null = null;
+let windowSleeping = false;
+let unsubscribeSleep: (() => void) | null = null;
 let lastBroadcastActive: boolean | null = null;
 let lastBroadcastPauseBg: boolean | null = null;
 
@@ -167,8 +194,12 @@ function isAutoGameActive(): boolean {
     );
 }
 
+function isSleepActive(): boolean {
+    return pluginRunning && Boolean(settings.store.sleepOnBlur) && windowSleeping;
+}
+
 export function isLiteBackgroundPaused(): boolean {
-    return isLiteActive() && Boolean(settings.store.pauseBackgroundMedia);
+    return (isLiteActive() || isSleepActive()) && Boolean(settings.store.pauseBackgroundMedia);
 }
 
 function setOrRemoveAttr(root: HTMLElement, name: string, enabled: boolean) {
@@ -203,28 +234,40 @@ function broadcastLiteState(active: boolean, pauseBackground: boolean) {
 }
 
 function syncDomAndBroadcast() {
-    const active = isLiteActive();
     const root = document.documentElement;
 
-    if (!active || !root) {
+    if (!pluginRunning || !root) {
         clearAllDomAttrs();
         broadcastLiteState(false, false);
         notifyListeners();
         return;
     }
 
+    const active = isLiteActive();
+    const sleeping = isSleepActive();
     const s = settings.store;
-    setOrRemoveAttr(root, DOM_ATTRS.active, true);
-    setOrRemoveAttr(root, DOM_ATTRS.noAnim, Boolean(s.disableAnimations));
-    setOrRemoveAttr(root, DOM_ATTRS.noBlur, Boolean(s.disableBlurAndShadows));
-    setOrRemoveAttr(root, DOM_ATTRS.noAssets, Boolean(s.disableAnimatedAssets));
-    setOrRemoveAttr(root, DOM_ATTRS.noRoles, Boolean(s.disableRoleStyles));
-    setOrRemoveAttr(root, DOM_ATTRS.noGif, Boolean(s.disableGifAndEmojiEffects));
-    setOrRemoveAttr(root, DOM_ATTRS.noBg, Boolean(s.pauseBackgroundMedia));
-    setOrRemoveAttr(root, DOM_ATTRS.simple, Boolean(s.simplifyLayout));
+    const pauseBackground = (active || sleeping) && Boolean(s.pauseBackgroundMedia);
 
-    broadcastLiteState(true, Boolean(s.pauseBackgroundMedia));
+    setOrRemoveAttr(root, DOM_ATTRS.active, active);
+    setOrRemoveAttr(root, DOM_ATTRS.noAnim, active && Boolean(s.disableAnimations));
+    setOrRemoveAttr(root, DOM_ATTRS.noBlur, active && Boolean(s.disableBlurAndShadows));
+    setOrRemoveAttr(root, DOM_ATTRS.noAssets, active && Boolean(s.disableAnimatedAssets));
+    setOrRemoveAttr(root, DOM_ATTRS.noRoles, active && Boolean(s.disableRoleStyles));
+    setOrRemoveAttr(root, DOM_ATTRS.noGif, active && Boolean(s.disableGifAndEmojiEffects));
+    setOrRemoveAttr(root, DOM_ATTRS.noBg, active && Boolean(s.pauseBackgroundMedia));
+    setOrRemoveAttr(root, DOM_ATTRS.simple, active && Boolean(s.simplifyLayout));
+    setOrRemoveAttr(root, DOM_ATTRS.sleep, sleeping);
+    setOrRemoveAttr(root, DOM_ATTRS.scroll, Boolean(s.smoothScrollIsolation));
+    setOrRemoveAttr(root, DOM_ATTRS.noFade, Boolean(s.noMessageFade));
+
+    broadcastLiteState(active, pauseBackground);
     notifyListeners();
+}
+
+function handleWindowSleepChange(sleeping: boolean) {
+    if (!pluginRunning) return;
+    windowSleeping = sleeping;
+    syncDomAndBroadcast();
 }
 
 function handleRunningGamesChange() {
@@ -440,6 +483,35 @@ function LiteModQuickMenu() {
                     }}
                 />
             </Menu.MenuGroup>
+
+            <Menu.MenuSeparator />
+
+            <Menu.MenuGroup label="Akıllı Performans">
+                <Menu.MenuCheckboxItem
+                    id="vc-elitemod-sleep"
+                    label="Arka Planda Otomatik Uyut"
+                    checked={Boolean(s.sleepOnBlur)}
+                    action={() => {
+                        s.sleepOnBlur = !s.sleepOnBlur;
+                    }}
+                />
+                <Menu.MenuCheckboxItem
+                    id="vc-elitemod-scroll"
+                    label="Akıcı Kaydırma İzolasyonu"
+                    checked={Boolean(s.smoothScrollIsolation)}
+                    action={() => {
+                        s.smoothScrollIsolation = !s.smoothScrollIsolation;
+                    }}
+                />
+                <Menu.MenuCheckboxItem
+                    id="vc-elitemod-no-fade"
+                    label="Mesaj Solma Geçişini Kaldır"
+                    checked={Boolean(s.noMessageFade)}
+                    action={() => {
+                        s.noMessageFade = !s.noMessageFade;
+                    }}
+                />
+            </Menu.MenuGroup>
         </Menu.Menu>
     );
 }
@@ -522,9 +594,11 @@ export default definePlugin({
         pluginRunning = true;
         manualOverride = null;
         activeGameName = detectRunningGame();
+        windowSleeping = isWindowSleeping();
         lastBroadcastActive = null;
         lastBroadcastPauseBg = null;
 
+        unsubscribeSleep = subscribeWindowSleep(handleWindowSleepChange);
         RunningGameStore?.addChangeListener?.(handleRunningGamesChange);
         SettingsStore.addChangeListener(
             "plugins.ELiteMod.activationMode",
@@ -542,7 +616,12 @@ export default definePlugin({
         pluginRunning = false;
         manualOverride = null;
         activeGameName = null;
+        windowSleeping = false;
 
+        if (unsubscribeSleep) {
+            unsubscribeSleep();
+            unsubscribeSleep = null;
+        }
         RunningGameStore?.removeChangeListener?.(handleRunningGamesChange);
         SettingsStore.removeChangeListener(
             "plugins.ELiteMod.activationMode",

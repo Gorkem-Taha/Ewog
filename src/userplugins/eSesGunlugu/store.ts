@@ -69,6 +69,7 @@ export const STORAGE_KEY = "ESesGunlugu_threads_v1";
 export const MAX_CHANNELS = 50;
 export const DEFAULT_MAX_PER_CHANNEL = 250;
 export const TROLL_WINDOW_MS = 60_000;
+const MAX_PRESENCE_TRACKED = 500;
 const SAVE_DEBOUNCE_MS = 1500;
 
 const logger = new Logger("ESesGunlugu");
@@ -187,6 +188,11 @@ export function detectTroll(
             const kept = list.filter(ts => ts >= cutoff);
             if (kept.length === 0) recentPresenceHits.delete(k);
             else recentPresenceHits.set(k, kept);
+        }
+        while (recentPresenceHits.size > MAX_PRESENCE_TRACKED) {
+            const oldestKey = recentPresenceHits.keys().next().value;
+            if (oldestKey === undefined) break;
+            recentPresenceHits.delete(oldestKey);
         }
     }
 

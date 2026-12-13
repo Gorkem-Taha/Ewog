@@ -88,10 +88,31 @@ interface InboxHook {
 export const REPORTS_KEY = "EInbox_reports";
 const LAST_SEEN_KEY = "EInbox_lastSeen";
 const MIGRATED_KEY = "migrated";
+const MAX_REPORTS = 1000;
 const reportStore = proxyLazy(() => DataStore.createStore("EInboxArchive", "reports"));
 const reportKey = (id: string) => `report:${id}`;
 export const reportTime = (report: Report) => report.occurredAt ?? report.time;
 const sortReports = (reports: Report[]) => reports.sort((a, b) => reportTime(a) - reportTime(b) || a.id.localeCompare(b.id));
+
+function trimReports(reports: Report[]): { kept: Report[]; evictedIds: string[]; } {
+    if (reports.length <= MAX_REPORTS) return { kept: reports, evictedIds: [] };
+    let excess = reports.length - MAX_REPORTS;
+    const evictedIds: string[] = [];
+    const kept: Report[] = [];
+    for (const report of reports) {
+        if (excess > 0 && !report.starred) {
+            evictedIds.push(report.id);
+            excess--;
+        } else {
+            kept.push(report);
+        }
+    }
+    if (excess > 0) {
+        const extra = kept.splice(0, excess);
+        for (const report of extra) evictedIds.push(report.id);
+    }
+    return { kept, evictedIds };
+}
 
 export const settings = definePluginSettings({
     notify: {
@@ -149,8 +170,11 @@ async function readInbox() {
         DataStore.entries<string, Report>(reportStore),
         DataStore.get<LastSeen | number>(LAST_SEEN_KEY)
     ]);
+    const loaded = sortReports(records.filter(([key]) => key.startsWith("report:")).map(([, report]) => normalizeReport(report)));
+    const { kept, evictedIds } = trimReports(loaded);
+    if (evictedIds.length) void DataStore.delMany(evictedIds.map(reportKey), reportStore).catch(() => {});
     useInbox.setState({
-        reports: sortReports(records.filter(([key]) => key.startsWith("report:")).map(([, report]) => normalizeReport(report))),
+        reports: kept,
         lastSeen: typeof lastSeen === "number" ? Object.fromEntries(CATEGORY_KEYS.map(c => [c, lastSeen])) : lastSeen ?? {}
     });
 }
@@ -174,7 +198,8 @@ export async function exportReports() {
 
 export function importReports(incoming: Report[]) {
     return queueReports(async reports => {
-        const known = new Set(reports.map(report => report.id));
+        const existing = new Set(reports.map(report => report.id));
+        const known = new Set(existing);
         const added: Report[] = [];
         for (const report of incoming) {
             if (known.has(report.id)) continue;
@@ -182,8 +207,13 @@ export function importReports(incoming: Report[]) {
             known.add(report.id);
         }
         if (!added.length) return reports;
-        await DataStore.setMany(added.map(report => [reportKey(report.id), report]), reportStore);
-        return sortReports([...reports, ...added]);
+        const { kept, evictedIds } = trimReports(sortReports([...reports, ...added]));
+        const evictedSet = new Set(evictedIds);
+        const toWrite = added.filter(report => !evictedSet.has(report.id));
+        const toDelete = evictedIds.filter(id => existing.has(id));
+        if (toWrite.length) await DataStore.setMany(toWrite.map(report => [reportKey(report.id), report]), reportStore);
+        if (toDelete.length) await DataStore.delMany(toDelete.map(reportKey), reportStore);
+        return kept;
     });
 }
 
@@ -214,7 +244,10 @@ export async function addReport(report: NewReport, { silent = false } = {}) {
         await DataStore.set(reportKey(saved.id), saved, reportStore);
         const latest = reports.at(-1);
         const next = [...reports, saved];
-        return latest && reportTime(latest) > reportTime(saved) ? sortReports(next) : next;
+        const sorted = latest && reportTime(latest) > reportTime(saved) ? sortReports(next) : next;
+        const { kept, evictedIds } = trimReports(sorted);
+        if (evictedIds.length) await DataStore.delMany(evictedIds.map(reportKey), reportStore);
+        return kept;
     });
 
     if (silent || !settings.store.notify || isProtectedTarget(report) || !allowNotification(report)) return;

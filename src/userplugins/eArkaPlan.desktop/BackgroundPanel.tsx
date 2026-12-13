@@ -6,13 +6,16 @@ import {
     subscribePaletteChange
 } from "@userplugins/eTemaPaleti";
 import { classNameFactory } from "@utils/css";
+import { classes } from "@utils/misc";
 import { ReactDOM, useEffect, useLayoutEffect, useRef, useState } from "@webpack/common";
 import type { CSSProperties, FormEvent } from "react";
+
+import { AURORA_PRESET_ORDER, AURORA_PRESETS, type AuroraPresetId } from "./AuroraShader";
 
 const cl = classNameFactory("vc-earkaplan-");
 let previousNonChameleonPalette: PaletteId = "default";
 
-export type BackgroundMode = "default" | "desktop" | "custom";
+export type BackgroundMode = "default" | "aurora" | "desktop" | "custom";
 export type MediaKind = "video" | "gif" | "image";
 export type BackgroundFit = "cover" | "contain" | "fill";
 
@@ -31,6 +34,9 @@ export interface BackgroundConfig {
     autoPauseOnBlur: boolean;
     autoPauseOnStream: boolean;
     desktopSyncIntervalSec: number;
+    auroraPreset: AuroraPresetId;
+    auroraSpeed: number;
+    auroraIntensity: number;
 }
 
 export interface ResolvedMedia {
@@ -68,6 +74,7 @@ const FIT_OPTIONS: readonly { value: BackgroundFit; label: string; }[] = [
 
 const MODE_TABS: readonly { id: BackgroundMode; label: string; }[] = [
     { id: "default", label: "Varsayılan" },
+    { id: "aurora", label: "Aurora GPU" },
     { id: "desktop", label: "Masaüstü" },
     { id: "custom", label: "Özel Dosya" }
 ];
@@ -316,11 +323,13 @@ export function BackgroundPanel(props: BackgroundPanelProps) {
 
     const modeStatusLabel = config.mode === "default"
         ? "Varsayılan"
-        : config.mode === "desktop"
-            ? (media?.source || "Masaüstü")
-            : "Özel";
+        : config.mode === "aurora"
+            ? `Aurora GPU · ${AURORA_PRESETS[config.auroraPreset].label}`
+            : config.mode === "desktop"
+                ? (media?.source || "Masaüstü")
+                : "Özel";
 
-    const showVideoCard = config.mode !== "default" && media?.kind === "video";
+    const showVideoCard = config.mode !== "default" && config.mode !== "aurora" && media?.kind === "video";
     const showVisualCard = config.mode !== "default";
     const currentPalette = getCurrentPalette();
     const chameleonActive = currentPalette.id === "chameleon";
@@ -407,6 +416,81 @@ export function BackgroundPanel(props: BackgroundPanelProps) {
                                 <UploadIcon />
                                 <span>Dosya Seç</span>
                             </button>
+                        </div>
+                    </div>
+                )}
+
+                {config.mode === "aurora" && (
+                    <div className={cl("card")}>
+                        <div className={cl("card-head")}>
+                            <span className={cl("card-title")}>Aurora GPU</span>
+                            {autoPausedReason ? (
+                                <span className={classes(cl("pill"), cl("pill-warn"))}>{autoPausedReason}</span>
+                            ) : (
+                                <span className={classes(cl("pill"), cl("pill-live"))}>WebGL GPU • Ultra Hafif (~5 MB)</span>
+                            )}
+                        </div>
+
+                        <div className={cl("sub-block")}>
+                            <span className={cl("sub-label")}>Renk Paleti</span>
+                            <div className={cl("aurora-presets")}>
+                                {AURORA_PRESET_ORDER.map(presetId => {
+                                    const preset = AURORA_PRESETS[presetId];
+                                    const active = config.auroraPreset === presetId;
+                                    const [r, g, b] = preset.rgb;
+                                    return (
+                                        <button
+                                            key={presetId}
+                                            type="button"
+                                            className={active ? classes(cl("preset-btn"), cl("preset-btn-active")) : cl("preset-btn")}
+                                            onClick={() => onUpdateConfig({ auroraPreset: presetId }, true)}
+                                        >
+                                            <span
+                                                className={cl("preset-dot")}
+                                                style={{
+                                                    background: `rgb(${r}, ${g}, ${b})`,
+                                                    boxShadow: `0 0 8px rgba(${r}, ${g}, ${b}, 0.65)`
+                                                }}
+                                            />
+                                            <span className={cl("preset-name")}>{preset.label}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div className={cl("sliders")}>
+                            <SliderRow
+                                label="Akış Hızı"
+                                value={config.auroraSpeed}
+                                min={0.25}
+                                max={2}
+                                step={0.05}
+                                unit="x"
+                                onChange={auroraSpeed => onUpdateConfig({ auroraSpeed })}
+                            />
+                            <SliderRow
+                                label="Yoğunluk"
+                                value={config.auroraIntensity}
+                                min={20}
+                                max={100}
+                                step={5}
+                                unit="%"
+                                onChange={auroraIntensity => onUpdateConfig({ auroraIntensity })}
+                            />
+                        </div>
+
+                        <div className={cl("toggles")}>
+                            <ToggleRow
+                                label="Pencere arka plandayken duraklat"
+                                checked={config.autoPauseOnBlur}
+                                onChange={next => onUpdateConfig({ autoPauseOnBlur: next }, true)}
+                            />
+                            <ToggleRow
+                                label="Yayın yaparken duraklat"
+                                checked={config.autoPauseOnStream}
+                                onChange={next => onUpdateConfig({ autoPauseOnStream: next }, true)}
+                            />
                         </div>
                     </div>
                 )}
@@ -638,24 +722,26 @@ export function BackgroundPanel(props: BackgroundPanelProps) {
                             />
                         </div>
 
-                        <div className={cl("sub-block")}>
-                            <span className={cl("sub-label")}>Sığdırma</span>
-                            <div className={cl("fit-group")}>
-                                {FIT_OPTIONS.map(opt => {
-                                    const active = config.fit === opt.value;
-                                    return (
-                                        <button
-                                            key={opt.value}
-                                            type="button"
-                                            className={active ? `${cl("chip")} ${cl("chip-active")}` : cl("chip")}
-                                            onClick={() => onUpdateConfig({ fit: opt.value }, true)}
-                                        >
-                                            {opt.label}
-                                        </button>
-                                    );
-                                })}
+                        {config.mode !== "aurora" && (
+                            <div className={cl("sub-block")}>
+                                <span className={cl("sub-label")}>Sığdırma</span>
+                                <div className={cl("fit-group")}>
+                                    {FIT_OPTIONS.map(opt => {
+                                        const active = config.fit === opt.value;
+                                        return (
+                                            <button
+                                                key={opt.value}
+                                                type="button"
+                                                className={active ? `${cl("chip")} ${cl("chip-active")}` : cl("chip")}
+                                                onClick={() => onUpdateConfig({ fit: opt.value }, true)}
+                                            >
+                                                {opt.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
                             </div>
-                        </div>
+                        )}
                     </div>
                 )}
             </div>

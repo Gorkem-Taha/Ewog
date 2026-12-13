@@ -23,6 +23,11 @@ import type { CSSProperties, MouseEvent } from "react";
 import type { Root } from "react-dom/client";
 
 import {
+    AURORA_PRESETS,
+    AuroraShader,
+    isValidAuroraPreset
+} from "./AuroraShader";
+import {
     type BackgroundConfig,
     type BackgroundFit,
     type BackgroundMode,
@@ -61,7 +66,10 @@ const DEFAULT_CONFIG: BackgroundConfig = {
     videoLoop: true,
     autoPauseOnBlur: true,
     autoPauseOnStream: true,
-    desktopSyncIntervalSec: 15
+    desktopSyncIntervalSec: 15,
+    auroraPreset: "owog",
+    auroraSpeed: 1,
+    auroraIntensity: 75
 };
 
 const settings = definePluginSettings({
@@ -70,6 +78,7 @@ const settings = definePluginSettings({
         description: "Aktif arka plan kaynağı.",
         options: [
             { label: "Varsayılan (OWog Tema)", value: "default", default: true },
+            { label: "Aurora GPU (WebGL Shader)", value: "aurora" },
             { label: "Masaüstü Duvar Kağıdı (Otomatik Senkron)", value: "desktop" },
             { label: "Özel Dosya / Bağlantı", value: "custom" }
         ]
@@ -105,6 +114,7 @@ let mediaError: string | null = null;
 let windowFocused = true;
 let documentHidden = false;
 let litePaused = false;
+let sleepPaused = false;
 let lastDesktopCheckAt = 0;
 let lastNotifiedErrorUrl = "";
 let suppressSettingsSync = false;
@@ -250,7 +260,7 @@ function clampNumber(value: unknown, fallback: number, min: number, max: number)
 }
 
 function isValidMode(value: unknown): value is BackgroundMode {
-    return value === "default" || value === "desktop" || value === "custom";
+    return value === "default" || value === "aurora" || value === "desktop" || value === "custom";
 }
 
 function isValidFit(value: unknown): value is BackgroundFit {
@@ -273,7 +283,10 @@ function sanitizeConfig(raw: unknown): BackgroundConfig {
         videoLoop: typeof src.videoLoop === "boolean" ? src.videoLoop : DEFAULT_CONFIG.videoLoop,
         autoPauseOnBlur: typeof src.autoPauseOnBlur === "boolean" ? src.autoPauseOnBlur : DEFAULT_CONFIG.autoPauseOnBlur,
         autoPauseOnStream: typeof src.autoPauseOnStream === "boolean" ? src.autoPauseOnStream : DEFAULT_CONFIG.autoPauseOnStream,
-        desktopSyncIntervalSec: Math.round(clampNumber(src.desktopSyncIntervalSec, DEFAULT_CONFIG.desktopSyncIntervalSec, 5, 300))
+        desktopSyncIntervalSec: Math.round(clampNumber(src.desktopSyncIntervalSec, DEFAULT_CONFIG.desktopSyncIntervalSec, 5, 300)),
+        auroraPreset: isValidAuroraPreset(src.auroraPreset) ? src.auroraPreset : DEFAULT_CONFIG.auroraPreset,
+        auroraSpeed: Math.round(clampNumber(src.auroraSpeed, DEFAULT_CONFIG.auroraSpeed, 0.25, 2) * 100) / 100,
+        auroraIntensity: Math.round(clampNumber(src.auroraIntensity, DEFAULT_CONFIG.auroraIntensity, 20, 100))
     };
 }
 
@@ -369,9 +382,12 @@ function removeOverrideStyle() {
     document.getElementById(OVERRIDE_STYLE_ID)?.remove();
 }
 
+function shouldOverrideBackground(): boolean {
+    return pluginRunning && (currentConfig.mode === "aurora" || (currentConfig.mode !== "default" && Boolean(activeMedia)));
+}
+
 function syncOverrideStyle() {
-    const shouldOverride = pluginRunning && currentConfig.mode !== "default" && Boolean(activeMedia);
-    if (!shouldOverride) {
+    if (!shouldOverrideBackground()) {
         removeOverrideStyle();
         return;
     }
@@ -621,6 +637,16 @@ async function applyMode(mode: BackgroundMode, manual = true) {
         return;
     }
 
+    if (mode === "aurora") {
+        activeMedia = null;
+        mediaBusy = false;
+        setChameleonRgb(AURORA_PRESETS[currentConfig.auroraPreset].rgb);
+        syncOverrideStyle();
+        notify();
+        void Native.clearLocalFile().catch(() => {});
+        return;
+    }
+
     notify();
     if (mode === "desktop") {
         await syncDesktopWallpaper(manual);
@@ -790,7 +816,8 @@ function usePluginSnapshot() {
         error: mediaError,
         windowFocused,
         documentHidden,
-        litePaused
+        litePaused,
+        sleepPaused
     };
 }
 
@@ -798,6 +825,14 @@ function onLiteModChanged() {
     const next = isLiteBackgroundPaused();
     if (next === litePaused) return;
     litePaused = next;
+    notify();
+}
+
+function onSleepChanged(event: Event) {
+    const { detail } = event as CustomEvent<{ sleeping?: unknown; }>;
+    const next = Boolean(detail && typeof detail.sleeping === "boolean" && detail.sleeping);
+    if (next === sleepPaused) return;
+    sleepPaused = next;
     notify();
 }
 
@@ -809,18 +844,27 @@ function useIsStreaming(): boolean {
 }
 
 function BackgroundLayer() {
-    const { config, media, windowFocused: focused, documentHidden: hidden, litePaused: pausedByLite } = usePluginSnapshot();
+    const {
+        config,
+        media,
+        windowFocused: focused,
+        documentHidden: hidden,
+        litePaused: pausedByLite,
+        sleepPaused: pausedBySleep
+    } = usePluginSnapshot();
     const isStreaming = useIsStreaming();
     const videoRef = useRef<HTMLVideoElement>(null);
     const imgRef = useRef<HTMLImageElement>(null);
 
-    const active = config.mode !== "default" && media != null;
+    const isAurora = config.mode === "aurora";
+    const active = isAurora || (config.mode !== "default" && media != null);
     const pausedByBlur = config.autoPauseOnBlur && (!focused || hidden);
     const pausedByStream = config.autoPauseOnStream && isStreaming;
-    const shouldPauseVideo = config.videoPaused || pausedByBlur || pausedByStream || pausedByLite;
+    const shouldPauseVideo = config.videoPaused || pausedByBlur || pausedByStream || pausedByLite || pausedBySleep;
+    const shouldPauseAurora = pausedByBlur || pausedByStream || pausedByLite || pausedBySleep;
 
     useEffect(() => {
-        if (!active || media.kind !== "video") return;
+        if (!active || isAurora || !media || media.kind !== "video") return;
         const video = videoRef.current;
         if (!video) return;
 
@@ -832,13 +876,20 @@ function BackgroundLayer() {
         } else {
             void video.play().catch(() => {});
         }
-    }, [active, media?.url, media?.kind, shouldPauseVideo, config.videoSpeed, config.videoLoop]);
+    }, [active, isAurora, media?.url, media?.kind, shouldPauseVideo, config.videoSpeed, config.videoLoop]);
 
     useEffect(() => {
         if (!active) {
             setChameleonRgb(null);
             return;
         }
+
+        if (isAurora) {
+            setChameleonRgb(AURORA_PRESETS[config.auroraPreset].rgb);
+            return;
+        }
+
+        if (!media) return;
 
         if (media.kind === "video") {
             const video = videoRef.current;
@@ -860,7 +911,7 @@ function BackgroundLayer() {
         if (img && img.complete && img.naturalWidth > 0) {
             sampleMediaColor(img);
         }
-    }, [active, media?.url, media?.kind]);
+    }, [active, isAurora, config.auroraPreset, media?.url, media?.kind]);
 
     if (!active) return null;
 
@@ -869,10 +920,35 @@ function BackgroundLayer() {
     if (config.brightness !== 100) filters.push(`brightness(${config.brightness}%)`);
     if (config.saturation !== 100) filters.push(`saturate(${config.saturation}%)`);
 
+    const filterValue = filters.length > 0 ? filters.join(" ") : "none";
+    const blurTransform = config.blur > 0 ? "scale(1.06)" : undefined;
+
+    if (isAurora) {
+        const auroraStyle: CSSProperties = {
+            filter: filterValue,
+            transform: blurTransform
+        };
+
+        return (
+            <div className={cl("stage")}>
+                <AuroraShader
+                    preset={config.auroraPreset}
+                    speed={config.auroraSpeed}
+                    intensity={config.auroraIntensity}
+                    paused={shouldPauseAurora}
+                    style={auroraStyle}
+                />
+                <div className={cl("dim")} style={{ opacity: config.dim / 100 }} />
+            </div>
+        );
+    }
+
+    if (!media) return null;
+
     const mediaStyle: CSSProperties = {
         objectFit: config.fit,
-        filter: filters.length > 0 ? filters.join(" ") : "none",
-        transform: config.blur > 0 ? "scale(1.06)" : undefined
+        filter: filterValue,
+        transform: blurTransform
     };
 
     const syncVideoPlayback = () => {
@@ -947,27 +1023,41 @@ function HeaderIconWithDot({ width = 18, height = 18 }: { width?: number; height
 }
 
 function BackgroundHeaderButton() {
-    const { config, media, busy, error, windowFocused: focused, documentHidden: hidden, litePaused: pausedByLite } = usePluginSnapshot();
+    const {
+        config,
+        media,
+        busy,
+        error,
+        windowFocused: focused,
+        documentHidden: hidden,
+        litePaused: pausedByLite,
+        sleepPaused: pausedBySleep
+    } = usePluginSnapshot();
     const isStreaming = useIsStreaming();
     const [open, setOpen] = useState(false);
     const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
     const buttonRef = useRef<HTMLDivElement>(null);
 
-    const autoPausedReason = media?.kind === "video" && !config.videoPaused
+    const canAutoPause = config.mode === "aurora" || (media?.kind === "video" && !config.videoPaused);
+    const autoPausedReason = canAutoPause
         ? (pausedByLite
             ? "Otomatik duraklatıldı (Lite Mod)"
-            : config.autoPauseOnStream && isStreaming
-                ? "Otomatik duraklatıldı (yayın)"
-                : config.autoPauseOnBlur && (!focused || hidden)
-                    ? "Otomatik duraklatıldı"
-                    : null)
+            : pausedBySleep
+                ? "Otomatik duraklatıldı (Uyku Modu)"
+                : config.autoPauseOnStream && isStreaming
+                    ? "Otomatik duraklatıldı (yayın)"
+                    : config.autoPauseOnBlur && (!focused || hidden)
+                        ? "Otomatik duraklatıldı"
+                        : null)
         : null;
 
     const tooltip = config.mode === "default"
         ? "Arka Plan · Varsayılan"
-        : config.mode === "desktop"
-            ? `Arka Plan · Masaüstü${media?.source ? ` (${media.source})` : ""}`
-            : `Arka Plan · ${media?.name ?? "Özel Dosya"}`;
+        : config.mode === "aurora"
+            ? `Arka Plan · Aurora GPU (${AURORA_PRESETS[config.auroraPreset].label})`
+            : config.mode === "desktop"
+                ? `Arka Plan · Masaüstü${media?.source ? ` (${media.source})` : ""}`
+                : `Arka Plan · ${media?.name ?? "Özel Dosya"}`;
 
     function handleToggle(event: MouseEvent<HTMLDivElement>) {
         event.preventDefault();
@@ -1026,7 +1116,7 @@ export default definePlugin({
 
     flux: {
         CONNECTION_OPEN() {
-            if (pluginRunning && currentConfig.mode !== "default" && activeMedia) {
+            if (shouldOverrideBackground()) {
                 syncOverrideStyle();
             }
         }
@@ -1037,6 +1127,7 @@ export default definePlugin({
         windowFocused = document.hasFocus();
         documentHidden = document.hidden;
         litePaused = isLiteBackgroundPaused();
+        sleepPaused = false;
         lastNotifiedErrorUrl = "";
         mediaError = null;
 
@@ -1065,6 +1156,7 @@ export default definePlugin({
         window.addEventListener("focus", onWindowFocus);
         window.addEventListener("blur", onWindowBlur);
         window.addEventListener("ewog:litemod-changed", onLiteModChanged);
+        window.addEventListener("ewog:sleep-changed", onSleepChanged);
         document.addEventListener("visibilitychange", onVisibilityChange);
 
         SettingsStore.addChangeListener("plugins.EArkaPlan.mode", onSettingsChange);
@@ -1082,7 +1174,7 @@ export default definePlugin({
         }
 
         reassertTimer = setTimeout(() => {
-            if (pluginRunning && currentConfig.mode !== "default" && activeMedia) {
+            if (shouldOverrideBackground()) {
                 syncOverrideStyle();
             }
         }, 1500);
@@ -1119,8 +1211,10 @@ export default definePlugin({
         window.removeEventListener("focus", onWindowFocus);
         window.removeEventListener("blur", onWindowBlur);
         window.removeEventListener("ewog:litemod-changed", onLiteModChanged);
+        window.removeEventListener("ewog:sleep-changed", onSleepChanged);
         document.removeEventListener("visibilitychange", onVisibilityChange);
         litePaused = false;
+        sleepPaused = false;
 
         SettingsStore.removeChangeListener("plugins.EArkaPlan.mode", onSettingsChange);
         SettingsStore.removeChangeListener("plugins.EArkaPlan.autoPauseOnBlur", onSettingsChange);

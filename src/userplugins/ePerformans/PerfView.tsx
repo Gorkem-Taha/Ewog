@@ -236,6 +236,11 @@ const RESOURCE_PROFILES: Record<string, ResourceProfile> = {
         tags: ["DOM"],
         reason: "Büyütülmüş resim ve videolara sağ tıkla kaydetme ve masaüstü bağlam menüsü desteği ekler; yalnızca sağ tıklandığında çalışır."
     },
+    EPhoenixAraclari: {
+        tier: 1,
+        tags: ["CPU", "GPU", "Bellek"],
+        reason: "Arka plan uyku modu, 144 FPS izole kaydırma, Electron bellek bayrakları, sese katılım koruması, DM/AFK/Spotify düzeltmeleri ve sistem ses ölçeklemesi sunar."
+    },
     ESesGunlugu: {
         tier: 2,
         tags: ["CPU", "Bellek", "Disk"],

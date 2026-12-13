@@ -55,7 +55,25 @@ interface HistoryHook {
 
 const LOG_KEY = "EProfileHistory_log";
 const MAX_CHANGES = 20;
+const MAX_USERS = 500;
+const MAX_SNAPSHOT_USERS = 1000;
 const FIELDS: Field[] = ["username", "globalName", "avatar"];
+
+function trimLog(log: Log): Log {
+    const entries = Object.entries(log);
+    if (entries.length <= MAX_USERS) return log;
+    entries.sort(([, a], [, b]) => (b[0]?.time ?? 0) - (a[0]?.time ?? 0));
+    return Object.fromEntries(entries.slice(0, MAX_USERS));
+}
+
+function trimSnapshot(next: Record<string, Snap>, friendIds: ReadonlySet<string>): Record<string, Snap> {
+    if (Object.keys(next).length <= MAX_SNAPSHOT_USERS) return next;
+    const pruned: Record<string, Snap> = {};
+    for (const id of friendIds) {
+        if (next[id]) pruned[id] = next[id];
+    }
+    return pruned;
+}
 
 const useHistory: HistoryHook = proxyLazy(() => zustandCreate(() => ({ log: {} })));
 const snapshotKey = () => `EProfileHistory_snapshot_${UserStore.getCurrentUser().id}`;
@@ -65,7 +83,8 @@ let chain = Promise.resolve();
 
 function currentFriends() {
     const snap: Record<string, Snap> = {};
-    for (const id of RelationshipStore.getFriendIDs()) {
+    const friendIds = RelationshipStore.getFriendIDs();
+    for (const id of friendIds) {
         const user = UserStore.getUser(id);
         if (user) snap[id] = { username: user.username, globalName: user.globalName ?? null, avatar: user.avatar ?? null, avatarUrl: user.getAvatarURL(undefined, 512, true) };
     }
@@ -94,7 +113,8 @@ async function compare() {
     const updated: Record<string, Snap> = {};
     let hasUpdates = false;
 
-    for (const id of RelationshipStore.getFriendIDs()) {
+    const friendIds = RelationshipStore.getFriendIDs();
+    for (const id of friendIds) {
         const user = UserStore.getUser(id);
         if (!user) continue;
         const globalName = user.globalName ?? null;
@@ -117,14 +137,15 @@ async function compare() {
     }
 
     if (!hasUpdates) return;
-    snapshot = { ...snapshot, ...updated };
+    snapshot = trimSnapshot({ ...snapshot, ...updated }, new Set(friendIds));
     await DataStore.set(snapshotKey(), snapshot);
     if (!found.length) return;
 
     const log = { ...useHistory.getState().log };
     for (const [id, change] of found) log[id] = [change, ...log[id] ?? []].slice(0, MAX_CHANGES);
-    useHistory.setState({ log });
-    await DataStore.set(LOG_KEY, log);
+    const trimmedLog = trimLog(log);
+    useHistory.setState({ log: trimmedLog });
+    await DataStore.set(LOG_KEY, trimmedLog);
 
     if (!settings.store.report || (offline && !settings.store.offline)) return;
     for (const [id, change] of found) {
@@ -300,7 +321,7 @@ export default definePlugin({
     },
 
     async start() {
-        useHistory.setState({ log: await DataStore.get<Log>(LOG_KEY) ?? {} });
+        useHistory.setState({ log: trimLog(await DataStore.get<Log>(LOG_KEY) ?? {}) });
         UserStore.addChangeListener(onUsersChange);
         queueCompare();
     },

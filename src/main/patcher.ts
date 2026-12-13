@@ -23,6 +23,30 @@ app.setAppPath(asarPath);
 
 if (!IS_VANILLA) {
     const settings = RendererSettings.store;
+    const electronMemoryBoost = settings.plugins?.EPhoenixAraclari?.electronMemoryBoost !== false;
+
+    if (electronMemoryBoost) {
+        try {
+            const phoenixSwitches: readonly (readonly [string, string?])[] = [
+                ["js-flags", "--max-old-space-size=1024"],
+                ["enable-gpu-rasterization"],
+                ["disable-metrics"],
+                ["disable-metrics-reporting"],
+                ["disk-cache-size", "104857600"]
+            ];
+            let applied = false;
+            for (const [flag, value] of phoenixSwitches) {
+                if (!app.commandLine.hasSwitch(flag)) {
+                    if (value !== undefined) app.commandLine.appendSwitch(flag, value);
+                    else app.commandLine.appendSwitch(flag);
+                    applied = true;
+                }
+            }
+            if (applied) console.log("[Ewog] Phoenix memory/GPU flags active");
+        } catch (err) {
+            console.warn("[Ewog] Failed to apply Phoenix memory/GPU flags", err);
+        }
+    }
 
     patchTrayMenu();
 
@@ -75,6 +99,9 @@ if (!IS_VANILLA) {
             const isMainWindow = options.title === "Discord";
             options.webPreferences.preload = join(__dirname, "preload.js");
             options.webPreferences.sandbox = false;
+            if (isMainWindow && electronMemoryBoost) {
+                options.webPreferences.backgroundThrottling = true;
+            }
 
             if (mainWindowFrameless && isMainWindow) {
                 options.frame = false;

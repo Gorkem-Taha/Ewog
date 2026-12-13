@@ -105,8 +105,19 @@ interface TrackedVoiceState {
     selfStream: boolean;
 }
 
+const MAX_PREV_STATES = 1000;
 const prevStates = new Map<string, TrackedVoiceState>();
 const cleanups: (() => void)[] = [];
+
+function setPrevState(userId: string, state: TrackedVoiceState) {
+    if (prevStates.has(userId)) prevStates.delete(userId);
+    prevStates.set(userId, state);
+    while (prevStates.size > MAX_PREV_STATES) {
+        const oldestKey = prevStates.keys().next().value;
+        if (oldestKey === undefined) break;
+        prevStates.delete(oldestKey);
+    }
+}
 
 let myJoinedAt = 0;
 let myCurrentChannelId: string | null = null;
@@ -143,7 +154,7 @@ function seedChannelStates(channelId: string, excludeUserId?: string) {
     if (!states) return;
     for (const state of Object.values(states)) {
         if (!state?.userId || state.userId === excludeUserId) continue;
-        prevStates.set(state.userId, toTrackedState(state));
+        setPrevState(state.userId, toTrackedState(state));
     }
 }
 
@@ -163,7 +174,7 @@ function seedFromVoiceStateStore() {
         if (!guildStates) continue;
         for (const state of Object.values(guildStates)) {
             if (!state?.userId || !state.channelId) continue;
-            prevStates.set(state.userId, toTrackedState(state));
+            setPrevState(state.userId, toTrackedState(state));
         }
     }
 }
@@ -266,7 +277,7 @@ function handleVoiceStateUpdates({ voiceStates }: { voiceStates: VoiceState[]; }
         const next = toTrackedState(state);
 
         if (isHiddenUser(userId)) {
-            if (nextChannelId) prevStates.set(userId, next);
+            if (nextChannelId) setPrevState(userId, next);
             else prevStates.delete(userId);
             continue;
         }
@@ -321,7 +332,7 @@ function handleVoiceStateUpdates({ voiceStates }: { voiceStates: VoiceState[]; }
             }
         }
 
-        if (nextChannelId) prevStates.set(userId, next);
+        if (nextChannelId) setPrevState(userId, next);
         else prevStates.delete(userId);
     }
 }
@@ -619,6 +630,11 @@ export default definePlugin({
         VOICE_CHANNEL_SELECT({ channelId, currentVoiceChannelId }: { channelId: string | null; currentVoiceChannelId?: string | null; }) {
             const myId = UserStore.getCurrentUser()?.id;
             const prevChannel = currentVoiceChannelId ?? myCurrentChannelId;
+            if (channelId !== prevChannel && settings.store.trackScope !== "all") {
+                const myPrev = myId ? prevStates.get(myId) : undefined;
+                prevStates.clear();
+                if (myId && myPrev) prevStates.set(myId, myPrev);
+            }
             if (channelId && channelId !== prevChannel) {
                 myJoinedAt = Date.now();
                 seedChannelStates(channelId, myId);

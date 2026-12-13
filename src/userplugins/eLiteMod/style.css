@@ -147,3 +147,32 @@ html[data-elitemod-active="true"][data-elitemod-simple="true"]
     transform: none !important;
     will-change: auto !important;
 }
+
+/* 8. Sleep animations, typing dots, and backdrop filters while window is unfocused or minimized */
+html[data-elitemod-sleep="true"] *,
+html[data-elitemod-sleep="true"] *::before,
+html[data-elitemod-sleep="true"] *::after {
+    animation-play-state: paused !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+html[data-elitemod-sleep="true"] [class*="typingDots_"] {
+    display: none !important;
+}
+
+/* 9. Isolate message list items for smoother scrolling without touching sidebar flex/grid sizing */
+html[data-elitemod-scroll="true"] [class*="messageListItem_"] {
+    contain: layout style;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 64px;
+}
+
+/* 10. Remove slow fade transitions on new/deleted messages and popouts */
+html[data-elitemod-no-fade="true"] [class*="messageListItem_"],
+html[data-elitemod-no-fade="true"] [class*="popout_"] {
+    transition-duration: 0.001ms !important;
+    transition-delay: 0ms !important;
+    animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
+}
