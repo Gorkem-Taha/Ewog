@@ -51,3 +51,133 @@
     color: var(--text-link);
     display: inline-block;
 }
+
+.ewog-creator-card {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px 20px;
+    margin-bottom: 20px;
+    border-radius: 14px;
+    background:
+        radial-gradient(120% 140% at 0% 0%, rgb(139 92 246 / 16%), transparent 58%),
+        radial-gradient(100% 120% at 100% 100%, rgb(56 189 248 / 12%), transparent 60%),
+        var(--background-secondary-alt, rgb(24 25 32 / 82%));
+    border: 1px solid rgb(167 139 250 / 28%);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
+}
+
+.ewog-creator-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.ewog-creator-identity {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.ewog-creator-badge {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #7c3aed, #38bdf8);
+    color: #fff;
+    font-weight: 800;
+    font-size: 16px;
+    letter-spacing: -0.02em;
+    box-shadow: 0 4px 14px rgb(124 58 237 / 38%);
+}
+
+.ewog-creator-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.ewog-creator-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.ewog-creator-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--header-primary);
+    line-height: 1.25;
+}
+
+.ewog-creator-pill {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgb(139 92 246 / 22%);
+    border: 1px solid rgb(167 139 250 / 40%);
+    color: #ddd6fe;
+    letter-spacing: 0.02em;
+}
+
+.ewog-creator-subtitle {
+    font-size: 13px;
+    color: var(--text-muted);
+    line-height: 1.4;
+}
+
+.ewog-creator-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ewog-creator-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 12px;
+    border-radius: 9px;
+    border: 1px solid rgb(255 255 255 / 12%);
+    background: rgb(255 255 255 / 6%);
+    color: var(--interactive-active, #fff);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+.ewog-creator-link:hover {
+    background: rgb(139 92 246 / 20%);
+    border-color: rgb(167 139 250 / 50%);
+    transform: translateY(-1px);
+}
+
+.ewog-creator-link.primary {
+    background: linear-gradient(135deg, rgb(124 58 237 / 85%), rgb(56 189 248 / 78%));
+    border-color: rgb(255 255 255 / 22%);
+    color: #fff;
+}
+
+.ewog-creator-link.primary:hover {
+    filter: brightness(1.08);
+    border-color: rgb(255 255 255 / 38%);
+}
+
+.ewog-creator-link svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+}

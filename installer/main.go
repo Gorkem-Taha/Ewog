@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -28,12 +29,14 @@ var payloadFS embed.FS
 var Version = "dev"
 
 type DiscordInstall struct {
-	Branch       string
-	BaseDir      string
-	ResourcesDir string
-	ExePath      string
-	ProcessName  string
-	Patched      bool
+	Branch          string
+	BaseDir         string
+	ResourcesDir    string
+	ExePath         string
+	ProcessName     string
+	FlatpakAppID    string
+	IsSystemFlatpak bool
+	Patched         bool
 }
 
 const (
@@ -143,6 +146,11 @@ func runNonInteractive(doInstall, doUninstall bool, explicitResources, dataDirOv
 		if err := patchResourcesDir(target.ResourcesDir, patcherPath); err != nil {
 			return err
 		}
+		if target.FlatpakAppID != "" {
+			if err := ensureFlatpakAccess(target.FlatpakAppID, dataDir); err != nil {
+				fmt.Fprintf(os.Stderr, "Uyarı: Flatpak sandbox izni otomatik eklenemedi: %v\n", err)
+			}
+		}
 		fmt.Printf("Ewog kuruldu: %s -> %s\n", target.ResourcesDir, patcherPath)
 		if !noLaunch {
 			launchDiscord(*target)
@@ -166,7 +174,12 @@ func runInteractive() {
 		fmt.Printf("%sEwog klasörü:%s %s\n\n", colorDim, colorReset, dataDir)
 		if len(installs) == 0 {
 			printWarn("Sistemde otomatik Discord kurulumu bulunamadı.")
-			fmt.Println("  Discord kuruluysa [4] ile klasör yolunu elle girebilirsin.")
+			if hasSnapDiscord() {
+				printWarn("Snap Discord (/snap/discord) salt-okunur SquashFS kullandığı için doğrudan yamalanamaz.")
+				fmt.Println("  Resmi .deb / .tar.gz / pacman veya Flatpak Discord kurup tekrar deneyebilirsin.")
+			} else {
+				fmt.Println("  Discord kuruluysa [4] ile klasör yolunu elle girebilirsin.")
+			}
 		} else {
 			fmt.Printf("%sBulunan Discord kurulumları:%s\n", colorBold, colorReset)
 			for i, inst := range installs {
@@ -174,8 +187,11 @@ func runInteractive() {
 				if inst.Patched {
 					status = colorGreen + "(Ewog Kurulu)" + colorReset
 				}
-				fmt.Printf("  %s%d.%s %-12s %s\n     %s%s%s\n",
+				fmt.Printf("  %s%d.%s %-14s %s\n     %s%s%s\n",
 					colorCyan, i+1, colorReset, inst.Branch, status, colorDim, inst.ResourcesDir, colorReset)
+			}
+			if hasSnapDiscord() {
+				fmt.Printf("  %sNot: Snap Discord (/snap/discord) salt-okunur olduğu için listelenmez.%s\n", colorDim, colorReset)
 			}
 		}
 
@@ -300,14 +316,23 @@ func doFullInstall(target DiscordInstall, dataDir string) {
 		return
 	}
 
+	if target.FlatpakAppID != "" {
+		if err := ensureFlatpakAccess(target.FlatpakAppID, dataDir); err != nil {
+			printWarn(fmt.Sprintf("Flatpak sandbox izni otomatik verilemedi: %v", err))
+			fmt.Printf("  Elle eklemek için: flatpak override --user --filesystem=%s %s\n", dataDir, target.FlatpakAppID)
+		} else {
+			printOk(fmt.Sprintf("Flatpak sandbox izni verildi (%s -> %s).", target.FlatpakAppID, dataDir))
+		}
+	}
+
 	fmt.Println()
 	printOk("KURULUM TAMAMLANDI!")
 	fmt.Printf("  • Hedef   : %s (%s)\n", target.Branch, target.ResourcesDir)
 	fmt.Printf("  • Ewog    : %s\n", filepath.Dir(patcherPath))
 	fmt.Printf("  • Tema    : %s (OWog.css + ewog-home.png)\n", filepath.Join(dataDir, "themes"))
-	fmt.Println("  • Tüm Ewog arayüz, müzik, duvar kağıdı, ses, kayıt ve rapor eklentileri hazır!")
+	fmt.Println("  • Tüm Ewog arayüz, Veri Laboratuvarı, müzik, duvar kağıdı, ses, kayıt ve rapor eklentileri hazır!")
 
-	if target.ExePath != "" {
+	if target.ExePath != "" || target.FlatpakAppID != "" {
 		ans := strings.ToLower(prompt("\nDiscord şimdi başlatılsın mı? (E/h): "))
 		if ans == "" || ans == "e" || ans == "evet" || ans == "y" {
 			launchDiscord(target)
@@ -358,7 +383,7 @@ func printBanner() {
 	fmt.Printf("%s%s=====================================================%s\n", colorBold, colorPurple, colorReset)
 	fmt.Printf("%s%s   EWOG KURULUM ARACI  %s(%s · %s/%s)%s\n", colorBold, colorPurple, colorDim, Version, runtime.GOOS, runtime.GOARCH, colorReset)
 	fmt.Printf("%s%s=====================================================%s\n", colorBold, colorPurple, colorReset)
-	fmt.Println("  Ewog + 49 Eklenti + OWog Teması · Tek Dosya Kurucu")
+	fmt.Println("  Ewog + 87 Eklenti + OWog Teması · Tek Dosya Kurucu")
 	fmt.Println()
 }
 
@@ -376,6 +401,76 @@ func pauseBeforeExit() {
 	prompt("\nKapatmak için Enter tuşuna bas...")
 }
 
+type linuxUserContext struct {
+	HomeDir  string
+	Username string
+	UID      int
+	GID      int
+	IsSudo   bool
+}
+
+func resolveLinuxUserContext() (linuxUserContext, error) {
+	ctx := linuxUserContext{UID: -1, GID: -1}
+	if runtime.GOOS == "linux" && os.Geteuid() == 0 {
+		sudoUser := strings.TrimSpace(os.Getenv("SUDO_USER"))
+		if sudoUser == "" {
+			sudoUser = strings.TrimSpace(os.Getenv("DOAS_USER"))
+		}
+		if sudoUser != "" && sudoUser != "root" {
+			if u, err := user.Lookup(sudoUser); err == nil && u.HomeDir != "" {
+				ctx.HomeDir = u.HomeDir
+				ctx.Username = u.Username
+				if uid, err := strconv.Atoi(u.Uid); err == nil {
+					ctx.UID = uid
+				}
+				if gid, err := strconv.Atoi(u.Gid); err == nil {
+					ctx.GID = gid
+				}
+				ctx.IsSudo = true
+				return ctx, nil
+			}
+		}
+		if pkUid := strings.TrimSpace(os.Getenv("PKEXEC_UID")); pkUid != "" && pkUid != "0" {
+			if u, err := user.LookupId(pkUid); err == nil && u.HomeDir != "" {
+				ctx.HomeDir = u.HomeDir
+				ctx.Username = u.Username
+				if uid, err := strconv.Atoi(u.Uid); err == nil {
+					ctx.UID = uid
+				}
+				if gid, err := strconv.Atoi(u.Gid); err == nil {
+					ctx.GID = gid
+				}
+				ctx.IsSudo = true
+				return ctx, nil
+			}
+		}
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ctx, err
+	}
+	ctx.HomeDir = home
+	return ctx, nil
+}
+
+func fixLinuxOwnership(root string) {
+	if runtime.GOOS != "linux" {
+		return
+	}
+	ctx, err := resolveLinuxUserContext()
+	if err != nil || !ctx.IsSudo || ctx.UID < 0 || ctx.GID < 0 {
+		return
+	}
+	_ = filepath.WalkDir(root, func(p string, _ fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return nil
+		}
+		_ = os.Chown(p, ctx.UID, ctx.GID)
+		return nil
+	})
+}
+
 func defaultEwogDataDir() (string, error) {
 	if env := os.Getenv("EWOG_USER_DATA_DIR"); env != "" {
 		return env, nil
@@ -390,14 +485,16 @@ func defaultEwogDataDir() (string, error) {
 		}
 		return filepath.Join(cfg, "Ewog"), nil
 	}
-	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-		return filepath.Join(xdg, "Ewog"), nil
-	}
-	home, err := os.UserHomeDir()
+	ctx, err := resolveLinuxUserContext()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".config", "Ewog"), nil
+	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
+		if !ctx.IsSudo || !strings.HasPrefix(filepath.Clean(xdg), "/root") {
+			return filepath.Join(xdg, "Ewog"), nil
+		}
+	}
+	return filepath.Join(ctx.HomeDir, ".config", "Ewog"), nil
 }
 
 func extractPayload(dataDir string) (string, error) {
@@ -426,8 +523,8 @@ func extractPayload(dataDir string) (string, error) {
 	if err == nil {
 		extraThemeDirs := []string{themesDir}
 		if runtime.GOOS == "linux" {
-			if home, hErr := os.UserHomeDir(); hErr == nil {
-				extraThemeDirs = append(extraThemeDirs, filepath.Join(home, ".config", "ewog", "themes"))
+			if ctx, hErr := resolveLinuxUserContext(); hErr == nil && ctx.HomeDir != "" {
+				extraThemeDirs = append(extraThemeDirs, filepath.Join(ctx.HomeDir, ".config", "ewog", "themes"))
 			}
 		} else if runtime.GOOS == "windows" {
 			if appData := os.Getenv("APPDATA"); appData != "" {
@@ -450,9 +547,11 @@ func extractPayload(dataDir string) (string, error) {
 				}
 				_ = os.WriteFile(filepath.Join(dir, entry.Name()), data, 0o644)
 			}
+			fixLinuxOwnership(dir)
 		}
 	}
 
+	fixLinuxOwnership(dataDir)
 	return filepath.Join(distDir, "patcher.js"), nil
 }
 
@@ -500,7 +599,11 @@ func enableThemeInSettings(dataDir string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(settingsPath, encoded, 0o644)
+	if err := os.WriteFile(settingsPath, encoded, 0o644); err != nil {
+		return err
+	}
+	fixLinuxOwnership(settingsDir)
+	return nil
 }
 
 func isAlreadyPatched(resources string) bool {
@@ -667,31 +770,90 @@ func discoverDiscordInstalls() []DiscordInstall {
 	}
 
 	if runtime.GOOS == "linux" {
-		home, _ := os.UserHomeDir()
+		home := ""
+		if ctx, err := resolveLinuxUserContext(); err == nil {
+			home = ctx.HomeDir
+		}
 		candidates := []struct {
-			branch string
-			base   string
-			exe    string
-			proc   string
+			branch          string
+			base            string
+			exe             string
+			proc            string
+			flatpakAppID    string
+			isSystemFlatpak bool
 		}{
-			{"Stable", "/usr/share/discord", "discord", "Discord"},
-			{"Stable", "/opt/discord", "discord", "Discord"},
-			{"Stable", "/usr/lib/discord", "discord", "Discord"},
-			{"Stable", "/usr/lib64/discord", "discord", "Discord"},
-			{"PTB", "/usr/share/discord-ptb", "discord-ptb", "DiscordPTB"},
-			{"PTB", "/opt/discord-ptb", "discord-ptb", "DiscordPTB"},
-			{"Canary", "/usr/share/discord-canary", "discord-canary", "DiscordCanary"},
-			{"Canary", "/opt/discord-canary", "discord-canary", "DiscordCanary"},
-			{"Flatpak", filepath.Join(home, ".local/share/flatpak/app/com.discordapp.Discord/current/active/files/discord"), "", "Discord"},
-			{"Flatpak", "/var/lib/flatpak/app/com.discordapp.Discord/current/active/files/discord", "", "Discord"},
+			{"Stable", "/usr/share/discord", "discord", "Discord", "", false},
+			{"Stable", "/opt/discord", "discord", "Discord", "", false},
+			{"Stable", "/opt/Discord", "/opt/Discord/Discord", "Discord", "", false},
+			{"Stable", "/usr/lib/discord", "discord", "Discord", "", false},
+			{"Stable", "/usr/lib64/discord", "discord", "Discord", "", false},
+			{"PTB", "/usr/share/discord-ptb", "discord-ptb", "DiscordPTB", "", false},
+			{"PTB", "/opt/discord-ptb", "discord-ptb", "DiscordPTB", "", false},
+			{"PTB", "/opt/DiscordPTB", "/opt/DiscordPTB/DiscordPTB", "DiscordPTB", "", false},
+			{"PTB", "/usr/lib/discord-ptb", "discord-ptb", "DiscordPTB", "", false},
+			{"PTB", "/usr/lib64/discord-ptb", "discord-ptb", "DiscordPTB", "", false},
+			{"Canary", "/usr/share/discord-canary", "discord-canary", "DiscordCanary", "", false},
+			{"Canary", "/opt/discord-canary", "discord-canary", "DiscordCanary", "", false},
+			{"Canary", "/opt/DiscordCanary", "/opt/DiscordCanary/DiscordCanary", "DiscordCanary", "", false},
+			{"Canary", "/usr/lib/discord-canary", "discord-canary", "DiscordCanary", "", false},
+			{"Canary", "/usr/lib64/discord-canary", "discord-canary", "DiscordCanary", "", false},
+			{"Flatpak", "/var/lib/flatpak/app/com.discordapp.Discord/current/active/files/discord", "", "Discord", "com.discordapp.Discord", true},
+			{"Flatpak PTB", "/var/lib/flatpak/app/com.discordapp.DiscordPTB/current/active/files/discord-ptb", "", "DiscordPTB", "com.discordapp.DiscordPTB", true},
+			{"Flatpak Canary", "/var/lib/flatpak/app/com.discordapp.DiscordCanary/current/active/files/discord-canary", "", "DiscordCanary", "com.discordapp.DiscordCanary", true},
+		}
+		if home != "" {
+			candidates = append(candidates,
+				struct {
+					branch          string
+					base            string
+					exe             string
+					proc            string
+					flatpakAppID    string
+					isSystemFlatpak bool
+				}{"Stable (Tar)", filepath.Join(home, "Discord"), filepath.Join(home, "Discord", "Discord"), "Discord", "", false},
+				struct {
+					branch          string
+					base            string
+					exe             string
+					proc            string
+					flatpakAppID    string
+					isSystemFlatpak bool
+				}{"Stable (Local)", filepath.Join(home, ".local/share/Discord"), filepath.Join(home, ".local/share/Discord/Discord"), "Discord", "", false},
+				struct {
+					branch          string
+					base            string
+					exe             string
+					proc            string
+					flatpakAppID    string
+					isSystemFlatpak bool
+				}{"Flatpak", filepath.Join(home, ".local/share/flatpak/app/com.discordapp.Discord/current/active/files/discord"), "", "Discord", "com.discordapp.Discord", false},
+				struct {
+					branch          string
+					base            string
+					exe             string
+					proc            string
+					flatpakAppID    string
+					isSystemFlatpak bool
+				}{"Flatpak PTB", filepath.Join(home, ".local/share/flatpak/app/com.discordapp.DiscordPTB/current/active/files/discord-ptb"), "", "DiscordPTB", "com.discordapp.DiscordPTB", false},
+				struct {
+					branch          string
+					base            string
+					exe             string
+					proc            string
+					flatpakAppID    string
+					isSystemFlatpak bool
+				}{"Flatpak Canary", filepath.Join(home, ".local/share/flatpak/app/com.discordapp.DiscordCanary/current/active/files/discord-canary"), "", "DiscordCanary", "com.discordapp.DiscordCanary", false},
+			)
 		}
 		for _, c := range candidates {
 			add(DiscordInstall{
-				Branch:       c.branch,
-				BaseDir:      c.base,
-				ResourcesDir: filepath.Join(c.base, "resources"),
-				ExePath:      c.exe,
-				ProcessName:  c.proc,
+				Branch:          c.branch,
+				BaseDir:         c.base,
+				ResourcesDir:    filepath.Join(c.base, "resources"),
+				ExePath:         c.exe,
+				ProcessName:     c.proc,
+				FlatpakAppID:    c.flatpakAppID,
+				IsSystemFlatpak: c.isSystemFlatpak,
 			})
 		}
 	}
@@ -756,11 +918,65 @@ func stopDiscordProcess(procName string) {
 	}
 }
 
-func launchDiscord(inst DiscordInstall) {
-	if inst.ExePath == "" {
-		return
+func hasSnapDiscord() bool {
+	if runtime.GOOS != "linux" {
+		return false
 	}
+	_, err := os.Stat("/snap/discord/current")
+	return err == nil
+}
+
+func runLinuxCommandAsUser(name string, args ...string) *exec.Cmd {
+	if runtime.GOOS == "linux" {
+		if ctx, err := resolveLinuxUserContext(); err == nil && ctx.IsSudo && ctx.Username != "" {
+			if sudoPath, lookErr := exec.LookPath("sudo"); lookErr == nil {
+				sudoArgs := []string{"-H", "-u", ctx.Username, "--"}
+				envVars := []string{}
+				if ctx.HomeDir != "" {
+					envVars = append(envVars, "HOME="+ctx.HomeDir)
+				}
+				if ctx.UID >= 0 {
+					runtimeDir := fmt.Sprintf("/run/user/%d", ctx.UID)
+					if _, statErr := os.Stat(runtimeDir); statErr == nil {
+						envVars = append(envVars, "XDG_RUNTIME_DIR="+runtimeDir)
+					}
+				}
+				for _, k := range []string{"DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"} {
+					if v := os.Getenv(k); v != "" {
+						envVars = append(envVars, k+"="+v)
+					}
+				}
+				if len(envVars) > 0 {
+					sudoArgs = append(sudoArgs, "env")
+					sudoArgs = append(sudoArgs, envVars...)
+				}
+				sudoArgs = append(sudoArgs, name)
+				sudoArgs = append(sudoArgs, args...)
+				return exec.Command(sudoPath, sudoArgs...)
+			}
+		}
+	}
+	return exec.Command(name, args...)
+}
+
+func ensureFlatpakAccess(appID, dataDir string) error {
+	if runtime.GOOS != "linux" || appID == "" || dataDir == "" {
+		return nil
+	}
+	fsArg := "--filesystem=" + dataDir
+	cmd := runLinuxCommandAsUser("flatpak", "override", "--user", fsArg, appID)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("%w (%s)", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+func launchDiscord(inst DiscordInstall) {
 	if runtime.GOOS == "windows" {
+		if inst.ExePath == "" {
+			return
+		}
 		if strings.EqualFold(filepath.Base(inst.ExePath), "Update.exe") && inst.ProcessName != "" {
 			_ = exec.Command(inst.ExePath, "--processStart", inst.ProcessName).Start()
 			return
@@ -769,7 +985,14 @@ func launchDiscord(inst DiscordInstall) {
 		return
 	}
 	if runtime.GOOS == "linux" {
-		_ = exec.Command(inst.ExePath).Start()
+		if inst.FlatpakAppID != "" {
+			_ = runLinuxCommandAsUser("flatpak", "run", inst.FlatpakAppID).Start()
+			return
+		}
+		if inst.ExePath == "" {
+			return
+		}
+		_ = runLinuxCommandAsUser(inst.ExePath).Start()
 	}
 }
 
@@ -845,7 +1068,18 @@ func httpGetLimited(client *http.Client, url string, maxBytes int64) ([]byte, er
 }
 
 func downloadLatestReleaseUpdate(repo, dataDir string) (string, int, error) {
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{
+		Timeout: 30 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 6 {
+				return errors.New("çok fazla yönlendirme")
+			}
+			if !isAllowedDownloadURL(req.URL.String()) {
+				return fmt.Errorf("izin verilmeyen yönlendirme adresi: %s", req.URL.String())
+			}
+			return nil
+		},
+	}
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", repo)
 	relBytes, err := httpGetLimited(client, apiURL, 2*1024*1024)
 	if err != nil {
@@ -935,6 +1169,8 @@ func downloadLatestReleaseUpdate(repo, dataDir string) (string, int, error) {
 			return "", 0, err
 		}
 	}
+
+	fixLinuxOwnership(dataDir)
 
 	ver := manifest.Version
 	if ver == "" {

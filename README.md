@@ -2,6 +2,8 @@
 
 **A fast, privacy-first, bilingual (English / Turkish) Discord desktop client mod for Windows 10/11 and Linux — powered by 87 original built-in plugins, Discord Data Lab analytics, a low-memory performance engine, WebGL GPU Aurora shaders, active anti-phishing/anti-RAT protection, local AI summarization, WebRTC diagnostics, real-time voice DSP, OS-keyring secret storage, and a single-binary cross-platform installer.**
 
+> Built by **[Görkem Taha (OWog)](https://owog.dev)** · 🌐 **[owog.dev](https://owog.dev)** · 💻 **[GitHub (@Gorkem-Taha)](https://github.com/Gorkem-Taha)** · 📦 **[Latest Releases](https://github.com/Gorkem-Taha/Ewog/releases/latest)**
+
 > [Highlights](#-key-highlights) · [Language Switcher](#-bilingual-english--turkish-live-language-switcher) · [Performance Engine](#-performance--resource-engine) · [Quick Install](#-quick-install--standalone-installer-windows--linux) · [Build from Source](#-building-from-source) · [All 87 Plugins](#-built-in-original-plugins-87) · [Platform Matrix](#-windows-vs-linux-feature-matrix) · [License & Attribution](#-license--upstream-attribution) · [Türkçe Kılavuz](#-türkçe-kılavuz)
 
 ---
@@ -45,19 +47,23 @@ Classic Electron clients tend to grow unbounded in RAM and waste GPU cycles whil
 
 ## ⭐ Quick Install — Standalone Installer (Windows & Linux)
 
-No Git, Node.js, or pnpm required. The standalone Go installer bundles Ewog, all 80 plugins, and the `OWog.css` theme into a single binary:
+No Git, Node.js, or pnpm required. The standalone Go installer bundles Ewog, all 87 plugins, and the `OWog.css` theme into a single binary:
 
 1. Download the latest release binary from **[Releases](https://github.com/Gorkem-Taha/Ewog/releases/latest)**:
    - **Windows 10/11:** Download `EwogSetup.exe` and double-click it. *(If SmartScreen prompts, click **More info → Run anyway**.)*
-   - **Linux (x86_64):**
+   - **Linux (x86_64 — Arch/pacman, `.deb`, `.tar.gz`, Flatpak):**
      ```bash
      chmod +x ewog-setup-linux
+     # For system-wide Discord (/usr/share/discord, /opt/discord, /usr/lib/discord):
+     sudo ./ewog-setup-linux
+     # Or for user-level Flatpak / ~/Discord installs:
      ./ewog-setup-linux
      ```
+     *(When run with `sudo`, the installer automatically targets your real user's `~/.config/Ewog` with proper ownership, grants Flatpak sandbox permissions automatically when patching Flatpak Discord, and launches Discord as your normal user — never as `root`. Note: Snap Discord is read-only SquashFS and cannot be patched directly.)*
 2. Press **`1`** (Enter) in the interactive menu — or run non-interactively with `--install`.
 3. The installer automatically:
    - Detects and cleanly closes Discord,
-   - Installs Ewog, all 80 built-in plugins, and `OWog.css`,
+   - Installs Ewog, all 87 built-in plugins, and `OWog.css`,
    - Enables `OWog.css` in settings automatically,
    - Optionally relaunches Discord right away.
 4. **In-app Updates:** `AutoUpdater` checks for new releases on startup and applies SHA-256 verified updates in one click. You can also update via CLI using `--update`.
@@ -266,3 +272,4 @@ Ewog is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-
 - **Performans & Bellek Motoru:** Electron bellek/GPU bayrakları (`1024 MB` V8 tavanı, `100 MB` disk önbellek sınırı, arka planda otomatik uyku), 144 FPS izole mesaj kaydırma, sınırlı bellek geçmişleri ve video çözmeden ~5 MB VRAM ile çalışan **WebGL GPU Aurora Shader** arka plan modu.
 - **Günlük Pratik Araçlar (`ClientBoost`):** Yanlışlıkla sese girme koruması (onay penceresi), DM 3 dk çağrı + AFK engeli, seslide Spotify durmama, konuşanların sesine dokunmadan Discord bildirim seslerini ayrı kısma, hızlı tepki artırıcı (`3 → 12`) ve takip parametresi temizleyici.
 - **Lisans ve Atıf:** `GPL-3.0-or-later` ([LICENSE](./LICENSE)); çekirdek yükleyici için şeffaf Equicord/Vencord atfı [NOTICE](./NOTICE) dosyasında yer alır.
+- **Geliştirici:** **[Görkem Taha (OWog)](https://owog.dev)** · Web Sitesi: **[owog.dev](https://owog.dev)** · GitHub: **[@Gorkem-Taha](https://github.com/Gorkem-Taha)**

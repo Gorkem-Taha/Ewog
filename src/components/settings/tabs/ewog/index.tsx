@@ -230,11 +230,112 @@ function LanguageSection() {
     );
 }
 
+function openExternalUrl(url: string) {
+    if (!IS_WEB && typeof EwogNative?.native?.openExternal === "function") {
+        EwogNative.native.openExternal(url);
+        return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+}
+
+function CreatorShowcaseCard() {
+    const lang = useEwogLanguage();
+    const repoUrl = `https://github.com/${gitRemote || "Gorkem-Taha/Ewog"}`;
+
+    return (
+        <div className="ewog-creator-card">
+            <div className="ewog-creator-top">
+                <div className="ewog-creator-identity">
+                    <div className="ewog-creator-badge" aria-hidden="true">EW</div>
+                    <div className="ewog-creator-meta">
+                        <div className="ewog-creator-title-row">
+                            <span className="ewog-creator-title">
+                                {t("Built by Görkem Taha (OWog)", "Geliştirici: Görkem Taha (OWog)", lang)}
+                            </span>
+                            <span className="ewog-creator-pill">owog.dev</span>
+                        </div>
+                        <span className="ewog-creator-subtitle">
+                            {t(
+                                "Open-source Discord client mod with 87 built-in plugins & Discord Data Lab. Explore my other projects, releases, and source code.",
+                                "87 yerleşik eklenti ve Discord Veri Laboratuvarı içeren açık kaynak Discord istemcisi. Diğer projelerime, sürümlere ve kaynak koduna buradan ulaşabilirsin.",
+                                lang
+                            )}
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <div className="ewog-creator-links">
+                <button
+                    type="button"
+                    className="ewog-creator-link primary"
+                    onClick={() => openExternalUrl("https://owog.dev")}
+                >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" />
+                        <path d="M2 12h20" />
+                        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+                    </svg>
+                    <span>{t("Website · owog.dev", "Web Sitesi · owog.dev", lang)}</span>
+                </button>
+
+                <button
+                    type="button"
+                    className="ewog-creator-link"
+                    onClick={() => openExternalUrl("https://github.com/Gorkem-Taha")}
+                >
+                    <GithubIcon />
+                    <span>GitHub · @Gorkem-Taha</span>
+                </button>
+
+                <button
+                    type="button"
+                    className="ewog-creator-link"
+                    onClick={() => openExternalUrl(repoUrl)}
+                >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>
+                    <span>{t("Star Ewog on GitHub", "GitHub'da Yıldızla", lang)}</span>
+                </button>
+
+                <button
+                    type="button"
+                    className="ewog-creator-link"
+                    onClick={() => openExternalUrl(`${repoUrl}/releases`)}
+                >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="7 10 12 15 17 10" />
+                        <line x1="12" y1="15" x2="12" y2="3" />
+                    </svg>
+                    <span>{t("Releases", "Sürümler", lang)}</span>
+                </button>
+
+                <button
+                    type="button"
+                    className="ewog-creator-link"
+                    onClick={() => openExternalUrl(`${repoUrl}/issues`)}
+                >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" />
+                        <line x1="12" y1="8" x2="12" y2="12" />
+                        <line x1="12" y1="16" x2="12.01" y2="16" />
+                    </svg>
+                    <span>{t("Feedback & Issues", "Öneri / Hata Bildir", lang)}</span>
+                </button>
+            </div>
+        </div>
+    );
+}
+
 function EwogSettings() {
     const lang = useEwogLanguage();
 
     return (
         <SettingsTab>
+            <CreatorShowcaseCard />
+
             <LanguageSection />
 
             <Divider className={Margins.bottom20} />
