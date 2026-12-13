@@ -45,11 +45,6 @@
     gap: 8px !important;
 }
 
-/* Reserve space on the left when ESesGunlugu's top-left live voice log button is shown */
-html[data-esesgunlugu-btn="true"] [data-eustbar-bar="true"] > [class*="title_"] {
-    padding-inline-start: 158px !important;
-}
-
 /* Live compact Voice Status & Ping Pill in HeaderBar */
 .vc-eustbar-voice-pill {
     display: inline-flex;

@@ -529,6 +529,14 @@ const RESOURCE_PROFILES: Record<string, BilingualResourceProfile> = {
             "Yalnızca bir kullanıcı profili açıldığında yerel mağazalardan arkadaşlık süresini okur."
         ]
     },
+    VoiceFollow: {
+        tier: 1,
+        tags: ["CPU"],
+        reason: [
+            "Listens to voice state events only while actively following a selected user.",
+            "Yalnızca seçili bir kullanıcıyı aktif olarak takip ederken ses durumu olaylarını dinler."
+        ]
+    },
     LiteMode: {
         tier: 1,
         tags: ["GPU", "CPU"],

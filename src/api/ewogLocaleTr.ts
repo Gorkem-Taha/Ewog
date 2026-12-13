@@ -879,5 +879,17 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
     MessageReminders: {
         name: "Mesaj Hatırlatmaları",
         description: "Herhangi bir mesaj için hızlı ön ayarlar veya özel süreyle yerel hatırlatmalar planlar; zamanı gelince bildirim gönderir ve Rapor Merkezi'ne kaydeder."
+    },
+    VoiceFollow: {
+        name: "Ses Takipçisi",
+        description: "Seçtiğin bir Discord kullanıcısını sağ tık veya Kullanıcı ID'si ile ses kanalları arasında otomatik takip eder; gecikme, rastgele sapma ve çıkış davranışını özelleştirmeni sağlar.",
+        settings: {
+            delaySeconds: { description: "Ses kanalına geçmeden önce beklenecek temel gecikme süresi (saniye)." },
+            randomJitterSeconds: { description: "Temel gecikmenin üstüne eklenecek isteğe bağlı rastgele ek gecikme (0 ile N saniye arası)." },
+            joinImmediately: { description: "Takibe başladığında kullanıcı zaten bir ses kanalındaysa gecikme sonrası hemen yanına katıl." },
+            disconnectOnLeave: { description: "Takip edilen kullanıcı sesten tamamen ayrıldığında senin de ses bağlantını kes." },
+            stopOnManualDisconnect: { description: "Sesten manuel olarak çıktığında takibi otomatik olarak durdur." },
+            showToastFeedback: { description: "Takip başlatıldığında veya kanal değiştirildiğinde kısa bildirimler göster." }
+        }
     }
 };

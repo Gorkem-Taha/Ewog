@@ -1,28 +1,12 @@
-/* Top-Left Live In-Voice Button & Floating Drawer */
-.vc-esesgunlugu-portal {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 0;
-    height: 0;
-    z-index: 3200;
-    pointer-events: none;
-}
-
-.vc-esesgunlugu-top-anchor {
-    pointer-events: auto;
-}
-
+/* Header Bar Live In-Voice Button & Floating Drawer */
 .vc-esesgunlugu-top-btn {
-    position: fixed;
-    left: 72px;
-    top: 4px;
-    z-index: 3210;
     display: inline-flex;
     align-items: center;
     gap: 6px;
     height: 24px;
+    flex-shrink: 0;
     padding: 0 9px;
+    margin: 0 3px;
     border-radius: 999px;
     border: 1px solid rgba(255, 255, 255, 0.14);
     background: color-mix(
@@ -58,6 +42,11 @@
 
 .vc-esesgunlugu-top-btn:active {
     transform: scale(0.98);
+}
+
+.vc-esesgunlugu-top-btn:focus-visible {
+    outline: 2px solid var(--brand-500, #5865f2);
+    outline-offset: 2px;
 }
 
 .vc-esesgunlugu-top-btn-troll {
@@ -117,8 +106,6 @@
 
 .vc-esesgunlugu-drawer {
     position: fixed;
-    left: 12px;
-    top: 38px;
     z-index: 3250;
     display: flex;
     flex-direction: column;

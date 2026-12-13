@@ -13,6 +13,7 @@ import {
 import { classNameFactory } from "@utils/css";
 import { copyWithToast } from "@utils/discord";
 import {
+    Alerts,
     AuthorizedAppsStore,
     AuthSessionsStore,
     ChannelStore,
@@ -26,7 +27,10 @@ import {
     PresenceStore,
     React,
     RelationshipStore,
+    RestAPI,
+    showToast,
     SnowflakeUtils,
+    useCallback,
     useEffect,
     useMemo,
     UserProfileStore,
@@ -123,15 +127,194 @@ function formatColorHex(color: number | null | undefined): string | null {
     return `#${color.toString(16).padStart(6, "0").toUpperCase()}`;
 }
 
+const RISKY_OAUTH_SCOPES = new Set(["guilds.join", "gdm.join", "email", "connections", "rpc", "messages.read"]);
+
+interface LiveAuthorizedApp {
+    id: string;
+    appId: string;
+    appName: string;
+    appIconUrl: string | null;
+    scopes: string[];
+}
+
+interface LiveAuthSession {
+    idHash: string;
+    os: string;
+    platform: string;
+    location: string;
+    lastUsedMs: number;
+}
+
+interface LiveConnection {
+    type: string;
+    id: string;
+    name: string;
+    verified: boolean;
+}
+
+function parseRawAuthorizedApps(raw: unknown): LiveAuthorizedApp[] {
+    if (!Array.isArray(raw)) return [];
+    const list: LiveAuthorizedApp[] = [];
+    for (const item of raw) {
+        if (typeof item !== "object" || item === null) continue;
+        const rec = item as Record<string, unknown>;
+        const id = typeof rec.id === "string" ? rec.id : "";
+        if (!id) continue;
+        const appObj = typeof rec.application === "object" && rec.application !== null
+            ? rec.application as Record<string, unknown>
+            : {};
+        const appId = typeof appObj.id === "string" ? appObj.id : id;
+        const appName = typeof appObj.name === "string" && appObj.name.trim()
+            ? appObj.name.trim()
+            : `App ${appId}`;
+        const iconHash = typeof appObj.icon === "string" && appObj.icon ? appObj.icon : null;
+        const appIconUrl = iconHash
+            ? `https://cdn.discordapp.com/app-icons/${appId}/${iconHash}.webp?size=64`
+            : null;
+        const scopes = Array.isArray(rec.scopes)
+            ? rec.scopes.filter((s): s is string => typeof s === "string")
+            : [];
+        list.push({ id, appId, appName, appIconUrl, scopes });
+    }
+    return list;
+}
+
+function parseRawSessions(raw: unknown): LiveAuthSession[] {
+    const arr = Array.isArray(raw)
+        ? raw
+        : (typeof raw === "object" && raw !== null && Array.isArray((raw as Record<string, unknown>).user_sessions)
+            ? (raw as Record<string, unknown>).user_sessions as unknown[]
+            : []);
+    const list: LiveAuthSession[] = [];
+    for (const item of arr) {
+        if (typeof item !== "object" || item === null) continue;
+        const rec = item as Record<string, unknown>;
+        const idHash = typeof rec.id_hash === "string" ? rec.id_hash : "";
+        if (!idHash) continue;
+        const info = typeof rec.client_info === "object" && rec.client_info !== null
+            ? rec.client_info as Record<string, unknown>
+            : {};
+        const os = typeof info.os === "string" && info.os ? info.os : "Unknown OS";
+        const platform = typeof info.platform === "string" && info.platform ? info.platform : "Discord";
+        const location = typeof info.location === "string" ? info.location : "";
+        const rawTime = rec.approx_last_used_time;
+        const lastUsedMs = rawTime instanceof Date
+            ? rawTime.getTime()
+            : (typeof rawTime === "string" ? Date.parse(rawTime) : 0);
+        list.push({
+            idHash,
+            os,
+            platform,
+            location,
+            lastUsedMs: Number.isFinite(lastUsedMs) ? lastUsedMs : 0
+        });
+    }
+    list.sort((a, b) => b.lastUsedMs - a.lastUsedMs);
+    return list;
+}
+
+function parseRawConnections(raw: unknown): LiveConnection[] {
+    if (!Array.isArray(raw)) return [];
+    const list: LiveConnection[] = [];
+    for (const item of raw) {
+        if (typeof item !== "object" || item === null) continue;
+        const rec = item as Record<string, unknown>;
+        const type = typeof rec.type === "string" ? rec.type : "";
+        const id = typeof rec.id === "string" ? rec.id : "";
+        const name = typeof rec.name === "string" ? rec.name : "";
+        if (!type || !name) continue;
+        list.push({ type, id: id || name, name, verified: Boolean(rec.verified) });
+    }
+    return list;
+}
+
 function AccountSecurityInner() {
     const lang = useEwogLanguage();
     useSettings(SECURITY_PLUGIN_PATHS);
     const [revealPrivate, setRevealPrivate] = useState(false);
+    const [loadingRemote, setLoadingRemote] = useState(false);
+    const [remoteLoaded, setRemoteLoaded] = useState(false);
+    const [remoteApps, setRemoteApps] = useState<LiveAuthorizedApp[] | null>(null);
+    const [remoteSessions, setRemoteSessions] = useState<LiveAuthSession[] | null>(null);
+    const [remoteConnections, setRemoteConnections] = useState<LiveConnection[] | null>(null);
+    const [revokingId, setRevokingId] = useState<string | null>(null);
 
     const threats = useSecurityLog(s => s.events);
     useEffect(() => {
         void loadSecurityLog();
     }, []);
+
+    const fetchLiveSecurityData = useCallback(async (showFeedback = false) => {
+        setLoadingRemote(true);
+        try {
+            const [appsRes, sessionsRes, connRes] = await Promise.allSettled([
+                RestAPI.get({ url: "/oauth2/tokens" }),
+                RestAPI.get({ url: "/auth/sessions" }),
+                RestAPI.get({ url: "/users/@me/connections" })
+            ]);
+
+            if (appsRes.status === "fulfilled") {
+                setRemoteApps(parseRawAuthorizedApps(appsRes.value?.body));
+            }
+            if (sessionsRes.status === "fulfilled") {
+                setRemoteSessions(parseRawSessions(sessionsRes.value?.body));
+            }
+            if (connRes.status === "fulfilled") {
+                setRemoteConnections(parseRawConnections(connRes.value?.body));
+            }
+            setRemoteLoaded(true);
+            if (showFeedback) {
+                showToast({
+                    text: t("Authorized apps and active sessions refreshed.", "Yetkili uygulamalar ve aktif oturumlar yenilendi.", lang),
+                    variant: "success"
+                });
+            }
+        } catch {
+            if (showFeedback) {
+                showToast({
+                    text: t("Could not refresh Discord security data.", "Discord güvenlik verileri yenilenemedi.", lang),
+                    variant: "critical"
+                });
+            }
+        } finally {
+            setLoadingRemote(false);
+        }
+    }, [lang]);
+
+    useEffect(() => {
+        void fetchLiveSecurityData(false);
+    }, [fetchLiveSecurityData]);
+
+    function confirmRevokeApp(app: LiveAuthorizedApp) {
+        Alerts.show({
+            title: t(`Revoke ${app.appName}?`, `${app.appName} yetkisi kaldırılsın mı?`, lang),
+            body: t(
+                "This application will immediately lose its OAuth2 access to your Discord account.",
+                "Bu uygulamanın Discord hesabına olan OAuth2 erişimi hemen kaldırılacak.",
+                lang
+            ),
+            confirmText: t("Revoke Access", "Yetkiyi Kaldır", lang),
+            cancelText: t("Cancel", "Vazgeç", lang),
+            onConfirm: async () => {
+                setRevokingId(app.id);
+                try {
+                    await RestAPI.del({ url: `/oauth2/tokens/${app.id}` });
+                    setRemoteApps(prev => (prev ? prev.filter(item => item.id !== app.id) : prev));
+                    showToast({
+                        text: t(`Revoked access for ${app.appName}.`, `${app.appName} yetkisi kaldırıldı.`, lang),
+                        variant: "success"
+                    });
+                } catch {
+                    showToast({
+                        text: t("Could not revoke application access.", "Uygulama yetkisi kaldırılamadı.", lang),
+                        variant: "critical"
+                    });
+                } finally {
+                    setRevokingId(null);
+                }
+            }
+        });
+    }
 
     const accountGuardOn = isPluginEnabled("AccountGuard");
     const linkShieldOn = isPluginEnabled("LinkShield");
@@ -420,8 +603,20 @@ function AccountSecurityInner() {
         ? `${moment(snapshot.createdAtMs).locale(lang === "tr" ? "tr" : "en").format("D MMMM YYYY HH:mm")} (${formatAge(Date.now() - snapshot.createdAtMs, lang)})`
         : "—";
 
-    const riskyApps = snapshot.authorizedApps.filter(app =>
-        app.scopes?.some(s => ["guilds.join", "gdm.join", "email", "connections", "rpc", "messages.read"].includes(s))
+    const displayApps: LiveAuthorizedApp[] = remoteApps !== null
+        ? remoteApps
+        : parseRawAuthorizedApps(snapshot.authorizedApps);
+
+    const displaySessions: LiveAuthSession[] = remoteSessions !== null
+        ? remoteSessions
+        : parseRawSessions(snapshot.activeSessions);
+
+    const displayConnections: LiveConnection[] = remoteConnections !== null && remoteConnections.length > 0
+        ? remoteConnections
+        : parseRawConnections(snapshot.connectedAccounts);
+
+    const riskyApps = displayApps.filter(app =>
+        app.scopes.some(s => RISKY_OAUTH_SCOPES.has(s))
     );
 
     function renderThreatRow(ev: SecurityThreatEvent) {
@@ -683,15 +878,20 @@ function AccountSecurityInner() {
                     </div>
                 </section>
 
-                {/* Connected Accounts & Authorized Apps / Active Sessions */}
+                {/* Connected Accounts & Active Login Sessions */}
                 <section className={cl("acct-grid-2")}>
                     <div className={cl("wl-card")}>
-                        <div className={cl("wl-card-title")}>
-                            {t("Connected Accounts", "Bağlı Hesaplar", lang)} ({snapshot.connectedAccounts.length})
+                        <div className={cl("wl-card-header")}>
+                            <span className={cl("wl-card-title")}>
+                                {t("Connected Accounts", "Bağlı Hesaplar", lang)} ({displayConnections.length})
+                            </span>
+                            <Button size="small" variant="secondary" disabled={loadingRemote} onClick={() => void fetchLiveSecurityData(true)}>
+                                {loadingRemote ? t("Loading...", "Yükleniyor...", lang) : t("Refresh", "Yenile", lang)}
+                            </Button>
                         </div>
-                        {snapshot.connectedAccounts.length > 0 ? (
+                        {displayConnections.length > 0 ? (
                             <div className={cl("acct-badges")}>
-                                {snapshot.connectedAccounts.map(acc => (
+                                {displayConnections.map(acc => (
                                     <div key={`${acc.type}:${acc.id}`} className={cl("acct-badge")}>
                                         <span>🔗</span>
                                         <span>{acc.type}: <strong>{acc.name}</strong>{acc.verified ? " ✓" : ""}</span>
@@ -699,42 +899,108 @@ function AccountSecurityInner() {
                                 ))}
                             </div>
                         ) : (
-                            <span className={cl("wl-muted")}>{t("No connected accounts cached yet.", "Önbellekte bağlı hesap yok.", lang)}</span>
+                            <span className={cl("wl-muted")}>
+                                {loadingRemote
+                                    ? t("Fetching connected accounts...", "Bağlı hesaplar yükleniyor...", lang)
+                                    : t("No connected accounts linked.", "Bağlı harici hesap bulunamadı.", lang)}
+                            </span>
                         )}
                     </div>
 
                     <div className={cl("wl-card")}>
-                        <div className={cl("wl-card-title")}>
-                            {t("Authorized Apps & Sessions", "Yetkili Uygulamalar ve Oturumlar", lang)}
+                        <div className={cl("wl-card-header")}>
+                            <span className={cl("wl-card-title")}>
+                                {t("Active Login Sessions", "Aktif Giriş Oturumları", lang)} ({displaySessions.length})
+                            </span>
+                            <Button size="small" variant="secondary" disabled={loadingRemote} onClick={() => void fetchLiveSecurityData(true)}>
+                                {loadingRemote ? t("Loading...", "Yükleniyor...", lang) : t("Refresh", "Yenile", lang)}
+                            </Button>
                         </div>
-                        <div className={cl("acct-kv-list")}>
-                            <div className={cl("acct-kv")}>
-                                <span>{t("Authorized OAuth2 Apps (cached)", "Yetkili OAuth2 Uygulamaları", lang)}</span>
-                                <strong>{snapshot.authorizedApps.length}</strong>
-                            </div>
-                            <div className={cl("acct-kv")}>
-                                <span>{t("Apps with high-risk scopes", "Yüksek yetkili uygulamalar", lang)}</span>
-                                <strong style={{ color: riskyApps.length > 0 ? "#f59e0b" : "#22c55e" }}>{riskyApps.length}</strong>
-                            </div>
-                            <div className={cl("acct-kv")}>
-                                <span>{t("Active Login Sessions (cached)", "Aktif Giriş Oturumları", lang)}</span>
-                                <strong>{snapshot.activeSessions.length}</strong>
-                            </div>
-                        </div>
-                        {snapshot.activeSessions.length > 0 ? (
-                            <div className={cl("acct-badges")}>
-                                {snapshot.activeSessions.slice(0, 6).map(sess => (
-                                    <div key={sess.id_hash} className={cl("acct-badge")}>
-                                        <span>💻</span>
-                                        <span>
-                                            {sess.client_info?.os ?? "Device"} · {sess.client_info?.platform ?? "Client"}
-                                            {sess.client_info?.location ? ` (${sess.client_info.location})` : ""}
-                                        </span>
+                        {displaySessions.length > 0 ? (
+                            <div className={cl("wl-feed")}>
+                                {displaySessions.slice(0, 12).map((sess, idx) => (
+                                    <div key={sess.idHash} className={cl("acct-check-row", idx === 0 ? "acct-check-ok" : undefined)}>
+                                        <div>
+                                            <div style={{ fontWeight: 700 }}>
+                                                💻 {sess.os} · {sess.platform}
+                                                {idx === 0 ? ` (${t("Most recent", "En güncel", lang)})` : ""}
+                                            </div>
+                                            <div className={cl("wl-event-detail")}>
+                                                {sess.location || t("Unknown location", "Konum bilinmiyor", lang)}
+                                                {sess.lastUsedMs > 0
+                                                    ? ` · ${moment(sess.lastUsedMs).locale(lang === "tr" ? "tr" : "en").format("D MMM YYYY HH:mm")}`
+                                                    : ""}
+                                            </div>
+                                        </div>
                                     </div>
                                 ))}
                             </div>
-                        ) : null}
+                        ) : (
+                            <span className={cl("wl-muted")}>
+                                {loadingRemote
+                                    ? t("Fetching active sessions from Discord...", "Aktif oturumlar Discord'dan çekiliyor...", lang)
+                                    : remoteLoaded
+                                        ? t("No active sessions returned by Discord.", "Discord tarafından aktif oturum bilgisi dönmedi.", lang)
+                                        : t("Click Refresh to load active sessions.", "Aktif oturumları yüklemek için Yenile'ye tıkla.", lang)}
+                            </span>
+                        )}
                     </div>
+                </section>
+
+                {/* Authorized OAuth2 Apps (Full Live List with Revoke) */}
+                <section className={cl("wl-card")}>
+                    <div className={cl("wl-card-header")}>
+                        <span className={cl("wl-card-title")}>
+                            {t("Authorized OAuth2 Applications", "Yetkili OAuth2 Uygulamaları", lang)} ({displayApps.length})
+                            {riskyApps.length > 0 ? ` · ⚠️ ${riskyApps.length} ${t("high-risk", "yüksek yetkili", lang)}` : ""}
+                        </span>
+                        <Button size="small" variant="secondary" disabled={loadingRemote} onClick={() => void fetchLiveSecurityData(true)}>
+                            {loadingRemote ? t("Loading...", "Yükleniyor...", lang) : t("Refresh", "Yenile", lang)}
+                        </Button>
+                    </div>
+                    {displayApps.length > 0 ? (
+                        <div className={cl("wl-feed")}>
+                            {displayApps.map(app => {
+                                const hasRisky = app.scopes.some(s => RISKY_OAUTH_SCOPES.has(s));
+                                return (
+                                    <div key={app.id} className={cl("notif-user-row")}>
+                                        <div className={cl("notif-user-ident")}>
+                                            {app.appIconUrl
+                                                ? <img className={cl("notif-user-avatar")} src={app.appIconUrl} alt="" loading="lazy" />
+                                                : <span className={cl("notif-user-avatar", "wl-hero-fallback")}>{app.appName[0]}</span>}
+                                            <div>
+                                                <div className={cl("wl-event-title")}>
+                                                    <strong>{app.appName}</strong>
+                                                    {hasRisky ? <span className={cl("wl-pill", "wl-pill-live")}>⚠️ {t("High-risk scope", "Yüksek yetki", lang)}</span> : null}
+                                                </div>
+                                                <div className={cl("wl-card-badges")} style={{ marginTop: 4 }}>
+                                                    {app.scopes.map(sc => (
+                                                        <span key={sc} className={cl("wl-pill", RISKY_OAUTH_SCOPES.has(sc) ? "wl-pill-live" : undefined)}>
+                                                            {sc}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <Button
+                                            size="small"
+                                            variant="dangerSecondary"
+                                            disabled={revokingId === app.id}
+                                            onClick={() => confirmRevokeApp(app)}
+                                        >
+                                            {revokingId === app.id ? t("Revoking...", "Kaldırılıyor...", lang) : t("Revoke", "Yetkiyi Kaldır", lang)}
+                                        </Button>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    ) : (
+                        <span className={cl("wl-muted")}>
+                            {loadingRemote
+                                ? t("Fetching authorized apps from Discord...", "Yetkili uygulamalar Discord'dan çekiliyor...", lang)
+                                : t("No authorized third-party OAuth2 applications found.", "Yetkilendirilmiş üçüncü parti OAuth2 uygulaması bulunamadı.", lang)}
+                        </span>
+                    )}
                 </section>
 
                 {/* Honest Security Protection Note + Live AccountGuard Feed */}

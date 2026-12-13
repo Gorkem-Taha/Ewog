@@ -278,6 +278,10 @@ function cleanMessageLinks(content: string): string {
     return modified ? parts.join("") : content;
 }
 
+interface GlobalWithVoiceFollow {
+    __ewogVoiceFollowBypassUntil?: number;
+}
+
 function installVoiceJoinGuard() {
     if (originalSelectVoiceChannel !== null) return;
 
@@ -287,6 +291,11 @@ function installVoiceJoinGuard() {
     const orig = actions.selectVoiceChannel;
     const wrapped: SelectVoiceChannelFn = function (this: unknown, channelId, ...rest) {
         if (!pluginRunning) return orig.call(this, channelId, ...rest);
+
+        const bypassUntil = (globalThis as GlobalWithVoiceFollow).__ewogVoiceFollowBypassUntil ?? 0;
+        if (bypassUntil > Date.now()) {
+            return orig.call(this, channelId, ...rest);
+        }
 
         const mode = settings.store.voiceJoinGuard;
         if (mode === "off") return orig.call(this, channelId, ...rest);

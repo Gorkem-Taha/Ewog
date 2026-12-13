@@ -2,7 +2,6 @@ import "./style.css";
 
 import { t, useEwogLanguage } from "@api/EwogI18n";
 import { definePluginSettings } from "@api/Settings";
-import { addSurfacePropsProvider } from "@api/SurfaceClasses";
 import ErrorBoundary from "@components/ErrorBoundary";
 import type { VoiceState } from "@ewog/discord-types";
 import { isHiddenChannel, isHiddenGuild, isHiddenUser, useConcealKey, useLock } from "@userplugins/privacyLock/state";
@@ -15,15 +14,17 @@ import definePlugin, { OptionType } from "@utils/types";
 import {
     Alerts,
     ChannelStore,
-    createRoot,
     GuildMemberStore,
     GuildStore,
     NavigationRouter,
+    ReactDOM,
     RTCConnectionStore,
     SelectedChannelStore,
     showToast,
     Tooltip,
+    useCallback,
     useEffect,
+    useLayoutEffect,
     useMemo,
     useRef,
     UserStore,
@@ -31,7 +32,7 @@ import {
     useStateFromStores,
     VoiceStateStore
 } from "@webpack/common";
-import type { Root } from "react-dom/client";
+import type { CSSProperties, MouseEvent as ReactMouseEvent, RefObject } from "react";
 
 import {
     appendVoiceEvent,
@@ -88,13 +89,15 @@ const settings = definePluginSettings({
     },
     showTopLeftButton: {
         type: OptionType.BOOLEAN,
-        description: "Show the live 'Voice Log' button in the top-left while in voice.",
+        description: "Show the live 'Voice Log' button in the top bar while in voice.",
         default: true
     }
 });
 
 const SHOW_TOP_LEFT_KEYS: ["showTopLeftButton"] = ["showTopLeftButton"];
 const EMPTY_EVENTS: VoiceLogEvent[] = [];
+const DRAWER_WIDTH = 520;
+const VIEWPORT_MARGIN = 12;
 
 interface TrackedVoiceState {
     channelId: string | null;
@@ -108,7 +111,6 @@ interface TrackedVoiceState {
 
 const MAX_PREV_STATES = 1000;
 const prevStates = new Map<string, TrackedVoiceState>();
-const cleanups: (() => void)[] = [];
 
 function setPrevState(userId: string, state: TrackedVoiceState) {
     if (prevStates.has(userId)) prevStates.delete(userId);
@@ -122,21 +124,6 @@ function setPrevState(userId: string, state: TrackedVoiceState) {
 
 let myJoinedAt = 0;
 let myCurrentChannelId: string | null = null;
-let portalContainer: HTMLDivElement | null = null;
-let portalRoot: Root | null = null;
-let headerBarHeight = 32;
-let headerBarEl: HTMLElement | null = null;
-const barHeightListeners = new Set<() => void>();
-
-function updateHeaderBarHeight(el: HTMLElement | null) {
-    headerBarEl = el;
-    const measured = el?.getBoundingClientRect().height ?? 0;
-    const next = measured >= 24 && measured <= 64 ? Math.round(measured) : 32;
-    if (next !== headerBarHeight) {
-        headerBarHeight = next;
-        for (const listener of barHeightListeners) listener();
-    }
-}
 
 function toTrackedState(state: VoiceState): TrackedVoiceState {
     return {
@@ -338,7 +325,230 @@ function handleVoiceStateUpdates({ voiceStates }: { voiceStates: VoiceState[]; }
     }
 }
 
-function TopLeftVoiceLogOverlayInner() {
+function VoiceLogIcon({ width = 18, height = 18 }: { width?: number; height?: number; }) {
+    return (
+        <svg width={width} height={height} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" strokeWidth="1.9" />
+            <path
+                d="M6 10.5a6 6 0 0 0 12 0M12 16.5V21M8.5 21h7"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+        </svg>
+    );
+}
+
+interface VoiceLogDrawerProps {
+    channelName: string;
+    guildName: string;
+    totalVisibleCount: number;
+    trollCount: number;
+    visibleEvents: VoiceLogEvent[];
+    query: string;
+    filter: VoiceFilterKind;
+    anchorRect: DOMRect | null;
+    buttonRef: RefObject<HTMLButtonElement | null>;
+    onQueryChange: (value: string) => void;
+    onFilterChange: (filter: VoiceFilterKind) => void;
+    onCopy: () => void;
+    onOpenReports: () => void;
+    onClear: () => void;
+    onClose: () => void;
+}
+
+const VoiceLogDrawer = ErrorBoundary.wrap(({
+    channelName,
+    guildName,
+    totalVisibleCount,
+    trollCount,
+    visibleEvents,
+    query,
+    filter,
+    anchorRect,
+    buttonRef,
+    onQueryChange,
+    onFilterChange,
+    onCopy,
+    onOpenReports,
+    onClear,
+    onClose
+}: VoiceLogDrawerProps) => {
+    const lang = useEwogLanguage();
+    const drawerRef = useRef<HTMLElement | null>(null);
+    const drawerFeedRef = useRef<HTMLDivElement | null>(null);
+    const [coords, setCoords] = useState<{ top: number; left: number; }>({ top: 44, left: VIEWPORT_MARGIN });
+
+    const updatePosition = useCallback(() => {
+        const viewportW = window.innerWidth;
+        const viewportH = window.innerHeight;
+        const width = Math.min(DRAWER_WIDTH, viewportW - VIEWPORT_MARGIN * 2);
+        const height = drawerRef.current?.offsetHeight ?? 420;
+        const rect = buttonRef.current?.getBoundingClientRect() ?? anchorRect;
+
+        let left = viewportW - width - VIEWPORT_MARGIN;
+        let top = 44;
+
+        if (rect) {
+            left = rect.right - width;
+            top = rect.bottom + 8;
+        }
+
+        left = Math.max(VIEWPORT_MARGIN, Math.min(left, viewportW - width - VIEWPORT_MARGIN));
+        if (top + height > viewportH - VIEWPORT_MARGIN) {
+            top = Math.max(VIEWPORT_MARGIN, viewportH - height - VIEWPORT_MARGIN);
+        }
+
+        setCoords({ top, left });
+    }, [anchorRect, buttonRef]);
+
+    useLayoutEffect(() => {
+        updatePosition();
+    }, [updatePosition, visibleEvents.length]);
+
+    // Escape & outside-click dismissal
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                onClose();
+            }
+        };
+        const onPointerDown = (event: MouseEvent) => {
+            const { target } = event;
+            if (!(target instanceof Node)) return;
+            if (drawerRef.current?.contains(target)) return;
+            if (buttonRef.current?.contains(target)) return;
+            onClose();
+        };
+
+        document.addEventListener("mousedown", onPointerDown, true);
+        window.addEventListener("keydown", onKeyDown, true);
+        window.addEventListener("resize", updatePosition);
+        return () => {
+            document.removeEventListener("mousedown", onPointerDown, true);
+            window.removeEventListener("keydown", onKeyDown, true);
+            window.removeEventListener("resize", updatePosition);
+        };
+    }, [onClose, updatePosition, buttonRef]);
+
+    // Auto-scroll drawer feed to latest event when opening or receiving new entries
+    useEffect(() => {
+        const el = drawerFeedRef.current;
+        if (!el) return;
+        const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+        if (nearBottom || el.scrollTop === 0) {
+            requestAnimationFrame(() => {
+                el.scrollTop = el.scrollHeight;
+            });
+        }
+    }, [visibleEvents.length]);
+
+    const drawerStyle: CSSProperties = {
+        top: `${coords.top}px`,
+        left: `${coords.left}px`
+    };
+
+    return ReactDOM.createPortal(
+        <section
+            ref={drawerRef}
+            className={cl("drawer")}
+            style={drawerStyle}
+            role="dialog"
+            aria-label={t(`Voice Log — ${channelName}`, `Ses Günlüğü — ${channelName}`, lang)}
+        >
+            <header className={cl("drawer-header")}>
+                <div className={cl("drawer-title-group")}>
+                    <div className={cl("drawer-title")}>
+                        <span className={cl("live-dot")} aria-hidden="true" />
+                        <span className={cl("drawer-channel-name")}>🔊 {channelName}</span>
+                        <span className={cl("count-pill")}>{totalVisibleCount}</span>
+                    </div>
+                    <span className={cl("drawer-guild")}>{guildName}</span>
+                </div>
+
+                <div className={cl("drawer-actions")}>
+                    <button type="button" className={cl("mini-btn")} onClick={onCopy}>
+                        {t("Copy", "Kopyala", lang)}
+                    </button>
+                    <button type="button" className={cl("mini-btn", "mini-btn-accent")} onClick={onOpenReports}>
+                        {t("Open in Reports", "Raporlarda Aç", lang)}
+                    </button>
+                    <button
+                        type="button"
+                        className={cl("mini-btn", "mini-btn-danger")}
+                        disabled={totalVisibleCount === 0}
+                        onClick={onClear}
+                    >
+                        {t("Clear", "Temizle", lang)}
+                    </button>
+                    <button
+                        type="button"
+                        className={cl("close-btn")}
+                        onClick={onClose}
+                        aria-label={t("Close", "Kapat", lang)}
+                    >
+                        ×
+                    </button>
+                </div>
+            </header>
+
+            <div className={cl("drawer-controls")}>
+                <input
+                    type="search"
+                    className={cl("search-input")}
+                    value={query}
+                    onChange={e => onQueryChange(e.target.value)}
+                    placeholder={t("Search name, @username, or ID...", "İsim, @kullanıcı veya ID ara...", lang)}
+                    aria-label={t("Search voice log", "Ses günlüğünde ara", lang)}
+                />
+
+                <div className={cl("chips")} role="tablist" aria-label={t("Live log filter", "Canlı günlük filtresi", lang)}>
+                    {FILTER_CHIPS.map(chip => {
+                        const active = filter === chip.id;
+                        const isTrollChip = chip.id === "troll";
+                        return (
+                            <button
+                                key={chip.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={active}
+                                className={cl(
+                                    "chip",
+                                    active && "chip-active",
+                                    isTrollChip && "chip-troll"
+                                )}
+                                onClick={() => onFilterChange(chip.id)}
+                            >
+                                {t(chip.label, chip.labelTr, lang)}
+                                {isTrollChip && trollCount > 0 ? ` (${trollCount})` : ""}
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+
+            <div ref={drawerFeedRef} className={cl("drawer-feed")}>
+                {visibleEvents.length === 0 ? (
+                    <div className={cl("drawer-empty")}>
+                        {totalVisibleCount === 0
+                            ? t("No activity recorded in this voice channel yet.", "Bu ses kanalında henüz hareket kaydedilmedi.", lang)
+                            : t("No records match your search or filter.", "Arama veya filtreye uyan kayıt yok.", lang)}
+                    </div>
+                ) : (
+                    visibleEvents.map(ev => (
+                        <VoiceLogEventRow key={ev.id} event={ev} compact />
+                    ))
+                )}
+            </div>
+        </section>,
+        document.body
+    );
+}, { noop: true });
+
+function VoiceLogHeaderButtonInner() {
     const lang = useEwogLanguage();
     const { showTopLeftButton } = settings.use(SHOW_TOP_LEFT_KEYS);
     const concealKey = useConcealKey();
@@ -355,54 +565,30 @@ function TopLeftVoiceLogOverlayInner() {
         }
     );
 
-    const [barHeight, setBarHeight] = useState(headerBarHeight);
     const [open, setOpen] = useState(false);
+    const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState<VoiceFilterKind>("all");
 
-    const anchorRef = useRef<HTMLDivElement | null>(null);
-    const drawerFeedRef = useRef<HTMLDivElement | null>(null);
-
-    useEffect(() => {
-        const listener = () => setBarHeight(headerBarHeight);
-        barHeightListeners.add(listener);
-        if (headerBarEl) updateHeaderBarHeight(headerBarEl);
-        return () => {
-            barHeightListeners.delete(listener);
-        };
-    }, []);
+    const buttonRef = useRef<HTMLButtonElement | null>(null);
 
     const [channelId, rawGuildId, channelName, guildName] = voiceInfoKey ? voiceInfoKey.split("\0") : ["", "", "", ""];
     const guildId = rawGuildId || undefined;
 
     const thread = useVoiceLog(s => (channelId ? s.threads[channelId] : undefined));
 
-    // Close drawer if disconnected or locked
+    const isBtnVisible = Boolean(
+        showTopLeftButton &&
+        channelId &&
+        !locked &&
+        !isHiddenChannel(channelId) &&
+        !isHiddenGuild(guildId)
+    );
+
+    // Close drawer if disconnected, locked, hidden, or disabled
     useEffect(() => {
-        if (!channelId || locked || !showTopLeftButton) setOpen(false);
-    }, [channelId, locked, showTopLeftButton]);
-
-    // Escape & outside-click dismissal
-    useEffect(() => {
-        if (!open) return;
-
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === "Escape") setOpen(false);
-        };
-        const onPointerDown = (event: MouseEvent) => {
-            const target = event.target as Node | null;
-            if (anchorRef.current && target && !anchorRef.current.contains(target)) {
-                setOpen(false);
-            }
-        };
-
-        document.addEventListener("keydown", onKeyDown);
-        document.addEventListener("mousedown", onPointerDown, true);
-        return () => {
-            document.removeEventListener("keydown", onKeyDown);
-            document.removeEventListener("mousedown", onPointerDown, true);
-        };
-    }, [open]);
+        if (!isBtnVisible) setOpen(false);
+    }, [isBtnVisible]);
 
     const visibleEvents = useMemo(() => {
         void concealKey;
@@ -423,39 +609,19 @@ function TopLeftVoiceLogOverlayInner() {
 
     const trollCount = thread?.trollCount ?? 0;
 
-    // Auto-scroll drawer feed to latest event when opening or receiving new entries
-    useEffect(() => {
-        if (!open) return;
-        const el = drawerFeedRef.current;
-        if (!el) return;
-        const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-        if (nearBottom || el.scrollTop === 0) {
-            requestAnimationFrame(() => {
-                el.scrollTop = el.scrollHeight;
-            });
-        }
-    }, [open, visibleEvents.length]);
+    const handleToggle = useCallback((event: ReactMouseEvent<HTMLButtonElement>) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const rect = buttonRef.current?.getBoundingClientRect() ?? event.currentTarget.getBoundingClientRect();
+        setAnchorRect(rect);
+        setOpen(prev => !prev);
+    }, []);
 
-    const isBtnVisible = Boolean(
-        showTopLeftButton &&
-        channelId &&
-        !locked &&
-        !isHiddenChannel(channelId) &&
-        !isHiddenGuild(guildId)
-    );
-
-    useEffect(() => {
-        if (isBtnVisible) document.documentElement.dataset.esesgunluguBtn = "true";
-        else delete document.documentElement.dataset.esesgunluguBtn;
-        return () => {
-            delete document.documentElement.dataset.esesgunluguBtn;
-        };
-    }, [isBtnVisible]);
+    const handleClose = useCallback(() => {
+        setOpen(false);
+    }, []);
 
     if (!isBtnVisible) return null;
-
-    const btnTop = Math.max(4, Math.round((barHeight - 24) / 2));
-    const drawerTop = Math.max(36, barHeight + 6);
 
     function handleCopy() {
         if (visibleEvents.length === 0) {
@@ -508,19 +674,20 @@ function TopLeftVoiceLogOverlayInner() {
         );
 
     return (
-        <div ref={anchorRef} className={cl("top-anchor")}>
-            <Tooltip text={tooltipText} position="bottom">
+        <>
+            <Tooltip text={tooltipText} position="bottom" shouldShow={!open}>
                 {tooltipProps => (
                     <button
                         {...tooltipProps}
+                        ref={buttonRef}
                         type="button"
                         className={cl("top-btn", open && "top-btn-open", trollCount > 0 && "top-btn-troll")}
-                        style={{ top: `${btnTop}px` }}
-                        onClick={() => setOpen(v => !v)}
+                        onClick={handleToggle}
                         aria-expanded={open}
+                        aria-haspopup="dialog"
                         aria-label={tooltipText}
                     >
-                        <span className={cl("top-btn-icon")} aria-hidden="true">📋</span>
+                        <span className={cl("top-btn-icon")} aria-hidden="true">🎙</span>
                         <span className={cl("top-btn-label")}>{t("Voice Log", "Ses Günlüğü", lang)}</span>
                         <span className={cl("top-btn-count")}>{totalVisibleCount}</span>
                         {trollCount > 0 ? (
@@ -536,112 +703,44 @@ function TopLeftVoiceLogOverlayInner() {
             </Tooltip>
 
             {open ? (
-                <section
-                    className={cl("drawer")}
-                    style={{ top: `${drawerTop}px` }}
-                    role="dialog"
-                    aria-label={t(`Voice Log — ${channelName}`, `Ses Günlüğü — ${channelName}`, lang)}
-                >
-                    <header className={cl("drawer-header")}>
-                        <div className={cl("drawer-title-group")}>
-                            <div className={cl("drawer-title")}>
-                                <span className={cl("live-dot")} aria-hidden="true" />
-                                <span className={cl("drawer-channel-name")}>🔊 {channelName}</span>
-                                <span className={cl("count-pill")}>{totalVisibleCount}</span>
-                            </div>
-                            <span className={cl("drawer-guild")}>{guildName}</span>
-                        </div>
-
-                        <div className={cl("drawer-actions")}>
-                            <button type="button" className={cl("mini-btn")} onClick={handleCopy}>
-                                {t("Copy", "Kopyala", lang)}
-                            </button>
-                            <button type="button" className={cl("mini-btn", "mini-btn-accent")} onClick={handleOpenReports}>
-                                {t("Open in Reports", "Raporlarda Aç", lang)}
-                            </button>
-                            <button
-                                type="button"
-                                className={cl("mini-btn", "mini-btn-danger")}
-                                disabled={totalVisibleCount === 0}
-                                onClick={handleClear}
-                            >
-                                {t("Clear", "Temizle", lang)}
-                            </button>
-                            <button
-                                type="button"
-                                className={cl("close-btn")}
-                                onClick={() => setOpen(false)}
-                                aria-label={t("Close", "Kapat", lang)}
-                            >
-                                ×
-                            </button>
-                        </div>
-                    </header>
-
-                    <div className={cl("drawer-controls")}>
-                        <input
-                            type="search"
-                            className={cl("search-input")}
-                            value={query}
-                            onChange={e => setQuery(e.target.value)}
-                            placeholder={t("Search name, @username, or ID...", "İsim, @kullanıcı veya ID ara...", lang)}
-                            aria-label={t("Search voice log", "Ses günlüğünde ara", lang)}
-                        />
-
-                        <div className={cl("chips")} role="tablist" aria-label={t("Live log filter", "Canlı günlük filtresi", lang)}>
-                            {FILTER_CHIPS.map(chip => {
-                                const active = filter === chip.id;
-                                const isTrollChip = chip.id === "troll";
-                                return (
-                                    <button
-                                        key={chip.id}
-                                        type="button"
-                                        role="tab"
-                                        aria-selected={active}
-                                        className={cl(
-                                            "chip",
-                                            active && "chip-active",
-                                            isTrollChip && "chip-troll"
-                                        )}
-                                        onClick={() => setFilter(chip.id)}
-                                    >
-                                        {t(chip.label, chip.labelTr, lang)}
-                                        {isTrollChip && trollCount > 0 ? ` (${trollCount})` : ""}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    </div>
-
-                    <div ref={drawerFeedRef} className={cl("drawer-feed")}>
-                        {visibleEvents.length === 0 ? (
-                            <div className={cl("drawer-empty")}>
-                                {totalVisibleCount === 0
-                                    ? t("No activity recorded in this voice channel yet.", "Bu ses kanalında henüz hareket kaydedilmedi.", lang)
-                                    : t("No records match your search or filter.", "Arama veya filtreye uyan kayıt yok.", lang)}
-                            </div>
-                        ) : (
-                            visibleEvents.map(ev => (
-                                <VoiceLogEventRow key={ev.id} event={ev} compact />
-                            ))
-                        )}
-                    </div>
-                </section>
+                <VoiceLogDrawer
+                    channelName={channelName}
+                    guildName={guildName}
+                    totalVisibleCount={totalVisibleCount}
+                    trollCount={trollCount}
+                    visibleEvents={visibleEvents}
+                    query={query}
+                    filter={filter}
+                    anchorRect={anchorRect}
+                    buttonRef={buttonRef}
+                    onQueryChange={setQuery}
+                    onFilterChange={setFilter}
+                    onCopy={handleCopy}
+                    onOpenReports={handleOpenReports}
+                    onClear={handleClear}
+                    onClose={handleClose}
+                />
             ) : null}
-        </div>
+        </>
     );
 }
 
-const TopLeftVoiceLogOverlay = ErrorBoundary.wrap(TopLeftVoiceLogOverlayInner, { noop: true });
+const VoiceLogHeaderButton = ErrorBoundary.wrap(VoiceLogHeaderButtonInner, { noop: true });
 
 export default definePlugin({
     name: "VoiceActivityLog",
-    description: "Logs voice channel joins, leaves, switches, camera, stream, mute, and deafen events with timestamps and user IDs in a live top-left drawer and per-channel threads in ReportsHub.",
+    description: "Logs voice channel joins, leaves, switches, camera, stream, mute, and deafen events with timestamps and user IDs in a live top-bar drawer and per-channel threads in ReportsHub.",
     authors: [EwogDevs.OWog],
     tags: ["Voice", "Utility"],
-    dependencies: ["SurfaceClassesAPI", "ReportsHub"],
+    dependencies: ["HeaderBarAPI", "ReportsHub"],
     enabledByDefault: true,
     settings,
+
+    headerBarButton: {
+        icon: VoiceLogIcon,
+        render: () => <VoiceLogHeaderButton />,
+        priority: 8
+    },
 
     flux: {
         CONNECTION_OPEN() {
@@ -671,32 +770,9 @@ export default definePlugin({
     start() {
         void loadVoiceLogs();
         seedFromVoiceStateStore();
-
-        cleanups.push(
-            addSurfacePropsProvider("headerBar", () => ({
-                ref: updateHeaderBarHeight,
-                "data-esesgunlugu-bar": "true"
-            }))
-        );
-
-        portalContainer = document.createElement("div");
-        portalContainer.className = cl("portal");
-        document.body.append(portalContainer);
-        portalRoot = createRoot(portalContainer);
-        portalRoot.render(<TopLeftVoiceLogOverlay />);
     },
 
     stop() {
-        for (const cleanup of cleanups.splice(0)) cleanup();
-        delete document.documentElement.dataset.esesgunluguBtn;
-        headerBarEl = null;
-        barHeightListeners.clear();
-
-        portalRoot?.unmount();
-        portalContainer?.remove();
-        portalRoot = null;
-        portalContainer = null;
-
         prevStates.clear();
         resetTrollTracker();
         myJoinedAt = 0;
