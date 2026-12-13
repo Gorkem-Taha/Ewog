@@ -1,3 +1,4 @@
+import { t, useEwogLanguage } from "@api/EwogI18n";
 import { definePluginSettings } from "@api/Settings";
 import { BackupRestoreIcon, LogIcon, MainSettingsIcon, PaintbrushIcon, PatchHelperIcon, PluginsIcon, UpdaterIcon } from "@components/Icons";
 import {
@@ -72,10 +73,17 @@ interface SettingsLayoutNode {
 interface EntryOptions {
     key: string;
     title: string;
+    trTitle?: string;
     panelTitle?: string;
+    trPanelTitle?: string;
     Component: ComponentType<{}>;
     Icon: ComponentType<IconProps>;
 }
+
+const CUSTOM_ENTRY_TR_FALLBACK: Record<string, string> = {
+    ewog_desktop_settings: "Ewog Masaüstü",
+    "Ewog Settings": "Ewog Masaüstü",
+};
 
 interface SettingsLayoutBuilder {
     key?: string;
@@ -141,12 +149,14 @@ export default definePlugin({
     ],
 
     buildEntry(options: EntryOptions): SettingsLayoutNode {
-        const { key, title, panelTitle = title, Component, Icon } = options;
+        const { key, title, trTitle, panelTitle = title, trPanelTitle, Component, Icon } = options;
+        const resolvedTrTitle = trTitle ?? CUSTOM_ENTRY_TR_FALLBACK[key] ?? CUSTOM_ENTRY_TR_FALLBACK[title] ?? title;
+        const resolvedTrPanelTitle = trPanelTitle ?? (panelTitle === title ? resolvedTrTitle : (CUSTOM_ENTRY_TR_FALLBACK[panelTitle] ?? panelTitle));
 
         const panel: SettingsLayoutNode = {
             key: key + "_panel",
             type: LayoutTypes.PANEL,
-            useTitle: () => panelTitle,
+            useTitle: () => t(panelTitle, resolvedTrPanelTitle, useEwogLanguage()),
             buildLayout: () => [{
                 type: LayoutTypes.CATEGORY,
                 key: key + "_category",
@@ -154,7 +164,13 @@ export default definePlugin({
                     type: LayoutTypes.CUSTOM,
                     key: key + "_custom",
                     Component: Component,
-                    useSearchTerms: () => [title]
+                    useSearchTerms: () => {
+                        const lang = useEwogLanguage();
+                        const terms = lang === "tr"
+                            ? [resolvedTrTitle, resolvedTrPanelTitle, title, panelTitle]
+                            : [title, panelTitle, resolvedTrTitle, resolvedTrPanelTitle];
+                        return [...new Set(terms)];
+                    }
                 }]
             }]
         };
@@ -162,7 +178,7 @@ export default definePlugin({
         return ({
             key,
             type: LayoutTypes.SIDEBAR_ITEM,
-            useTitle: () => title,
+            useTitle: () => t(title, resolvedTrTitle, useEwogLanguage()),
             icon: () => <Icon width={20} height={20} />,
             buildLayout: () => [panel]
         });
@@ -180,44 +196,53 @@ export default definePlugin({
             buildEntry({
                 key: "ewog_main",
                 title: "Ewog",
+                trTitle: "Ewog",
                 panelTitle: "Ewog Settings",
+                trPanelTitle: "Ewog Ayarları",
                 Component: EwogTab,
                 Icon: MainSettingsIcon
             }),
             buildEntry({
                 key: "ewog_plugins",
                 title: "Plugins",
+                trTitle: "Eklentiler",
                 Component: PluginsTab,
                 Icon: PluginsIcon
             }),
             buildEntry({
                 key: "ewog_themes",
                 title: "Themes",
+                trTitle: "Temalar",
                 Component: ThemesTab,
                 Icon: PaintbrushIcon
             }),
             !IS_UPDATER_DISABLED && UpdaterTab && buildEntry({
                 key: "ewog_updater",
                 title: "Updater",
+                trTitle: "Güncelleyici",
                 panelTitle: "Ewog Updater",
+                trPanelTitle: "Ewog Güncelleyici",
                 Component: UpdaterTab,
                 Icon: UpdaterIcon
             }),
             buildEntry({
                 key: "ewog_changelog",
                 title: "Changelog",
+                trTitle: "Değişiklik Günlüğü",
                 Component: ChangelogTab,
                 Icon: LogIcon,
             }),
             buildEntry({
                 key: "ewog_backup_restore",
                 title: "Backup & Restore",
+                trTitle: "Yedekle ve Geri Yükle",
                 Component: BackupAndRestoreTab,
                 Icon: BackupRestoreIcon
             }),
             !IS_STANDALONE && PatchHelperTab && buildEntry({
                 key: "ewog_patch_helper",
                 title: "Patch Helper",
+                trTitle: "Yama Yardımcısı",
                 Component: PatchHelperTab,
                 Icon: PatchHelperIcon
             }),
@@ -227,7 +252,7 @@ export default definePlugin({
         const ewogSection: SettingsLayoutNode = {
             key: "ewog_section",
             type: LayoutTypes.SECTION,
-            useTitle: () => "Ewog Settings",
+            useTitle: () => t("Ewog Settings", "Ewog Ayarları", useEwogLanguage()),
             buildLayout: () => ewogEntries
         };
 

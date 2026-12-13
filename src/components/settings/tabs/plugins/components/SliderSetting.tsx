@@ -1,3 +1,4 @@
+import { useEwogLanguage } from "@api/EwogI18n";
 import { isSettingDisabled } from "@api/PluginManager";
 import { PluginSettingSliderDef } from "@utils/types";
 import { React, Slider, useState } from "@webpack/common";
@@ -5,6 +6,7 @@ import { React, Slider, useState } from "@webpack/common";
 import { resolveError, SettingProps, SettingsSection } from "./Common";
 
 export function SliderSetting({ setting, pluginSettings, definedSettings, id, onChange }: SettingProps<PluginSettingSliderDef>) {
+    const lang = useEwogLanguage();
     const def = pluginSettings[id] ?? setting.default;
 
     const [error, setError] = useState<string | null>(null);
@@ -12,7 +14,7 @@ export function SliderSetting({ setting, pluginSettings, definedSettings, id, on
     function handleChange(newValue: number): void {
         const isValid = setting.isValid?.call(definedSettings, newValue) ?? true;
 
-        setError(resolveError(isValid));
+        setError(resolveError(isValid, lang));
 
         if (isValid === true) {
             onChange(newValue);

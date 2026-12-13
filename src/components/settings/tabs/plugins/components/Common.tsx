@@ -1,4 +1,4 @@
-import { getLocalizedSettingDescription, getLocalizedSettingLabel, useEwogLanguage } from "@api/EwogI18n";
+import { type EwogLanguage, getLocalizedSettingDescription, getLocalizedSettingLabel, t, useEwogLanguage } from "@api/EwogI18n";
 import { Text } from "@components/Text";
 import { classNameFactory } from "@utils/css";
 import { classes } from "@utils/misc";
@@ -32,10 +32,10 @@ export function useSettingState<T>(value: T) {
     return [state, setState] as const;
 }
 
-export function resolveError(isValidResult: boolean | string) {
+export function resolveError(isValidResult: boolean | string, lang?: EwogLanguage) {
     if (typeof isValidResult === "string") return isValidResult;
 
-    return isValidResult ? null : "Invalid input provided";
+    return isValidResult ? null : t("Invalid input provided", "Geçersiz değer girildi", lang);
 }
 
 interface SettingsSectionProps extends PropsWithChildren {

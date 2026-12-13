@@ -51,9 +51,10 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
         name: "Otomatik Güncelleyici",
         description: "Yeni Ewog sürümlerini açılışta kontrol eder ve tek tıkla uygulama içinden günceller.",
         settings: {
-            autoCheck: { description: "Açılışta yeni Ewog güncellemesi olup olmadığını otomatik kontrol et." },
-            repo: { description: "Güncellemelerin kontrol edileceği GitHub reposu (sahip/repo)." },
-            githubToken: { description: "İsteğe bağlı GitHub erişim anahtarı (yalnızca özel repolar için gerekir)." }
+            autoCheck: { name: "Otomatik Kontrol", description: "Açılışta yeni Ewog güncellemesi olup olmadığını otomatik kontrol et." },
+            repo: { name: "GitHub Deposu", description: "Güncellemelerin kontrol edileceği GitHub reposu (sahip/repo)." },
+            githubToken: { name: "GitHub Erişim Anahtarı", description: "İsteğe bağlı GitHub erişim anahtarı (yalnızca özel repolar için gerekir)." },
+            checkNow: { name: "Şimdi Denetle", description: "Ewog güncelleme durumunu görüntüle ve güncellemeleri şimdi denetle." }
         }
     },
     ChannelListUI: {
@@ -378,6 +379,24 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
             showLyrics: { description: "Şarkı sözleri (senkron karaoke) butonunu göster." }
         }
     },
+    NoTrack: {
+        name: "İzleme Engelleyici",
+        description: "Discord'un izleme (analitik/'science'), metrik ve Sentry çökme raporlamasını devre dışı bırakır.",
+        settings: {
+            disableAnalytics: {
+                name: "Analitikleri Devre Dışı Bırak",
+                description: "Discord'un izleme analitiklerini engelle."
+            },
+            disableStackDumping: {
+                name: "Çökme Yığın İzi Dökümü",
+                description: "Discord çöktüğünde konsola yerel yığın izi yazdır. Tam yeniden başlatma gerekir."
+            },
+            allowBadgeTracking: {
+                name: "Rozet İlerlemesi İzlemeye İzin Ver",
+                description: "Rozet ilerlemeni takip etmek için gereken olayları (ör. oynanan saat, yayın yapılan saat) göndermeye devam et."
+            }
+        }
+    },
     NotificationRules: {
         name: "Bildirim Kuralları",
         description: "Sohbet ve sunucu bildirimlerini anında göster, sustur veya günlük özete yönlendir şeklinde kural bazlı yönetir.",
@@ -556,6 +575,28 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
             magnify: { description: "Fare üzerine geldiğinde dock simgelerini akıcı biçimde büyüt." },
             autoHide: { description: "Dock'u otomatik gizle; fareyi ekranın alt kenarına getirince göster." },
             showReportsShortcut: { description: "Dock'ta Ewog Raporları kısayol simgesini göster." }
+        }
+    },
+    Settings: {
+        name: "Ayarlar",
+        description: "Ewog ayarlar arayüzünü ve hata ayıklama bilgilerini ekler.",
+        settings: {
+            settingsLocation: {
+                name: "Ayarlar Konumu",
+                description: "Ewog ayarlar bölümünün Discord ayarlar menüsünde nerede görüneceğini seç.",
+                options: {
+                    top: "En üstte",
+                    aboveNitro: "Faturalandırma bölümünün üstünde",
+                    belowNitro: "Faturalandırma bölümünün altında",
+                    aboveActivity: "Oyunlar ve Uygulamalar bölümünün üstünde",
+                    belowActivity: "Oyunlar ve Uygulamalar bölümünün altında",
+                    bottom: "En altta"
+                }
+            },
+            includeEwogInfoWhenCopying: {
+                name: "Kopyalarken Ewog Bilgisini Dahil Et",
+                description: "Ayarlar sayfasının sol altındaki sürüm bilgisine tıklandığında Ewog bilgilerini de (Ewog, Electron, Chromium) kopyala."
+            }
         }
     },
     SettingsBackup: {

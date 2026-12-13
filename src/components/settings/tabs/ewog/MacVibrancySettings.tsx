@@ -1,3 +1,4 @@
+import { t, useEwogLanguage } from "@api/EwogI18n";
 import { useSettings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { Heading } from "@components/Heading";
@@ -7,67 +8,70 @@ import { identity } from "@utils/misc";
 import { Select } from "@webpack/common";
 
 export function MacOSVibrancySettings() {
+    const lang = useEwogLanguage();
     const settings = useSettings(["macosVibrancyStyle"]);
 
     if (!IS_MAC || IS_WEB) return null;
 
     return (
         <ErrorBoundary noop>
-            <Heading className={Margins.bottom8}>MacOS Window vibrancy style (requires restart)</Heading>
+            <Heading className={Margins.bottom8}>
+                {t("MacOS Window vibrancy style (requires restart)", "macOS Pencere saydamlık stili (yeniden başlatma gerekir)", lang)}
+            </Heading>
             <Select
                 className={Margins.bottom20}
-                placeholder="Window vibrancy style"
+                placeholder={t("Window vibrancy style", "Pencere saydamlık stili", lang)}
                 options={[
                     // Sorted from most opaque to most transparent
                     {
-                        label: "No vibrancy", value: undefined
+                        label: t("No vibrancy", "Saydamlık yok", lang), value: undefined
                     },
                     {
-                        label: "Under Page (window tinting)",
+                        label: t("Under Page (window tinting)", "Sayfa Altı (pencere tonlaması)", lang),
                         value: "under-page"
                     },
                     {
-                        label: "Content",
+                        label: t("Content", "İçerik", lang),
                         value: "content"
                     },
                     {
-                        label: "Window",
+                        label: t("Window", "Pencere", lang),
                         value: "window"
                     },
                     {
-                        label: "Selection",
+                        label: t("Selection", "Seçim", lang),
                         value: "selection"
                     },
                     {
-                        label: "Titlebar",
+                        label: t("Titlebar", "Başlık Çubuğu", lang),
                         value: "titlebar"
                     },
                     {
-                        label: "Header",
+                        label: t("Header", "Üst Bilgi", lang),
                         value: "header"
                     },
                     {
-                        label: "Sidebar",
+                        label: t("Sidebar", "Kenar Çubuğu", lang),
                         value: "sidebar"
                     },
                     {
-                        label: "Tooltip",
+                        label: t("Tooltip", "İpucu Balonu", lang),
                         value: "tooltip"
                     },
                     {
-                        label: "Menu",
+                        label: t("Menu", "Menü", lang),
                         value: "menu"
                     },
                     {
-                        label: "Popover",
+                        label: t("Popover", "Açılır Pencere", lang),
                         value: "popover"
                     },
                     {
-                        label: "Fullscreen UI (transparent but slightly muted)",
+                        label: t("Fullscreen UI (transparent but slightly muted)", "Tam Ekran Arayüzü (saydam ama hafif soluk)", lang),
                         value: "fullscreen-ui"
                     },
                     {
-                        label: "HUD (Most transparent)",
+                        label: t("HUD (Most transparent)", "HUD (En saydam)", lang),
                         value: "hud"
                     },
                 ]}

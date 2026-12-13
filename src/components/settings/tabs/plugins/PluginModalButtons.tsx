@@ -1,5 +1,6 @@
 import "./PluginModalButtons.css";
 
+import { t, useEwogLanguage } from "@api/EwogI18n";
 import { GithubIcon, StarFilled, StarOutlined, WebsiteIcon } from "@components/Icons";
 import { classNameFactory } from "@utils/css";
 import { getTheme, Theme } from "@utils/discord";
@@ -33,10 +34,16 @@ export const GithubButton = (props: Props) => <LinkIcon {...props} Icon={GithubL
 export const WebsiteButton = (props: Props) => <LinkIcon {...props} Icon={WebsiteLinkIcon} />;
 
 export function FavoriteButton({ isFavorite, onClick }: { isFavorite: boolean; onClick: () => void; }) {
+    const lang = useEwogLanguage();
     const Icon = isFavorite ? StarFilled : StarOutlined;
 
     return (
-        <Tooltip text={isFavorite ? "Unfavorite plugin" : "Favorite plugin - pins it to the top of the plugin list"}>
+        <Tooltip
+            text={isFavorite
+                ? t("Unfavorite plugin", "Favorilerden çıkar", lang)
+                : t("Favorite plugin - pins it to the top of the plugin list", "Favorilere ekle - eklenti listesinin en üstüne sabitler", lang)
+            }
+        >
             {props =>
                 <Clickable {...props} onClick={onClick} className={cl("favorite-button", isFavorite && "favorite-button-active", getThemeClass())}>
                     <Icon aria-hidden className={cl("link-icon", "favorite-icon")} />

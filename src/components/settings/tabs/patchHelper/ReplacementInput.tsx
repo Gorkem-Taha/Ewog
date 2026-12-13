@@ -1,3 +1,4 @@
+import { getEwogLanguage, t, useEwogLanguage } from "@api/EwogI18n";
 import { FormSwitch } from "@components/FormSwitch";
 import { Heading } from "@components/Heading";
 import { Paragraph } from "@components/Paragraph";
@@ -5,19 +6,20 @@ import { Margins } from "@utils/margins";
 import { classes } from "@utils/misc";
 import { Parser, TextInput, useEffect, useState } from "@webpack/common";
 
-const RegexGuide = {
-    "\\i": "Special regex escape sequence that matches identifiers (varnames, classnames, etc.)",
-    "$$": "Insert a $",
-    "$&": "Insert the entire match",
-    "$`\u200b": "Insert the substring before the match",
-    "$'": "Insert the substring after the match",
-    "$n": "Insert the nth capturing group ($1, $2...)",
-    "$self": "Insert the plugin instance",
-} as const;
-
 export function ReplacementInput({ replacement, setReplacement, replacementError }) {
+    const lang = useEwogLanguage();
     const [isFunc, setIsFunc] = useState(false);
     const [error, setError] = useState<string>();
+
+    const regexGuide = [
+        ["\\i", t("Special regex escape sequence that matches identifiers (varnames, classnames, etc.)", "Tanımlayıcılarla (değişken adları, sınıf adları vb.) eşleşen özel regex kaçış dizisi", lang)],
+        ["$$", t("Insert a $", "$ karakteri ekler", lang)],
+        ["$&", t("Insert the entire match", "Tüm eşleşmeyi ekler", lang)],
+        ["$`\u200b", t("Insert the substring before the match", "Eşleşmeden önceki alt dizeyi ekler", lang)],
+        ["$'", t("Insert the substring after the match", "Eşleşmeden sonraki alt dizeyi ekler", lang)],
+        ["$n", t("Insert the nth capturing group ($1, $2...)", "n. yakalama grubunu ekler ($1, $2...)", lang)],
+        ["$self", t("Insert the plugin instance", "Eklenti örneğini ekler", lang)],
+    ] as const;
 
     function onChange(v: string) {
         setError(void 0);
@@ -29,7 +31,7 @@ export function ReplacementInput({ replacement, setReplacement, replacementError
                     setReplacement(() => func);
 
                 else
-                    setError("Replacement must be a function");
+                    setError(t("Replacement must be a function", "Değiştirme (Replacement) bir fonksiyon olmalıdır", getEwogLanguage()));
             } catch (e) {
                 setReplacement(v);
                 setError((e as Error).message);
@@ -48,7 +50,7 @@ export function ReplacementInput({ replacement, setReplacement, replacementError
 
     return (
         <>
-            <Heading className={Margins.bottom8}>Replacement</Heading>
+            <Heading className={Margins.bottom8}>{t("Replacement", "Değiştirme", lang)}</Heading>
             <TextInput
                 value={replacement?.toString()}
                 onChange={onChange}
@@ -56,9 +58,9 @@ export function ReplacementInput({ replacement, setReplacement, replacementError
             />
             {!isFunc && (
                 <div>
-                    <Heading className={classes(Margins.top8, Margins.bottom8)}>Cheat Sheet</Heading>
+                    <Heading className={classes(Margins.top8, Margins.bottom8)}>{t("Cheat Sheet", "Hızlı Başvuru", lang)}</Heading>
 
-                    {Object.entries(RegexGuide).map(([placeholder, desc]) => (
+                    {regexGuide.map(([placeholder, desc]) => (
                         <Paragraph key={placeholder}>
                             {Parser.parse("`" + placeholder + "`")}: {desc}
                         </Paragraph>
@@ -70,8 +72,8 @@ export function ReplacementInput({ replacement, setReplacement, replacementError
                 className={Margins.top16}
                 value={isFunc}
                 onChange={setIsFunc}
-                title={'Treat "Replacement" as a function'}
-                description='"Replacement" will be evaluated as a function if this is enabled'
+                title={t('Treat "Replacement" as a function', '"Değiştirme" alanını fonksiyon olarak değerlendir', lang)}
+                description={t('"Replacement" will be evaluated as a function if this is enabled', 'Bu seçenek etkinleştirilirse "Değiştirme" alanı bir fonksiyon olarak çalıştırılır', lang)}
                 hideBorder
             />
         </>

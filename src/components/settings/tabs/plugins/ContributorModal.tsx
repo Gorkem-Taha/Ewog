@@ -1,5 +1,6 @@
 import "./ContributorModal.css";
 
+import { getEwogLanguage, t, useEwogLanguage } from "@api/EwogI18n";
 import { useSettings } from "@api/Settings";
 import { Heading } from "@components/Heading";
 import { Paragraph } from "@components/Paragraph";
@@ -22,6 +23,7 @@ export function openContributorModal(user: User) {
 }
 
 function ContributorModal({ user, modalProps }: { user: User; modalProps: RenderModalProps; }) {
+    const lang = useEwogLanguage();
     useSettings();
 
     const profile = useStateFromStores([UserProfileStore], () => UserProfileStore.getUserProfile(user.id));
@@ -67,12 +69,20 @@ function ContributorModal({ user, modalProps }: { user: User; modalProps: Render
                 plugins.length
                     ? (
                         <Paragraph>
-                            {user.username} has contributed to {pluralize(plugins.length, "plugin")}!
+                            {t(
+                                `${user.username} has contributed to ${pluralize(plugins.length, "plugin")}!`,
+                                `${user.username}, ${plugins.length} eklentiye katkıda bulundu!`,
+                                lang
+                            )}
                         </Paragraph>
                     )
                     : (
                         <Paragraph>
-                            {user.username} has not made any plugins.
+                            {t(
+                                `${user.username} has not made any plugins.`,
+                                `${user.username} henüz hiç eklenti geliştirmemiş.`,
+                                lang
+                            )}
                         </Paragraph>
                     )
             }
@@ -106,7 +116,7 @@ function ContributorModal({ user, modalProps }: { user: User; modalProps: Render
                                 key={p.name}
                                 plugin={p}
                                 disabled={p.required ?? false}
-                                onRestartNeeded={() => showToast({ text: "Restart to apply changes!" })}
+                                onRestartNeeded={() => showToast({ text: t("Restart to apply changes!", "Değişiklikleri uygulamak için yeniden başlat!", getEwogLanguage()) })}
                             />
                         )}
                     </div>

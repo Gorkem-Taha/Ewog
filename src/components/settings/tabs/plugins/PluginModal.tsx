@@ -1,7 +1,7 @@
 import "./PluginModal.css";
 
 import { generateId } from "@api/Commands";
-import { getLocalizedPluginDescription, getLocalizedPluginTitle, t, useEwogLanguage } from "@api/EwogI18n";
+import { type EwogLanguage, getEwogLanguage, getLocalizedPluginDescription, getLocalizedPluginTitle, t, useEwogLanguage } from "@api/EwogI18n";
 import { hasAnyVisibleSettings, isSettingHidden } from "@api/PluginManager";
 import { useSettings } from "@api/Settings";
 import { Button } from "@components/Button";
@@ -57,22 +57,53 @@ export function makeDummyUser(user: { username: string; id?: string; avatar?: st
     return newUser;
 }
 
+const PLUGIN_TAG_TR: Record<PluginTag, string> = {
+    Accessibility: "Erişilebilirlik",
+    Activity: "Etkinlik",
+    Appearance: "Görünüm",
+    Chat: "Sohbet",
+    Commands: "Komutlar",
+    Console: "Konsol",
+    Customisation: "Özelleştirme",
+    Developers: "Geliştiriciler",
+    Emotes: "İfadeler",
+    Friends: "Arkadaşlar",
+    Fun: "Eğlence",
+    Media: "Medya",
+    Notifications: "Bildirimler",
+    Organisation: "Düzenleme",
+    Privacy: "Gizlilik",
+    Reactions: "Tepkiler",
+    Roles: "Roller",
+    Servers: "Sunucular",
+    Shortcuts: "Kısayollar",
+    Utility: "Araçlar",
+    Voice: "Ses"
+};
+
+export function getLocalizedPluginTag(tag: PluginTag, lang?: EwogLanguage): string {
+    return t(tag, PLUGIN_TAG_TR[tag], lang);
+}
+
 function PluginTags({ tags }: { tags: PluginTag[]; }) {
+    const lang = useEwogLanguage();
+
     return (
         <div className={cl("tags")}>
             {tags.map(tag => (
-                <div key={tag} className={cl("tag")}>{tag}</div>
+                <div key={tag} className={cl("tag")}>{getLocalizedPluginTag(tag, lang)}</div>
             ))}
         </div>
     );
 }
 
 export default function PluginModal({ plugin, onRestartNeeded, onClose, transitionState }: PluginModalProps) {
+    const lang = useEwogLanguage();
     const pluginSettings = useSettings([`plugins.${plugin.name}.*`]).plugins[plugin.name];
     const hasSettings = hasAnyVisibleSettings(plugin);
 
     // avoid layout shift by showing dummy users while loading users
-    const fallbackAuthors = useMemo(() => [makeDummyUser({ username: "Loading...", id: "-1465912127305809920" })], []);
+    const fallbackAuthors = useMemo(() => [makeDummyUser({ username: t("Loading...", "Yükleniyor...", lang), id: "-1465912127305809920" })], [lang]);
     const [authors, setAuthors] = useState<Partial<User>[]>([]);
 
     useEffect(() => {
@@ -99,7 +130,7 @@ export default function PluginModal({ plugin, onRestartNeeded, onClose, transiti
     function renderSettings() {
         const { settings } = plugin;
         if (!hasSettings || !settings)
-            return <Paragraph>There are no settings for this plugin.</Paragraph>;
+            return <Paragraph>{t("There are no settings for this plugin.", "Bu eklenti için ayar bulunmuyor.", lang)}</Paragraph>;
 
         const options = Object.entries(settings.def).map(([key, setting]) => {
             if (setting.type === OptionType.CUSTOM) return null;
@@ -155,7 +186,6 @@ export default function PluginModal({ plugin, onRestartNeeded, onClose, transiti
         );
     }
 
-    const lang = useEwogLanguage();
     const pluginMeta = PluginMeta[plugin.name];
     const localizedTitle = getLocalizedPluginTitle(plugin.name, lang);
     const localizedDescription = getLocalizedPluginDescription(plugin.name, plugin.description, lang);
@@ -182,7 +212,7 @@ export default function PluginModal({ plugin, onRestartNeeded, onClose, transiti
             {!!plugin.settingsAboutComponent && (
                 <div className={classes(Margins.top16, cl("about-box"))}>
                     <section>
-                        <ErrorBoundary message="An error occurred while rendering this plugin's custom Info Component">
+                        <ErrorBoundary message={t("An error occurred while rendering this plugin's custom Info Component", "Bu eklentinin özel bilgi bileşeni oluşturulurken bir hata oluştu", lang)}>
                             <plugin.settingsAboutComponent />
                         </ErrorBoundary>
                     </section>
@@ -247,7 +277,7 @@ export default function PluginModal({ plugin, onRestartNeeded, onClose, transiti
                             />
                             {!pluginMeta.userPlugin && (
                                 <GithubButton
-                                    text="Source Code"
+                                    text={t("Source Code", "Kaynak Kodu", lang)}
                                     href={`https://github.com/${gitRemote}/tree/main/${pluginMeta.folderName}`}
                                 />
                             )}
@@ -304,21 +334,47 @@ function resetSettings(plugin: Plugin, onRestartNeeded?: (pluginName: string) =>
         onRestartNeeded?.(plugin.name);
     }
 
+    const activeLang = getEwogLanguage();
+    const localizedName = getLocalizedPluginTitle(pluginName, activeLang);
+
     showToast({
-        text: `Settings for ${pluginName} have been reset.`,
+        text: t(`Settings for ${localizedName} have been reset.`, `${localizedName} eklentisinin ayarları sıfırlandı.`, activeLang),
         variant: "success",
         position: "top"
     });
 }
 
-export function openWarningModal(plugin?: Plugin | null, onRestartNeeded?: (pluginName: string) => void, isPlugin = true, enabledPlugins?: number | null, reset?: () => void) {
-    openModal(props => (
+function WarningModal({
+    modalProps,
+    plugin,
+    onRestartNeeded,
+    isPlugin,
+    enabledPlugins,
+    reset
+}: {
+    modalProps: RenderModalProps;
+    plugin?: Plugin | null;
+    onRestartNeeded?: (pluginName: string) => void;
+    isPlugin: boolean;
+    enabledPlugins?: number | null;
+    reset?: () => void;
+}) {
+    const lang = useEwogLanguage();
+    const pluginTitle = plugin ? getLocalizedPluginTitle(plugin.name, lang) : "";
+
+    return (
         <ConfirmModal
-            {...props}
+            {...modalProps}
             className={cl("confirm")}
-            header={isPlugin ? "Reset Settings" : "Disable Plugins"}
-            confirmText={isPlugin ? "Reset" : "Disable All"}
-            cancelText="Cancel"
+            header={isPlugin
+                ? t("Reset Settings", "Ayarları Sıfırla", lang)
+                : t("Disable Plugins", "Eklentileri Kapat", lang)
+            }
+            confirmText={isPlugin
+                ? t("Reset", "Sıfırla", lang)
+                : t("Disable All", "Tümünü Kapat", lang)
+            }
+            cancelText={t("Cancel", "Vazgeç", lang)}
             onConfirm={() => {
                 if (isPlugin && plugin) {
                     resetSettings(plugin, onRestartNeeded);
@@ -326,18 +382,37 @@ export function openWarningModal(plugin?: Plugin | null, onRestartNeeded?: (plug
                     reset?.();
                 }
             }}
-            onCancel={props.onClose}
+            onCancel={modalProps.onClose}
         >
             <Paragraph>
                 {isPlugin
-                    ? <>Are you sure you want to reset all settings for <strong>{plugin?.name}</strong> to their default values?</>
-                    : `Are you sure you want to disable ${enabledPlugins} plugins?`
+                    ? lang === "tr"
+                        ? <><strong>{pluginTitle}</strong> eklentisinin tüm ayarlarını varsayılan değerlere sıfırlamak istediğine emin misin?</>
+                        : <>Are you sure you want to reset all settings for <strong>{pluginTitle}</strong> to their default values?</>
+                    : t(
+                        `Are you sure you want to disable ${enabledPlugins} plugins?`,
+                        `${enabledPlugins} eklentiyi kapatmak istediğine emin misin?`,
+                        lang
+                    )
                 }
             </Paragraph>
             <div className={classes(Margins.top16, cl("warning"))}>
                 <WarningIcon color="var(--text-feedback-critical)" />
-                <span>This action cannot be undone.</span>
+                <span>{t("This action cannot be undone.", "Bu işlem geri alınamaz.", lang)}</span>
             </div>
         </ConfirmModal>
+    );
+}
+
+export function openWarningModal(plugin?: Plugin | null, onRestartNeeded?: (pluginName: string) => void, isPlugin = true, enabledPlugins?: number | null, reset?: () => void) {
+    openModal(props => (
+        <WarningModal
+            modalProps={props}
+            plugin={plugin}
+            onRestartNeeded={onRestartNeeded}
+            isPlugin={isPlugin}
+            enabledPlugins={enabledPlugins}
+            reset={reset}
+        />
     ));
 }

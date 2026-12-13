@@ -1,4 +1,4 @@
-import { getLocalizedPluginDescription, getLocalizedPluginTitle, useEwogLanguage } from "@api/EwogI18n";
+import { getEwogLanguage, getLocalizedPluginDescription, getLocalizedPluginTitle, t, useEwogLanguage } from "@api/EwogI18n";
 import { showNotice } from "@api/Notices";
 import { hasAnyVisibleSettings, isPluginEnabled, pluginRequiresRestart, startDependenciesRecursive, startPlugin, stopPlugin } from "@api/PluginManager";
 import { Settings } from "@api/Settings";
@@ -36,7 +36,12 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
 
             if (failures.length) {
                 logger.error(`Failed to start dependencies for ${plugin.name}: ${failures.join(", ")}`);
-                showNotice("Failed to start dependencies: " + failures.join(", "), "Close", () => null);
+                const activeLang = getEwogLanguage();
+                showNotice(
+                    t("Failed to start dependencies: ", "Bağımlılıklar başlatılamadı: ", activeLang) + failures.join(", "),
+                    t("Close", "Kapat", activeLang),
+                    () => null
+                );
                 return;
             }
 
@@ -66,7 +71,11 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
         if (!result) {
             settings.enabled = false;
 
-            const msg = `Error while ${wasEnabled ? "stopping" : "starting"} plugin ${plugin.name}`;
+            const activeLang = getEwogLanguage();
+            const localizedName = getLocalizedPluginTitle(plugin.name, activeLang);
+            const msg = wasEnabled
+                ? t(`Error while stopping plugin ${localizedName}`, `${localizedName} eklentisi durdurulurken hata oluştu`, activeLang)
+                : t(`Error while starting plugin ${localizedName}`, `${localizedName} eklentisi başlatılırken hata oluştu`, activeLang);
             showToast({ text: msg, variant: "critical", position: "bottom" });
 
             return;

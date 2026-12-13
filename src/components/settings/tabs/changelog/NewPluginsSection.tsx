@@ -1,3 +1,4 @@
+import { getLocalizedPluginDescription, getLocalizedPluginTitle, t, useEwogLanguage } from "@api/EwogI18n";
 import { useSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import { Card } from "@components/Card";
@@ -23,6 +24,7 @@ export function NewPluginsSection({
     newPlugins,
     onPluginToggle,
 }: NewPluginsSectionProps) {
+    const lang = useEwogLanguage();
     const settings = useSettings();
     const changes = React.useMemo(() => new ChangeList<string>(), []);
     const forceUpdate = useForceUpdater();
@@ -60,7 +62,7 @@ export function NewPluginsSection({
         if (!deps) return null;
         return (
             <React.Fragment>
-                <Paragraph>This plugin is required by:</Paragraph>
+                <Paragraph>{t("This plugin is required by:", "Bu eklenti şunlar için gereklidir:", lang)}</Paragraph>
                 {deps.map((dep: string) => (
                     <Paragraph key={dep} className="vc-changelog-dep-text">
                         {dep}
@@ -73,11 +75,11 @@ export function NewPluginsSection({
     return (
         <div className={cl("new-plugins-section")}>
             <Heading className={Margins.bottom8}>
-                New Plugins ({sortedPlugins.length})
+                {t(`New Plugins (${sortedPlugins.length})`, `Yeni Eklentiler (${sortedPlugins.length})`, lang)}
             </Heading>
 
             <Paragraph className={Margins.bottom16}>
-                The following plugins have been added in recent updates:
+                {t("The following plugins have been added in recent updates:", "Son güncellemelerde aşağıdaki eklentiler eklendi:", lang)}
             </Paragraph>
 
             <div className={cl("new-plugins-grid")}>
@@ -89,7 +91,7 @@ export function NewPluginsSection({
                         ) ||
                         plugin.name.endsWith("API");
                     const tooltipText = plugin.required
-                        ? "This plugin is required for Ewog to function."
+                        ? t("This plugin is required for Ewog to function.", "Bu eklenti Ewog'un çalışması için gereklidir.", lang)
                         : makeDependencyList(
                             depMap[plugin.name]?.filter(
                                 d => settings.plugins[d].enabled,
@@ -147,7 +149,7 @@ export function NewPluginsSection({
                     <Tooltip
                         text={
                             <>
-                                The following plugins require a restart:
+                                {t("The following plugins require a restart:", "Aşağıdaki eklentiler yeniden başlatma gerektiriyor:", lang)}
                                 <div className={Margins.bottom8} />
                                 <ul>
                                     {Array.from(changes, p => (
@@ -165,7 +167,7 @@ export function NewPluginsSection({
                                 onClick={() => location.reload()}
                                 className={Margins.top16}
                             >
-                                Restart Required
+                                {t("Restart Required", "Yeniden Başlatma Gerekli", lang)}
                             </Button>
                         )}
                     </Tooltip>
@@ -189,6 +191,7 @@ function CompactPluginCard({
     depMap: Record<string, string[]>;
     settings: any;
 }) {
+    const lang = useEwogLanguage();
     const plugin = Plugins[pluginName];
     if (!plugin || plugin.hidden) return null;
 
@@ -197,26 +200,34 @@ function CompactPluginCard({
         depMap[plugin.name]?.some(d => settings.plugins[d].enabled);
 
     const tooltipText = plugin.required
-        ? "This plugin is required for Ewog to function."
+        ? t("This plugin is required for Ewog to function.", "Bu eklenti Ewog'un çalışması için gereklidir.", lang)
         : depMap[plugin.name]?.length > 0
-            ? `This plugin is required by: ${depMap[plugin.name]
-                ?.filter(d => settings.plugins[d].enabled)
-                .join(", ")}`
+            ? t(
+                `This plugin is required by: ${depMap[plugin.name]
+                    ?.filter(d => settings.plugins[d].enabled)
+                    .join(", ")}`,
+                `Bu eklenti şunlar için gereklidir: ${depMap[plugin.name]
+                    ?.filter(d => settings.plugins[d].enabled)
+                    .join(", ")}`,
+                lang
+            )
             : null;
 
     return (
         <div className={`vc-changelog-entry ${isRequired ? "required" : ""}`}>
             <div className="vc-changelog-entry-header">
                 <span className="vc-changelog-entry-hash">
-                    {plugin.name}
+                    {getLocalizedPluginTitle(plugin.name, lang)}
                     {isRequired && " *"}
                 </span>
                 <span className="vc-changelog-entry-author">
-                    {plugin.authors?.[0]?.name || "Unknown"}
+                    {plugin.authors?.[0]?.name || t("Unknown", "Bilinmeyen", lang)}
                 </span>
             </div>
             <div className="vc-changelog-entry-message">
-                {plugin.description || "No description available"}
+                {plugin.description
+                    ? getLocalizedPluginDescription(plugin.name, plugin.description, lang)
+                    : t("No description available", "Açıklama mevcut değil", lang)}
             </div>
             {tooltipText && (
                 <div className="vc-changelog-dep-text">{tooltipText}</div>
@@ -229,6 +240,7 @@ export function NewPluginsCompact({
     newPlugins,
     maxDisplay = 20,
 }: NewPluginsCompactProps) {
+    const lang = useEwogLanguage();
     const settings = useSettings();
 
     const depMap = React.useMemo(() => {
@@ -267,7 +279,11 @@ export function NewPluginsCompact({
                 {hasMore && (
                     <div className="vc-changelog-entry">
                         <div className="vc-changelog-entry-message">
-                            +{newPlugins.length - maxDisplay} more plugins
+                            {t(
+                                `+${newPlugins.length - maxDisplay} more plugins`,
+                                `+${newPlugins.length - maxDisplay} eklenti daha`,
+                                lang
+                            )}
                         </div>
                     </div>
                 )}

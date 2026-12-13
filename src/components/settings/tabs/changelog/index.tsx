@@ -1,5 +1,6 @@
 import "./styles.css";
 
+import { getEwogLanguage, t, useEwogLanguage } from "@api/EwogI18n";
 import { Button } from "@components/Button";
 import { Card } from "@components/Card";
 import { Divider } from "@components/Divider";
@@ -46,6 +47,8 @@ function ChangelogCard({
     repo: string;
     repoPending: boolean;
 }) {
+    const lang = useEwogLanguage();
+
     return (
         <Card className="vc-changelog-entry">
             <div
@@ -64,7 +67,7 @@ function ChangelogCard({
                         />
                     </code>
                     <span className="vc-changelog-entry-author">
-                        by {entry.author}
+                        {t(`by ${entry.author}`, `${entry.author} tarafından`, lang)}
                     </span>
                 </div>
                 <div className="vc-changelog-entry-message">
@@ -90,12 +93,16 @@ function UpdateLogCard({
     onToggleExpand: () => void;
     onClearLog: (logId: string) => void;
 }) {
+    const lang = useEwogLanguage();
     const isRepositoryFetch =
         log.type === "repository_fetch" ||
         (log.type === undefined &&
             log.fromHash === log.toHash &&
             log.commits.length === 0);
     const isUpToDate = log.fromHash === log.toHash;
+    const newSettingsCount = log.newSettings && getNewSettingsSize(log.newSettings) > 0
+        ? getNewSettingsEntries(log.newSettings).reduce((sum, [, arr]) => sum + arr.length, 0)
+        : 0;
 
     return (
         <Card className="vc-changelog-log">
@@ -105,9 +112,21 @@ function UpdateLogCard({
                         <span>
                             {isRepositoryFetch
                                 ? isUpToDate
-                                    ? `Repository check: ${log.fromHash.slice(0, 7)} (up to date)`
-                                    : `Repository check: ${log.fromHash.slice(0, 7)} → ${log.toHash.slice(0, 7)}`
-                                : `Update: ${log.fromHash.slice(0, 7)} → ${log.toHash.slice(0, 7)}`}
+                                    ? t(
+                                        `Repository check: ${log.fromHash.slice(0, 7)} (up to date)`,
+                                        `Depo kontrolü: ${log.fromHash.slice(0, 7)} (güncel)`,
+                                        lang
+                                    )
+                                    : t(
+                                        `Repository check: ${log.fromHash.slice(0, 7)} → ${log.toHash.slice(0, 7)}`,
+                                        `Depo kontrolü: ${log.fromHash.slice(0, 7)} → ${log.toHash.slice(0, 7)}`,
+                                        lang
+                                    )
+                                : t(
+                                    `Update: ${log.fromHash.slice(0, 7)} → ${log.toHash.slice(0, 7)}`,
+                                    `Güncelleme: ${log.fromHash.slice(0, 7)} → ${log.toHash.slice(0, 7)}`,
+                                    lang
+                                )}
                         </span>
                         <Button
                             size="min"
@@ -133,15 +152,14 @@ function UpdateLogCard({
                     <div className="vc-changelog-log-meta">
                         {formatTimestamp(log.timestamp)}
                         {log.commits.length > 0 &&
-                            ` • ${log.commits.length} commits available`}
-                        {log.commits.length === 0 && " • No new commits"}
+                            t(` • ${log.commits.length} commits available`, ` • ${log.commits.length} commit mevcut`, lang)}
+                        {log.commits.length === 0 && t(" • No new commits", " • Yeni commit yok", lang)}
                         {log.newPlugins.length > 0 &&
-                            ` • ${log.newPlugins.length} new plugins`}
+                            t(` • ${log.newPlugins.length} new plugins`, ` • ${log.newPlugins.length} yeni eklenti`, lang)}
                         {log.updatedPlugins.length > 0 &&
-                            ` • ${log.updatedPlugins.length} updated plugins`}
-                        {log.newSettings &&
-                            getNewSettingsSize(log.newSettings) > 0 &&
-                            ` • ${getNewSettingsEntries(log.newSettings).reduce((sum, [, arr]) => sum + arr.length, 0)} new settings`}
+                            t(` • ${log.updatedPlugins.length} updated plugins`, ` • ${log.updatedPlugins.length} güncellenen eklenti`, lang)}
+                        {newSettingsCount > 0 &&
+                            t(` • ${newSettingsCount} new settings`, ` • ${newSettingsCount} yeni ayar`, lang)}
                     </div>
                 </div>
                 <div
@@ -165,7 +183,7 @@ function UpdateLogCard({
                     {log.updatedPlugins.length > 0 && (
                         <div className="vc-changelog-log-plugins">
                             <Heading className={Margins.bottom8}>
-                                Updated Plugins
+                                {t("Updated Plugins", "Güncellenen Eklentiler", lang)}
                             </Heading>
                             <NewPluginsCompact
                                 newPlugins={log.updatedPlugins}
@@ -178,7 +196,7 @@ function UpdateLogCard({
                         getNewSettingsSize(log.newSettings) > 0 && (
                             <div className="vc-changelog-log-plugins">
                                 <Heading className={Margins.bottom8}>
-                                    New Settings
+                                    {t("New Settings", "Yeni Ayarlar", lang)}
                                 </Heading>
                                 <div className="vc-changelog-new-plugins-list">
                                     {getNewSettingsEntries(log.newSettings).map(
@@ -187,7 +205,7 @@ function UpdateLogCard({
                                                 <span
                                                     key={`${pluginName}-${setting}`}
                                                     className="vc-changelog-new-plugin-tag"
-                                                    title={`New setting in ${pluginName}`}
+                                                    title={t(`New setting in ${pluginName}`, `${pluginName} içinde yeni ayar`, lang)}
                                                 >
                                                     {pluginName}.{setting}
                                                 </span>
@@ -218,6 +236,7 @@ function UpdateLogCard({
 }
 
 function ChangelogContent() {
+    const lang = useEwogLanguage();
     const [repo, repoErr, repoPending] = useAwaiter(getRepo, {
         fallbackValue: "Loading...",
     });
@@ -249,7 +268,7 @@ function ChangelogContent() {
     React.useEffect(() => {
         if (repoErr) {
             UpdateLogger.error("Failed to retrieve repo", repoErr);
-            setError("Failed to retrieve repository information");
+            setError(t("Failed to retrieve repository information", "Depo bilgileri alınamadı", getEwogLanguage()));
         }
     }, [repoErr]);
 
@@ -347,7 +366,7 @@ function ChangelogContent() {
                 if (!logged) {
                     setChangelog([]);
                     showToast({
-                        text: "Already up to date with repository",
+                        text: t("Already up to date with repository", "Depo ile zaten güncel", getEwogLanguage()),
                         position: "bottom"
                     });
                 }
@@ -375,17 +394,22 @@ function ChangelogContent() {
                     setRecentlyChecked(true);
 
                     showToast({
-                        text: `Found ${updates.value.length} commit${updates.value.length === 1 ? "" : "s"} from repository`,
+                        text: t(
+                            `Found ${updates.value.length} commit${updates.value.length === 1 ? "" : "s"} from repository`,
+                            `Depodan ${updates.value.length} commit bulundu`,
+                            getEwogLanguage()
+                        ),
                         variant: "success",
                         position: "bottom"
                     });
                 } else {
                     const logged = await ensureLocalUpdateLogged();
                     setRecentlyChecked(true);
+                    const currentLang = getEwogLanguage();
                     showToast({
                         text: logged
-                            ? "Logged commits from your latest update"
-                            : "Repository is up to date with your local copy",
+                            ? t("Logged commits from your latest update", "Son güncellemenizdeki commit'ler kaydedildi", currentLang)
+                            : t("Repository is up to date with your local copy", "Depo yerel kopyanızla güncel", currentLang),
                         variant: logged ? "success" : "default",
                         position: "bottom"
                     });
@@ -395,19 +419,20 @@ function ChangelogContent() {
                 }
             } else if (!updates.ok) {
                 throw new Error(
-                    updates.error?.message || "Failed to fetch from repository",
+                    updates.error?.message || t("Failed to fetch from repository", "Depodan veriler alınamadı", getEwogLanguage()),
                 );
             }
         } catch (err: any) {
             UpdateLogger.error("Failed to fetch commits from repository", err);
+            const currentLang = getEwogLanguage();
             const errorMessage =
                 err?.message ||
-                "Failed to connect to repository. Check your internet connection.";
+                t("Failed to connect to repository. Check your internet connection.", "Depoya bağlanılamadı. İnternet bağlantınızı kontrol edin.", currentLang);
             setError(errorMessage);
 
             // funny little error toast hopefully doesn't happen!
             showToast({
-                text: "Could not fetch commits from repository",
+                text: t("Could not fetch commits from repository", "Depodan commit'ler alınamadı", currentLang),
                 variant: "critical",
                 position: "bottom"
             });
@@ -458,9 +483,13 @@ function ChangelogContent() {
 
     return (
         <>
-            <Heading className={Margins.top16}>Fetch Changes</Heading>
+            <Heading className={Margins.top16}>{t("Fetch Changes", "Değişiklikleri Getir", lang)}</Heading>
             <Paragraph className={Margins.bottom16}>
-                Check the repository for new commits, plugin updates, and code changes. This will compare your current version with the latest available and show you what's new.
+                {t(
+                    "Check the repository for new commits, plugin updates, and code changes. This will compare your current version with the latest available and show you what's new.",
+                    "Yeni commit'ler, eklenti güncellemeleri ve kod değişiklikleri için depoyu kontrol edin. Bu işlem mevcut sürümünüzü en son sürümle karşılaştırır ve yenilikleri gösterir.",
+                    lang
+                )}
             </Paragraph>
 
             <div className="vc-changelog-controls">
@@ -471,10 +500,10 @@ function ChangelogContent() {
                     variant={recentlyChecked ? "positive" : "primary"}
                 >
                     {isLoading
-                        ? "Loading..."
+                        ? t("Loading...", "Yükleniyor...", lang)
                         : recentlyChecked
-                            ? "Repository Up to Date"
-                            : "Fetch from Repository"}
+                            ? t("Repository Up to Date", "Depo Güncel", lang)
+                            : t("Fetch from Repository", "Depodan Getir", lang)}
                 </Button>
 
                 {changelogHistory.length > 0 && (
@@ -485,24 +514,25 @@ function ChangelogContent() {
                             onClick={() => setShowHistory(!showHistory)}
                             style={{ marginLeft: "8px" }}
                         >
-                            {showHistory ? "Hide Logs" : "Show Logs"}
+                            {showHistory ? t("Hide Logs", "Kayıtları Gizle", lang) : t("Show Logs", "Kayıtları Göster", lang)}
                         </Button>
                         <Button
                             size="small"
                             variant="dangerPrimary"
                             onClick={() => {
+                                const currentLang = getEwogLanguage();
                                 Alerts.show({
-                                    title: "Clear All Logs",
-                                    body: "Are you sure you would like to clear all logs? This can't be undone.",
-                                    confirmText: "Clear All",
+                                    title: t("Clear All Logs", "Tüm Kayıtları Temizle", currentLang),
+                                    body: t("Are you sure you would like to clear all logs? This can't be undone.", "Tüm kayıtları temizlemek istediğinizden emin misiniz? Bu işlem geri alınamaz.", currentLang),
+                                    confirmText: t("Clear All", "Tümünü Temizle", currentLang),
                                     confirmColor: "danger",
-                                    cancelText: "Cancel",
+                                    cancelText: t("Cancel", "İptal", currentLang),
                                     onConfirm: async () => {
                                         await clearChangelogHistory();
                                         await loadChangelogHistory();
                                         setShowHistory(false);
                                         showToast({
-                                            text: "All logs have been cleared",
+                                            text: t("All logs have been cleared", "Tüm kayıtlar temizlendi", getEwogLanguage()),
                                             variant: "success",
                                             position: "bottom"
                                         });
@@ -511,7 +541,7 @@ function ChangelogContent() {
                             }}
                             style={{ marginLeft: "8px" }}
                         >
-                            Clear All Logs
+                            {t("Clear All Logs", "Tüm Kayıtları Temizle", lang)}
                         </Button>
                     </>
                 )}
@@ -521,22 +551,22 @@ function ChangelogContent() {
                 <ErrorCard style={{ padding: "1em", marginTop: "1em" }}>
                     <Paragraph>{error}</Paragraph>
                     <Paragraph color="text-subtle" style={{ marginTop: "0.5em" }}>
-                        Make sure you have an internet connection and try again.
+                        {t("Make sure you have an internet connection and try again.", "İnternet bağlantınız olduğundan emin olun ve tekrar deneyin.", lang)}
                     </Paragraph>
                 </ErrorCard>
             )}
 
             <Divider className={Margins.top20} />
 
-            <Heading className={Margins.top20}>Repository</Heading>
+            <Heading className={Margins.top20}>{t("Repository", "Depo", lang)}</Heading>
             <Paragraph className={Margins.bottom8}>
-                This is the GitHub repository where Ewog fetches updates from.
+                {t("This is the GitHub repository where Ewog fetches updates from.", "Ewog'un güncellemeleri aldığı GitHub deposudur.", lang)}
             </Paragraph>
             <Paragraph color="text-subtle">
                 {repoPending ? (
-                    repo
+                    t("Loading...", "Yükleniyor...", lang)
                 ) : repoErr ? (
-                    "Failed to retrieve - check console"
+                    t("Failed to retrieve - check console", "Alınamadı - konsolu kontrol edin", lang)
                 ) : (
                     <Link href={repo}>
                         {repo.split("/").slice(-2).join("/")}
@@ -549,9 +579,13 @@ function ChangelogContent() {
                 <>
                     <Divider className={Margins.top20} />
 
-                    <Heading className={Margins.top20}>Recent Changes</Heading>
+                    <Heading className={Margins.top20}>{t("Recent Changes", "Son Değişiklikler", lang)}</Heading>
                     <Paragraph className={Margins.bottom16}>
-                        These are the new commits and plugin updates since your last version. You can see what features were added, bugs were fixed, and which plugins received updates.
+                        {t(
+                            "These are the new commits and plugin updates since your last version. You can see what features were added, bugs were fixed, and which plugins received updates.",
+                            "Bunlar son sürümünüzden bu yana eklenen yeni commit'ler ve eklenti güncellemeleridir. Hangi özelliklerin eklendiğini, hangi hataların giderildiğini ve hangi eklentilerin güncellendiğini görebilirsiniz.",
+                            lang
+                        )}
                     </Paragraph>
 
                     {newPlugins.length > 0 && (
@@ -566,7 +600,7 @@ function ChangelogContent() {
                     {updatedPlugins.length > 0 && (
                         <div className={Margins.bottom16}>
                             <Heading className={Margins.bottom8}>
-                                Updated Plugins ({updatedPlugins.length})
+                                {t(`Updated Plugins (${updatedPlugins.length})`, `Güncellenen Eklentiler (${updatedPlugins.length})`, lang)}
                             </Heading>
                             <NewPluginsCompact newPlugins={updatedPlugins} />
                         </div>
@@ -575,7 +609,11 @@ function ChangelogContent() {
                     {changelog.length > 0 && (
                         <div>
                             <Heading className={Margins.bottom8}>
-                                Code Changes ({changelog.length} {changelog.length === 1 ? "commit" : "commits"})
+                                {t(
+                                    `Code Changes (${changelog.length} ${changelog.length === 1 ? "commit" : "commits"})`,
+                                    `Kod Değişiklikleri (${changelog.length} commit)`,
+                                    lang
+                                )}
                             </Heading>
                             <div className="vc-changelog-commits-list">
                                 {changelog.map(entry => (
@@ -595,9 +633,13 @@ function ChangelogContent() {
             {!hasCurrentChanges && !isLoading && !error && (
                 <>
                     <Divider className={Margins.top20} />
-                    <Heading className={Margins.top20}>Recent Changes</Heading>
+                    <Heading className={Margins.top20}>{t("Recent Changes", "Son Değişiklikler", lang)}</Heading>
                     <Paragraph color="text-subtle">
-                        No commits available ahead of your current version. Click "Fetch from Repository" to check for new changes.
+                        {t(
+                            'No commits available ahead of your current version. Click "Fetch from Repository" to check for new changes.',
+                            'Mevcut sürümünüzün ilerisinde commit bulunmuyor. Yeni değişiklikleri kontrol etmek için "Depodan Getir" düğmesine tıklayın.',
+                            lang
+                        )}
                     </Paragraph>
                 </>
             )}
@@ -607,10 +649,18 @@ function ChangelogContent() {
                     <Divider className={Margins.top20} />
 
                     <Heading className={Margins.top20}>
-                        Update Logs ({changelogHistory.length} {changelogHistory.length === 1 ? "log" : "logs"})
+                        {t(
+                            `Update Logs (${changelogHistory.length} ${changelogHistory.length === 1 ? "log" : "logs"})`,
+                            `Güncelleme Kayıtları (${changelogHistory.length} kayıt)`,
+                            lang
+                        )}
                     </Heading>
                     <Paragraph className={Margins.bottom16}>
-                        A history of your previous update sessions with their commit history and plugin changes. Click on a log to expand it and see the details.
+                        {t(
+                            "A history of your previous update sessions with their commit history and plugin changes. Click on a log to expand it and see the details.",
+                            "Önceki güncelleme oturumlarınızın commit geçmişi ve eklenti değişiklikleriyle birlikte bir dökümü. Ayrıntıları görmek için bir kayda tıklayıp genişletin.",
+                            lang
+                        )}
                     </Paragraph>
 
                     <div className="vc-changelog-history-list">
@@ -623,12 +673,13 @@ function ChangelogContent() {
                                 isExpanded={expandedLogs.has(log.id)}
                                 onToggleExpand={() => toggleLogExpanded(log.id)}
                                 onClearLog={logId => {
+                                    const currentLang = getEwogLanguage();
                                     Alerts.show({
-                                        title: "Clear Log",
-                                        body: "Are you sure you would like to clear this log? This can't be undone.",
-                                        confirmText: "Clear Log",
+                                        title: t("Clear Log", "Kaydı Temizle", currentLang),
+                                        body: t("Are you sure you would like to clear this log? This can't be undone.", "Bu kaydı temizlemek istediğinizden emin misiniz? Bu işlem geri alınamaz.", currentLang),
+                                        confirmText: t("Clear Log", "Kaydı Temizle", currentLang),
                                         confirmColor: "danger",
-                                        cancelText: "Cancel",
+                                        cancelText: t("Cancel", "İptal", currentLang),
                                         onConfirm: async () => {
                                             await clearIndividualLog(logId);
                                             await loadChangelogHistory();
@@ -638,7 +689,7 @@ function ChangelogContent() {
                                                 ),
                                             );
                                             showToast({
-                                                text: "Log has been cleared",
+                                                text: t("Log has been cleared", "Kayıt temizlendi", getEwogLanguage()),
                                                 variant: "success",
                                                 position: "bottom"
                                             });

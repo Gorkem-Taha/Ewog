@@ -1,6 +1,7 @@
 import "./UIElements.css";
 
 import { ChatBarButtonMap } from "@api/ChatButtons";
+import { t, useEwogLanguage } from "@api/EwogI18n";
 import { MessagePopoverButtonMap } from "@api/MessagePopover";
 import { SettingsPluginUiElements, useSettings } from "@api/Settings";
 import { Card } from "@components/Card";
@@ -18,15 +19,17 @@ import { Clickable, Modal, openModal } from "@webpack/common";
 const cl = classNameFactory("vc-plugin-ui-elements-");
 
 export function UIElementsButton() {
+    const lang = useEwogLanguage();
+
     return (
         <Clickable onClick={() => openModal(modalProps => <UIElementsModal {...modalProps} />)}>
             <Card className={cl("button")} defaultPadding>
                 <div className={cl("button-description")}>
                     <Paragraph size="md" weight="semibold">
-                        Manage plugin UI elements
+                        {t("Manage plugin UI elements", "Eklenti arayüz öğelerini yönet", lang)}
                     </Paragraph>
                     <Paragraph size="xs">
-                        Allows you to hide buttons you don't like
+                        {t("Allows you to hide buttons you don't like", "İstemediğin butonları gizlemeni sağlar", lang)}
                     </Paragraph>
                 </div>
                 <svg
@@ -47,6 +50,7 @@ function Section(props: {
     settings: SettingsPluginUiElements;
     buttonMap: Map<string, { icon: IconComponent; }>;
 }) {
+    const lang = useEwogLanguage();
     const { buttonMap, description, title, settings } = props;
 
     const switches = Array.from(buttonMap, ([name, { icon }]) => {
@@ -74,7 +78,7 @@ function Section(props: {
             <div className={cl("switches")}>
                 {switches.length === 0 && (
                     <Paragraph weight="medium" className={cl("switches-row")} style={{ color: "var(--text-muted)" }}>
-                        Buttons of enabled plugins will appear here.
+                        {t("Buttons of enabled plugins will appear here.", "Etkin eklentilerin butonları burada görünür.", lang)}
                     </Paragraph>
                 )}
                 {switches}
@@ -84,20 +88,21 @@ function Section(props: {
 }
 
 function UIElementsModal(props: RenderModalProps) {
+    const lang = useEwogLanguage();
     const { uiElements } = useSettings(["uiElements.*"]);
 
     return (
-        <Modal {...props} size="md" title="Manage plugin UI elements">
+        <Modal {...props} size="md" title={t("Manage plugin UI elements", "Eklenti arayüz öğelerini yönet", lang)}>
             <div className={cl("modal-content")}>
                 <Section
-                    title="Chatbar Buttons"
-                    description="These are the buttons on the right side of the chat input bar"
+                    title={t("Chatbar Buttons", "Sohbet Çubuğu Butonları", lang)}
+                    description={t("These are the buttons on the right side of the chat input bar", "Sohbet giriş çubuğunun sağ tarafında yer alan butonlar", lang)}
                     buttonMap={ChatBarButtonMap}
                     settings={uiElements.chatBarButtons}
                 />
                 <Section
-                    title="Message Popover Buttons"
-                    description="These are the floating buttons on the right when you hover over a message"
+                    title={t("Message Popover Buttons", "Mesaj Üzeri Butonlar", lang)}
+                    description={t("These are the floating buttons on the right when you hover over a message", "Bir mesajın üzerine geldiğinde sağda açılan butonlar", lang)}
                     buttonMap={MessagePopoverButtonMap}
                     settings={uiElements.messagePopoverButtons}
                 />

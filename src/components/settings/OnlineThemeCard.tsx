@@ -1,5 +1,6 @@
 import "./AddonCard.css";
 
+import { t, useEwogLanguage } from "@api/EwogI18n";
 import { Badge } from "@components/Badge";
 import { Switch } from "@components/settings";
 import { Text } from "@components/Text";
@@ -47,6 +48,7 @@ export function OnlineThemeCard({
     customName,
     onEditName,
 }: Props) {
+    const lang = useEwogLanguage();
     const titleRef = useRef<HTMLDivElement>(null);
     const titleContainerRef = useRef<HTMLDivElement>(null);
     const { truncated, containerRef } = useTruncatedText(description ? description.toString() : "");
@@ -83,7 +85,7 @@ export function OnlineThemeCard({
                                 )}
                             </div>
                         </div>
-                        {isNew && <Badge text="NEW" variant="danger" />}
+                        {isNew && <Badge text={t("NEW", "YENİ", lang)} variant="danger" />}
                     </Text>
 
                     {!!author && (

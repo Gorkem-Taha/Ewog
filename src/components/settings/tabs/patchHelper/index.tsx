@@ -1,3 +1,4 @@
+import { getEwogLanguage, t, useEwogLanguage } from "@api/EwogI18n";
 import { Button } from "@components/Button";
 import { CodeBlock } from "@components/CodeBlock";
 import { Divider } from "@components/Divider";
@@ -24,14 +25,15 @@ const findCandidates = debounce(function ({ find, setModule, setError }) {
     const len = keys.length;
 
     if (len === 0)
-        setError("No match. Perhaps that module is lazy loaded?");
+        setError(t("No match. Perhaps that module is lazy loaded?", "Eşleşme bulunamadı. Bu modül tembel (lazy) yükleniyor olabilir mi?", getEwogLanguage()));
     else if (len !== 1)
-        setError("Multiple matches. Please refine your filter");
+        setError(t("Multiple matches. Please refine your filter", "Birden fazla eşleşme bulundu. Lütfen filtrenizi daraltın", getEwogLanguage()));
     else
         setModule([keys[0], candidates[keys[0]]]);
 });
 
 function PatchHelper() {
+    const lang = useEwogLanguage();
     const [find, setFind] = useState("");
     const [match, setMatch] = useState("");
     const [replacement, setReplacement] = useState<string | ReplaceFn>("");
@@ -90,13 +92,13 @@ function PatchHelper() {
 
     return (
         <SettingsTab>
-            <Heading className={Margins.top16}>Patch Helper</Heading>
+            <Heading className={Margins.top16}>{t("Patch Helper", "Yama Yardımcısı", lang)}</Heading>
             <Paragraph className={Margins.bottom16}>
-                A developer tool to help you create patches for Ewog plugins.
+                {t("A developer tool to help you create patches for Ewog plugins.", "Ewog eklentileri için yama oluşturmanıza yardımcı olan bir geliştirici aracı.", lang)}
             </Paragraph>
 
-            <Heading className={Margins.bottom8}>Full Patch</Heading>
-            <Paragraph className={Margins.bottom8}>Paste your full JSON patch here to fill out the fields</Paragraph>
+            <Heading className={Margins.bottom8}>{t("Full Patch", "Tam Yama", lang)}</Heading>
+            <Paragraph className={Margins.bottom8}>{t("Paste your full JSON patch here to fill out the fields", "Alanları doldurmak için tam JSON yamanızı buraya yapıştırın", lang)}</Paragraph>
             <FullPatchInput
                 setFind={onFindChange}
                 setParsedFind={setParsedFind}
@@ -105,7 +107,7 @@ function PatchHelper() {
             />
 
             <div className={Margins.top20}>
-                <Heading className={Margins.bottom8}>Find</Heading>
+                <Heading className={Margins.bottom8}>{t("Find", "Bul", lang)}</Heading>
                 <TextInput
                     type="text"
                     value={find}
@@ -114,7 +116,7 @@ function PatchHelper() {
                 />
             </div>
             <div className={Margins.top20}>
-                <Heading className={Margins.bottom8}>Match</Heading>
+                <Heading className={Margins.bottom8}>{t("Match", "Eşleştir", lang)}</Heading>
                 <TextInput
                     type="text"
                     value={match}
@@ -134,7 +136,7 @@ function PatchHelper() {
             {module && (
                 <>
                     <Divider className={Margins.top16 + " " + Margins.bottom16} />
-                    <Span size="md" weight="medium" color="text-strong">Preview</Span>
+                    <Span size="md" weight="medium" color="text-strong">{t("Preview", "Önizleme", lang)}</Span>
                     <PatchPreview
                         module={module}
                         match={match}
@@ -147,16 +149,16 @@ function PatchHelper() {
             {!!(find && match && replacement) && (
                 <>
                     <Divider className={Margins.top16 + " " + Margins.bottom16} />
-                    <Span size="md" weight="medium" color="text-strong">Generated Code</Span>
+                    <Span size="md" weight="medium" color="text-strong">{t("Generated Code", "Oluşturulan Kod", lang)}</Span>
                     <div style={{ width: "100%", marginTop: 8 }}>
                         <CodeBlock lang="js" content={code} />
                     </div>
                     <Flex className={Margins.top8} gap="8px">
                         <Button size="small" onClick={() => copyWithToast(code)}>
-                            Copy to Clipboard
+                            {t("Copy to Clipboard", "Panoya Kopyala", lang)}
                         </Button>
                         <Button size="small" onClick={() => copyWithToast("```ts\n" + code + "\n```")}>
-                            Copy as Codeblock
+                            {t("Copy as Codeblock", "Kod Bloğu Olarak Kopyala", lang)}
                         </Button>
                     </Flex>
                 </>

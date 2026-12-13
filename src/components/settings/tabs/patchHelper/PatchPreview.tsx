@@ -1,3 +1,4 @@
+import { getEwogLanguage, t, useEwogLanguage } from "@api/EwogI18n";
 import { Button } from "@components/Button";
 import { Heading } from "@components/Heading";
 import { Paragraph } from "@components/Paragraph";
@@ -33,6 +34,8 @@ function makeDiff(original: string, patched: string, match: RegExpMatchArray | n
 }
 
 function Match({ matchResult }: { matchResult: RegExpMatchArray | null; }) {
+    const lang = useEwogLanguage();
+
     if (!matchResult)
         return null;
 
@@ -40,12 +43,12 @@ function Match({ matchResult }: { matchResult: RegExpMatchArray | null; }) {
         ? makeCodeblock(matchResult[0], "js")
         : "";
     const groups = matchResult.length > 1
-        ? makeCodeblock(matchResult.slice(1).map((g, i) => `Group ${i + 1}: ${g}`).join("\n"), "yml")
+        ? makeCodeblock(matchResult.slice(1).map((g, i) => t(`Group ${i + 1}: ${g}`, `Grup ${i + 1}: ${g}`, lang)).join("\n"), "yml")
         : "";
 
     return (
         <>
-            <Heading className={Margins.bottom8}>Match</Heading>
+            <Heading className={Margins.bottom8}>{t("Match", "Eşleşme", lang)}</Heading>
             <div style={{ userSelect: "text" }}>{Parser.parse(fullMatch)}</div>
             <div style={{ userSelect: "text" }}>{Parser.parse(groups)}</div>
         </>
@@ -53,6 +56,8 @@ function Match({ matchResult }: { matchResult: RegExpMatchArray | null; }) {
 }
 
 function Diff({ diff }: { diff: Change[] | null; }) {
+    const lang = useEwogLanguage();
+
     if (!diff?.length)
         return null;
 
@@ -75,13 +80,14 @@ function Diff({ diff }: { diff: Change[] | null; }) {
 
     return (
         <>
-            <Heading className={Margins.bottom8}>Diff</Heading>
+            <Heading className={Margins.bottom8}>{t("Diff", "Fark (Diff)", lang)}</Heading>
             {diffLines}
         </>
     );
 }
 
 export function PatchPreview({ module, match, replacement, setReplacementError }: PatchPreviewProps) {
+    const lang = useEwogLanguage();
     const [id, fact] = module;
     const [compileResult, setCompileResult] = useState<[boolean, string]>();
 
@@ -110,7 +116,7 @@ export function PatchPreview({ module, match, replacement, setReplacementError }
 
     return (
         <>
-            <Heading className={Margins.bottom8} style={{ userSelect: "text" }}>Module {id}</Heading>
+            <Heading className={Margins.bottom8} style={{ userSelect: "text" }}>{t(`Module ${id}`, `Modül ${id}`, lang)}</Heading>
 
             <Match matchResult={matchResult} />
             <Diff diff={diff} />
@@ -124,13 +130,13 @@ export function PatchPreview({ module, match, replacement, setReplacementError }
                             const wrappedCode = "0," + (!isArrowFunction ? "function" : "") + patchedCode.slice(patchedCode.indexOf("("));
                             Function(wrappedCode);
 
-                            setCompileResult([true, "Compiled successfully"]);
+                            setCompileResult([true, t("Compiled successfully", "Başarıyla derlendi", getEwogLanguage())]);
                         } catch (err) {
                             setCompileResult([false, (err as Error).message]);
                         }
                     }}
                 >
-                    Compile
+                    {t("Compile", "Derle", lang)}
                 </Button>
             )}
 

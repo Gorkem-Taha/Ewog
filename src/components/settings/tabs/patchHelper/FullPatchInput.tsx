@@ -1,3 +1,4 @@
+import { getEwogLanguage, t } from "@api/EwogI18n";
 import { Paragraph } from "@components/Paragraph";
 import { Patch, ReplaceFn } from "@utils/types";
 import { TextArea, useEffect, useRef, useState } from "@webpack/common";
@@ -27,20 +28,21 @@ export function FullPatchInput({ setFind, setParsedFind, setMatch, setReplacemen
         }
 
         try {
+            const lang = getEwogLanguage();
             let { find, replacement } = (0, eval)(`([${patch}][0])`) as Patch;
 
-            if (!find) throw new Error("No 'find' field");
-            if (!replacement) throw new Error("No 'replacement' field");
+            if (!find) throw new Error(t("No 'find' field", "'find' alanı eksik", lang));
+            if (!replacement) throw new Error(t("No 'replacement' field", "'replacement' alanı eksik", lang));
 
             if (replacement instanceof Array) {
-                if (replacement.length === 0) throw new Error("Invalid replacement");
+                if (replacement.length === 0) throw new Error(t("Invalid replacement", "Geçersiz 'replacement' alanı", lang));
 
                 // Only test the first replacement
                 replacement = replacement[0];
             }
 
-            if (!replacement.match) throw new Error("No 'replacement.match' field");
-            if (replacement.replace == null) throw new Error("No 'replacement.replace' field");
+            if (!replacement.match) throw new Error(t("No 'replacement.match' field", "'replacement.match' alanı eksik", lang));
+            if (replacement.replace == null) throw new Error(t("No 'replacement.replace' field", "'replacement.replace' alanı eksik", lang));
 
             setFind(find instanceof RegExp ? `/${find.source}/` : find);
             setParsedFind(find);

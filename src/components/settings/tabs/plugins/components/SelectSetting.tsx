@@ -16,7 +16,7 @@ export function SelectSetting({ setting, pluginSettings, definedSettings, onChan
         const isValid = setting.isValid?.call(definedSettings, newValue) ?? true;
 
         setState(newValue);
-        setError(resolveError(isValid));
+        setError(resolveError(isValid, lang));
 
         if (isValid === true) {
             onChange(newValue);

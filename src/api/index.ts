@@ -4,6 +4,7 @@ import * as $ChatButtons from "./ChatButtons";
 import * as $Commands from "./Commands";
 import * as $ContextMenu from "./ContextMenu";
 import * as $DataStore from "./DataStore";
+import * as $EwogI18n from "./EwogI18n";
 import * as $HeaderBar from "./HeaderBar";
 import * as $MemberListDecorators from "./MemberListDecorators";
 import * as $MessageAccessories from "./MessageAccessories";
@@ -171,3 +172,8 @@ export const ProfileCollections = $ProfileCollections;
  * An API allowing you to add sections near the 'Member Since' area of user profile panels.
  */
 export const ProfileSections = $ProfileSections;
+
+/**
+ * An API for Ewog display language state and localization helpers.
+ */
+export const EwogI18n = $EwogI18n;

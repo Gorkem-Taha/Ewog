@@ -1,3 +1,4 @@
+import { t, useEwogLanguage } from "@api/EwogI18n";
 import { isSettingDisabled } from "@api/PluginManager";
 import { OptionType, PluginSettingBigIntDef, PluginSettingNumberDef } from "@utils/types";
 import { React, TextInput, useState } from "@webpack/common";
@@ -7,6 +8,8 @@ import { resolveError, SettingProps, SettingsSection, useSettingState } from "./
 const MAX_SAFE_NUMBER = BigInt(Number.MAX_SAFE_INTEGER);
 
 export function NumberSetting({ setting, pluginSettings, definedSettings, id, onChange }: SettingProps<PluginSettingNumberDef | PluginSettingBigIntDef>) {
+    const lang = useEwogLanguage();
+
     function serialize(value: any) {
         if (setting.type === OptionType.BIGINT) return BigInt(value);
         return Number(value);
@@ -19,14 +22,16 @@ export function NumberSetting({ setting, pluginSettings, definedSettings, id, on
         const { min, max } = setting;
         if ((min == null || value >= min) && (max == null || value <= max)) return null;
 
-        if (min != null && max != null) return `Value must be between ${min} and ${max}`;
-        return min != null ? `Value must be at least ${min}` : `Value must be at most ${max}`;
+        if (min != null && max != null) return t(`Value must be between ${min} and ${max}`, `Değer ${min} ile ${max} arasında olmalıdır`, lang);
+        return min != null
+            ? t(`Value must be at least ${min}`, `Değer en az ${min} olmalıdır`, lang)
+            : t(`Value must be at most ${max}`, `Değer en fazla ${max} olmalıdır`, lang);
     }
 
     function handleChange(newValue: any) {
         const isValid = getRangeError(serialize(newValue)) ?? setting.isValid?.call(definedSettings, newValue) ?? true;
 
-        setError(resolveError(isValid));
+        setError(resolveError(isValid, lang));
 
         if (isValid === true) {
             onChange(serialize(newValue));
@@ -44,7 +49,7 @@ export function NumberSetting({ setting, pluginSettings, definedSettings, id, on
             <TextInput
                 type="number"
                 pattern="-?[0-9]+"
-                placeholder={setting.placeholder ?? "Enter a number"}
+                placeholder={setting.placeholder ?? t("Enter a number", "Bir sayı gir", lang)}
                 value={state}
                 onChange={handleChange}
                 disabled={isSettingDisabled(definedSettings, setting)}

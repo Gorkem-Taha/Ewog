@@ -1,5 +1,6 @@
 import "./AddonCard.css";
 
+import { t, useEwogLanguage } from "@api/EwogI18n";
 import { Badge } from "@components/Badge";
 import { Switch } from "@components/Switch";
 import { Text } from "@components/Text";
@@ -25,6 +26,7 @@ interface Props {
 }
 
 export function AddonCard({ disabled, isNew, name, infoButton, footer, author, enabled, setEnabled, description, onMouseEnter, onMouseLeave }: Props) {
+    const lang = useEwogLanguage();
     const titleRef = useRef<HTMLDivElement>(null);
     const titleContainerRef = useRef<HTMLDivElement>(null);
 
@@ -52,7 +54,7 @@ export function AddonCard({ disabled, isNew, name, infoButton, footer, author, e
                                 {name}
                             </div>
                         </div>
-                        {isNew && <Badge text="NEW" variant="danger" />}
+                        {isNew && <Badge text={t("NEW", "YENİ", lang)} variant="danger" />}
                     </Text>
 
                     {!!author && (

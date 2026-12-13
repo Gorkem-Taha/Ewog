@@ -1,5 +1,6 @@
 import "./styles.css";
 
+import { getEwogLanguage, t, useEwogLanguage } from "@api/EwogI18n";
 import { Settings, type ThemeActivationMode, useSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import { Divider } from "@components/Divider";
@@ -33,14 +34,6 @@ enum ThemeFilter {
     Enabled = "enabled",
     Disabled = "disabled"
 }
-
-const filterOptions = [
-    { label: "Show All", value: ThemeFilter.All },
-    { label: "Online Themes", value: ThemeFilter.Online },
-    { label: "Local Themes", value: ThemeFilter.Local },
-    { label: "Enabled", value: ThemeFilter.Enabled },
-    { label: "Disabled", value: ThemeFilter.Disabled }
-];
 
 function inferThemeActivationMode(css: string) {
     let text = css.replace(/^\uFEFF/, "");
@@ -78,6 +71,7 @@ interface UnifiedTheme {
 }
 
 function CspErrorCard() {
+    const lang = useEwogLanguage();
     const errors = useCspErrors();
     const forceUpdate = useForceUpdater();
 
@@ -103,14 +97,18 @@ function CspErrorCard() {
 
     return (
         <ErrorCard className={classes(cl("error-card"), Margins.top16)}>
-            <Heading className={Margins.bottom8}>Blocked Resources</Heading>
+            <Heading className={Margins.bottom8}>{t("Blocked Resources", "Engellenen Kaynaklar", lang)}</Heading>
             <Paragraph className={Margins.bottom8}>
-                Some resources were blocked from disallowed domains. Move them to GitHub or Imgur, or allow trusted domains below.
+                {t(
+                    "Some resources were blocked from disallowed domains. Move them to GitHub or Imgur, or allow trusted domains below.",
+                    "İzin verilmeyen alan adlarından bazı kaynaklar engellendi. Bunları GitHub veya Imgur'a taşıyın ya da aşağıdan güvendiğiniz alan adlarına izin verin.",
+                    lang
+                )}
             </Paragraph>
 
             {allowableHosts.size > 1 && (
                 <Button size="small" className={Margins.bottom8} onClick={() => allowUrls(allowableUrls)}>
-                    Allow All ({allowableHosts.size} domains)
+                    {t(`Allow All (${allowableHosts.size} domains)`, `Tümüne İzin Ver (${allowableHosts.size} alan adı)`, lang)}
                 </Button>
             )}
 
@@ -118,14 +116,15 @@ function CspErrorCard() {
                 <div key={url} className="vc-settings-csp-row">
                     <Link href={url}>{url}</Link>
                     <Button size="small" variant="secondary" onClick={() => allowUrls([url])} disabled={!allowableUrls.includes(url)}>
-                        Allow
+                        {t("Allow", "İzin Ver", lang)}
                     </Button>
                 </div>
             ))}
 
             {errors.some(isImgurHtmlDomain) && (
                 <Paragraph color="text-subtle" className={Margins.top8}>
-                    Imgur links should be direct links like <code>https://i.imgur.com/...</code>
+                    {t("Imgur links should be direct links like ", "Imgur bağlantıları doğrudan şu biçimde olmalıdır: ", lang)}
+                    <code>https://i.imgur.com/...</code>
                 </Paragraph>
             )}
         </ErrorCard>
@@ -133,7 +132,16 @@ function CspErrorCard() {
 }
 
 function ThemesTab() {
+    const lang = useEwogLanguage();
     const settings = useSettings(["themeLinks", "enabledThemeLinks", "enabledThemes", "enableOnlineThemes", "pinnedThemes", "themeActivationModes.*"]);
+
+    const filterOptions = useMemo(() => [
+        { label: t("Show All", "Tümünü Göster", lang), value: ThemeFilter.All },
+        { label: t("Online Themes", "Çevrimiçi Temalar", lang), value: ThemeFilter.Online },
+        { label: t("Local Themes", "Yerel Temalar", lang), value: ThemeFilter.Local },
+        { label: t("Enabled", "Etkin", lang), value: ThemeFilter.Enabled },
+        { label: t("Disabled", "Devre Dışı", lang), value: ThemeFilter.Disabled }
+    ], [lang]);
 
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [currentThemeLink, setCurrentThemeLink] = useState("");
@@ -317,9 +325,9 @@ function ThemesTab() {
             setOnlineThemes(prev =>
                 prev?.map(t => t.link === link ? updatedTheme : t) ?? null
             );
-            showToast({ text: "Theme refreshed!", variant: "success" });
+            showToast({ text: t("Theme refreshed!", "Tema yenilendi!", getEwogLanguage()), variant: "success" });
         } catch {
-            showToast({ text: "Failed to refresh theme", variant: "critical" });
+            showToast({ text: t("Failed to refresh theme", "Tema yenilenemedi", getEwogLanguage()), variant: "critical" });
         }
     }
 
@@ -342,7 +350,7 @@ function ThemesTab() {
                 URL.revokeObjectURL(url);
             }
         } catch {
-            showToast({ text: "Failed to download theme", variant: "critical" });
+            showToast({ text: t("Failed to download theme", "Tema indirilemedi", getEwogLanguage()), variant: "critical" });
         }
     }
 
@@ -425,14 +433,22 @@ function ThemesTab() {
         <SettingsTab>
             <CspErrorCard />
 
-            <Heading className={Margins.top16}>Theme Management</Heading>
+            <Heading className={Margins.top16}>{t("Theme Management", "Tema Yönetimi", lang)}</Heading>
             <Paragraph className={Margins.bottom16}>
-                Customize Discord's appearance with themes. Add local .css files or load themes directly from URLs. Themes with a cog wheel icon have customizable settings you can modify.
+                {t(
+                    "Customize Discord's appearance with themes. Add local .css files or load themes directly from URLs. Themes with a cog wheel icon have customizable settings you can modify.",
+                    "Discord'un görünümünü temalarla özelleştirin. Yerel .css dosyaları ekleyin veya doğrudan URL'lerden tema yükleyin. Dişli simgesine sahip temaların özelleştirilebilir ayarları bulunur.",
+                    lang
+                )}
             </Paragraph>
 
-            <Heading>Quick Actions</Heading>
+            <Heading>{t("Quick Actions", "Hızlı İşlemler", lang)}</Heading>
             <Paragraph className={Margins.bottom16}>
-                Shortcuts for managing your themes. Open your themes folder to add new themes, use QuickCSS for quick style tweaks, or reload themes after making changes.
+                {t(
+                    "Shortcuts for managing your themes. Open your themes folder to add new themes, use QuickCSS for quick style tweaks, or reload themes after making changes.",
+                    "Temalarınızı yönetmek için kısayollar. Yeni temalar eklemek için tema klasörünüzü açın, hızlı stil düzenlemeleri için QuickCSS kullanın veya değişiklik yaptıktan sonra temaları yeniden yükleyin.",
+                    lang
+                )}
             </Paragraph>
 
             <QuickActionsSection
@@ -460,17 +476,25 @@ function ThemesTab() {
 
             <Divider className={Margins.top20} />
 
-            <Heading className={Margins.top20}>Installed Themes</Heading>
+            <Heading className={Margins.top20}>{t("Installed Themes", "Yüklü Temalar", lang)}</Heading>
             <Paragraph className={Margins.bottom8}>
-                Manage your themes here. Local themes load from your themes folder, online themes from URLs. Themes with a cog wheel icon have customizable settings.
+                {t(
+                    "Manage your themes here. Local themes load from your themes folder, online themes from URLs. Themes with a cog wheel icon have customizable settings.",
+                    "Temalarınızı buradan yönetin. Yerel temalar tema klasörünüzden, çevrimiçi temalar URL'lerden yüklenir. Dişli simgesine sahip temaların özelleştirilebilir ayarları bulunur.",
+                    lang
+                )}
             </Paragraph>
             <Paragraph color="text-subtle" className={Margins.bottom16}>
-                {allThemes.length} theme{allThemes.length !== 1 ? "s" : ""} installed ({localCount} local, {onlineCount} online) · {enabledCount} enabled
+                {t(
+                    `${allThemes.length} theme${allThemes.length !== 1 ? "s" : ""} installed (${localCount} local, ${onlineCount} online) · ${enabledCount} enabled`,
+                    `${allThemes.length} tema yüklü (${localCount} yerel, ${onlineCount} çevrimiçi) · ${enabledCount} etkin`,
+                    lang
+                )}
             </Paragraph>
 
             <div className={cl("filter-row")}>
                 <TextInput
-                    placeholder="Search for a theme..."
+                    placeholder={t("Search for a theme...", "Tema ara...", lang)}
                     value={searchQuery}
                     onChange={setSearchQuery}
                 />
@@ -485,12 +509,20 @@ function ThemesTab() {
             </div>
 
             {userThemes === null ? (
-                <Paragraph color="text-muted" className={Margins.top16}>Loading themes...</Paragraph>
+                <Paragraph color="text-muted" className={Margins.top16}>{t("Loading themes...", "Temalar yükleniyor...", lang)}</Paragraph>
             ) : filteredThemes.length === 0 ? (
                 <Paragraph color="text-muted" className={Margins.top16}>
                     {allThemes.length === 0
-                        ? "No themes installed yet. Add theme files to your themes folder or add an online theme above to get started."
-                        : "No themes match your search or filter criteria."
+                        ? t(
+                            "No themes installed yet. Add theme files to your themes folder or add an online theme above to get started.",
+                            "Henüz yüklü tema yok. Başlamak için tema klasörünüze tema dosyaları ekleyin veya yukarıdan çevrimiçi bir tema ekleyin.",
+                            lang
+                        )
+                        : t(
+                            "No themes match your search or filter criteria.",
+                            "Arama veya filtre ölçütlerinizle eşleşen tema bulunamadı.",
+                            lang
+                        )
                     }
                 </Paragraph>
             ) : (
@@ -514,7 +546,7 @@ function ThemesTab() {
                                     onPin={() => togglePinTheme(onlineTheme.link)}
                                     isPinned={settings.pinnedThemes.includes(onlineTheme.link)}
                                     themeLink={onlineTheme.link}
-                                    onCopyUrl={() => copyWithToast(onlineTheme.link, "Theme URL copied!")}
+                                    onCopyUrl={() => copyWithToast(onlineTheme.link, t("Theme URL copied!", "Tema URL'si kopyalandı!", getEwogLanguage()))}
                                     onRefresh={() => refreshOnlineTheme(onlineTheme.link)}
                                     onDownload={() => downloadTheme(onlineTheme.link, onlineTheme.name ?? "theme")}
                                     isLocal={false}
@@ -562,14 +594,20 @@ function ThemesTab() {
 }
 
 function UserscriptThemesTab() {
+    const lang = useEwogLanguage();
+
     return (
         <SettingsTab>
-            <Heading className={Margins.top16}>Themes Not Supported</Heading>
+            <Heading className={Margins.top16}>{t("Themes Not Supported", "Temalar Desteklenmiyor", lang)}</Heading>
             <Paragraph className={Margins.bottom8}>
-                Themes are not available on the Userscript version.
+                {t("Themes are not available on the Userscript version.", "Temalar Userscript sürümünde kullanılamaz.", lang)}
             </Paragraph>
             <Paragraph color="text-subtle">
-                You can install themes using the <Link href={getStylusWebStoreUrl()}>Stylus extension</Link> instead.
+                {lang === "tr" ? (
+                    <>Bunun yerine temaları <Link href={getStylusWebStoreUrl()}>Stylus eklentisi</Link> ile yükleyebilirsiniz.</>
+                ) : (
+                    <>You can install themes using the <Link href={getStylusWebStoreUrl()}>Stylus extension</Link> instead.</>
+                )}
             </Paragraph>
         </SettingsTab>
     );

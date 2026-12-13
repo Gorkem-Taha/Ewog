@@ -1,4 +1,5 @@
 import * as DataStore from "@api/DataStore";
+import { t, useEwogLanguage } from "@api/EwogI18n";
 import { Settings } from "@api/Settings";
 import { Paragraph } from "@components/Paragraph";
 import { openNotificationSettingsModal } from "@components/settings/tabs/ewog/NotificationSettings";
@@ -117,12 +118,14 @@ function NotificationEntry({ data }: { data: PersistentNotificationData; }) {
 }
 
 export function NotificationLog({ log, pending }: { log: PersistentNotificationData[], pending: boolean; }) {
+    const lang = useEwogLanguage();
+
     if (!log.length && !pending)
         return (
             <div>
                 <div className={cl("empty")} />
                 <Paragraph style={{ textAlign: "center" }}>
-                    No notifications yet
+                    {t("No notifications yet", "Henüz bildirim yok", lang)}
                 </Paragraph>
             </div>
         );
@@ -140,28 +143,33 @@ export function NotificationLog({ log, pending }: { log: PersistentNotificationD
 }
 
 function LogModal(props: RenderModalProps) {
+    const lang = useEwogLanguage();
     const [log, pending] = useLogs();
 
     return (
         <Modal
             {...props}
             size="xl"
-            title="Notification Log"
+            title={t("Notification Log", "Bildirim Günlüğü", lang)}
             actions={[
                 {
-                    text: "Notification Settings",
+                    text: t("Notification Settings", "Bildirim Ayarları", lang),
                     variant: "primary",
                     onClick: openNotificationSettingsModal
                 },
                 {
-                    text: "Clear Notification Log",
+                    text: t("Clear Notification Log", "Bildirim Günlüğünü Temizle", lang),
                     variant: "critical-primary",
                     disabled: !log.length,
                     onClick() {
                         confirmAction({
-                            title: "Are you sure?",
-                            subtitle: `This will permanently remove ${log.length} notification${log.length === 1 ? "" : "s"}. This action cannot be undone.`,
-                            confirmText: "Do it!",
+                            title: t("Are you sure?", "Emin misin?", lang),
+                            subtitle: t(
+                                `This will permanently remove ${log.length} notification${log.length === 1 ? "" : "s"}. This action cannot be undone.`,
+                                `Bu işlem ${log.length} bildirimi kalıcı olarak silecek. Bu işlem geri alınamaz.`,
+                                lang
+                            ),
+                            confirmText: t("Do it!", "Temizle", lang),
                             async onConfirm() {
                                 await DataStore.set(KEY, []);
                                 signals.forEach(x => x());

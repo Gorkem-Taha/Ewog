@@ -1,7 +1,7 @@
 import "./styles.css";
 
 import * as DataStore from "@api/DataStore";
-import { getLocalizedPluginDescription, getLocalizedPluginTitle, getPluginLocale } from "@api/EwogI18n";
+import { type EwogLanguage, getEwogLanguage, getLocalizedPluginDescription, getLocalizedPluginTitle, getPluginLocale, t, useEwogLanguage } from "@api/EwogI18n";
 import { isPluginEnabled, pluginRequiresRestart, startDependenciesRecursive, startPlugin, stopPlugin } from "@api/PluginManager";
 import { useSettings } from "@api/Settings";
 import { Button } from "@components/Button";
@@ -28,7 +28,7 @@ import { JSX } from "react";
 import Plugins, { ExcludedPlugins, PluginMeta } from "~plugins";
 
 import { PluginCard } from "./PluginCard";
-import { openWarningModal } from "./PluginModal";
+import { getLocalizedPluginTag, openWarningModal } from "./PluginModal";
 import { StockPluginsCard, UserPluginsCard } from "./PluginStatCards";
 import { CORE_UI_PLUGIN_NAMES } from "./protectedPlugins";
 import { UIElementsButton } from "./UIElements";
@@ -45,23 +45,25 @@ function showErrorToast(message: string) {
 }
 
 function ReloadRequiredCard({ required, enabledPlugins, openWarningModal, resetCheckAndDo }) {
+    const lang = useEwogLanguage();
+
     return (
         <Card className={classes(cl("info-card"), required && "vc-warning-card")}>
             {required ? (
                 <>
-                    <Heading tag="h4">Restart required!</Heading>
+                    <Heading tag="h4">{t("Restart required!", "Yeniden başlatma gerekli!", lang)}</Heading>
                     <Paragraph className={cl("dep-text")}>
-                        Restart now to apply new plugins and their settings
+                        {t("Restart now to apply new plugins and their settings", "Yeni eklentileri ve ayarlarını uygulamak için şimdi yeniden başlat", lang)}
                     </Paragraph>
                     <Button variant="primary" className={cl("restart-button")} onClick={() => location.reload()}>
-                        Restart
+                        {t("Restart", "Yeniden Başlat", lang)}
                     </Button>
                 </>
             ) : (
                 <>
-                    <Heading tag="h4">Plugin Management</Heading>
-                    <Paragraph>Press the cog wheel or info icon to get more info on a plugin</Paragraph>
-                    <Paragraph>Plugins with a cog wheel have settings you can modify!</Paragraph>
+                    <Heading tag="h4">{t("Plugin Management", "Eklenti Yönetimi", lang)}</Heading>
+                    <Paragraph>{t("Press the cog wheel or info icon to get more info on a plugin", "Bir eklenti hakkında daha fazla bilgi almak için dişli veya bilgi simgesine tıkla", lang)}</Paragraph>
+                    <Paragraph>{t("Plugins with a cog wheel have settings you can modify!", "Dişli simgesi bulunan eklentilerin düzenlenebilir ayarları vardır!", lang)}</Paragraph>
                 </>
             )}
             {enabledPlugins.length > 0 && !required && (
@@ -73,7 +75,7 @@ function ReloadRequiredCard({ required, enabledPlugins, openWarningModal, resetC
                         return openWarningModal(null, undefined, false, enabledPlugins.length, resetCheckAndDo);
                     }}
                 >
-                    Disable All Plugins
+                    {t("Disable All Plugins", "Tüm Eklentileri Kapat", lang)}
                 </Button>
             )}
         </Card>
@@ -102,7 +104,22 @@ export const ExcludedReasons: Record<PluginTarget, string> = {
     browser: "Web Browser version of Ewog"
 };
 
+const EXCLUDED_REASONS_TR: Record<PluginTarget, string> = {
+    desktop: "Discord Masaüstü uygulaması veya Vesktop/EwogDesktop",
+    discordDesktop: "Discord Masaüstü uygulaması",
+    vesktop: "Vesktop/EwogDesktop uygulamaları",
+    ewogdesktop: "Vesktop/EwogDesktop uygulamaları",
+    web: "Vesktop/EwogDesktop uygulamaları ve Discord Web",
+    dev: "Ewog geliştirici sürümü",
+    browser: "Ewog tarayıcı sürümü"
+};
+
+function getExcludedReason(reason: PluginTarget, lang: EwogLanguage): string {
+    return t(ExcludedReasons[reason], EXCLUDED_REASONS_TR[reason], lang);
+}
+
 function ExcludedPluginsList({ search }: { search: string; }) {
+    const lang = useEwogLanguage();
     const matchingExcludedPlugins = search
         ? Object.entries(ExcludedPlugins)
             .filter(([name]) => name.toLowerCase().includes(search))
@@ -112,22 +129,26 @@ function ExcludedPluginsList({ search }: { search: string; }) {
         <Paragraph className={Margins.top16}>
             {matchingExcludedPlugins.length
                 ? <>
-                    <Paragraph>Are you looking for:</Paragraph>
+                    <Paragraph>{t("Are you looking for:", "Şunu mu arıyorsun:", lang)}</Paragraph>
                     <ul>
                         {matchingExcludedPlugins.map(([name, reason]) => (
                             <li key={name}>
-                                <b>{name}</b>: Only available on the {ExcludedReasons[reason]}
+                                {lang === "tr"
+                                    ? <><b>{name}</b>: Yalnızca {getExcludedReason(reason, lang)} üzerinde kullanılabilir</>
+                                    : <><b>{name}</b>: Only available on the {getExcludedReason(reason, lang)}</>
+                                }
                             </li>
                         ))}
                     </ul>
                 </>
-                : "No plugins meet the search criteria."
+                : t("No plugins meet the search criteria.", "Arama kriterlerine uyan eklenti bulunamadı.", lang)
             }
         </Paragraph>
     );
 }
 
 export default function PluginSettings() {
+    const lang = useEwogLanguage();
     const settings = useSettings();
     const changeRef = useRef<ChangeList<string>>(null);
     const changes = changeRef.current ??= new ChangeList<string>();
@@ -136,6 +157,7 @@ export default function PluginSettings() {
         return () => {
             if (!changes.hasChanges) return;
 
+            const activeLang = getEwogLanguage();
             const allChanges = [...changes.getChanges()];
             const pluginNames = [...new Set(allChanges.map(s => s.split(":")[0]))];
             const maxDisplay = 15;
@@ -144,15 +166,15 @@ export default function PluginSettings() {
 
             promptToRestart("reload", {
                 children: <>
-                    <p>The following plugins require a restart:</p>
+                    <p>{t("The following plugins require a restart:", "Aşağıdaki eklentiler için yeniden başlatma gerekiyor:", activeLang)}</p>
                     <div>
                         {displayed.map((s, i) => (
                             <React.Fragment key={i}>
                                 {i > 0 && ", "}
-                                {Parser.parse("`" + s + "`")}
+                                {Parser.parse("`" + getLocalizedPluginTitle(s, activeLang) + "`")}
                             </React.Fragment>
                         ))}
-                        {remainingCount > 0 && <span> and {remainingCount} more</span>}
+                        {remainingCount > 0 && <span>{t(` and ${remainingCount} more`, ` ve ${remainingCount} eklenti daha`, activeLang)}</span>}
                     </div>
                 </>
             });
@@ -269,7 +291,7 @@ export default function PluginSettings() {
 
             if (isRequired) {
                 const tooltipText = p.required || !depMap[p.name]
-                    ? "This plugin is required for Ewog to function."
+                    ? t("This plugin is required for Ewog to function.", "Bu eklenti Ewog'un çalışması için gereklidir.", lang)
                     : <PluginDependencyList deps={depMap[p.name]?.filter(d => settings.plugins[d].enabled)} />;
 
                 requiredPlugins.push(
@@ -298,9 +320,10 @@ export default function PluginSettings() {
             }
         }
         return { plugins, requiredPlugins };
-    }, [sortedPlugins, searchValue, newPluginsSet, depMap, settings.plugins, pluginFilter, handleRestartNeeded]);
+    }, [sortedPlugins, searchValue, newPluginsSet, depMap, settings.plugins, pluginFilter, handleRestartNeeded, lang]);
 
     function resetCheckAndDo() {
+        const activeLang = getEwogLanguage();
         let restartNeeded = false;
 
         for (const plugin of enabledPlugins) {
@@ -317,7 +340,8 @@ export default function PluginSettings() {
 
             if (!result) {
                 logger.error(`Error while stopping plugin ${plugin}`);
-                showErrorToast(`Error while stopping plugin ${plugin}`);
+                const localizedName = getLocalizedPluginTitle(plugin, activeLang);
+                showErrorToast(t(`Error while stopping plugin ${localizedName}`, `${localizedName} eklentisi durdurulurken hata oluştu`, activeLang));
                 continue;
             }
 
@@ -326,15 +350,15 @@ export default function PluginSettings() {
 
         if (restartNeeded) {
             Alerts.show({
-                title: "Restart Required",
+                title: t("Restart Required", "Yeniden Başlatma Gerekli", activeLang),
                 body: (
                     <>
-                        <p style={{ textAlign: "center" }}>Some plugins require a restart to fully disable.</p>
-                        <p style={{ textAlign: "center" }}>Would you like to restart now?</p>
+                        <p style={{ textAlign: "center" }}>{t("Some plugins require a restart to fully disable.", "Bazı eklentilerin tamamen kapanması için yeniden başlatma gerekiyor.", activeLang)}</p>
+                        <p style={{ textAlign: "center" }}>{t("Would you like to restart now?", "Şimdi yeniden başlatmak ister misin?", activeLang)}</p>
                     </>
                 ),
-                confirmText: "Restart Now",
-                cancelText: "Later",
+                confirmText: t("Restart Now", "Şimdi Yeniden Başlat", activeLang),
+                cancelText: t("Later", "Sonra", activeLang),
                 onConfirm: () => location.reload()
             });
         }
@@ -391,13 +415,20 @@ export default function PluginSettings() {
             }
         }
         if (restored > 0) {
+            const activeLang = getEwogLanguage();
             showToast({
-                text: `${restored} temel Ewog arayüz eklentisi geri yüklendi.`,
+                text: t(
+                    `Restored ${restored} core Ewog UI plugin${restored === 1 ? "" : "s"}.`,
+                    `${restored} temel Ewog arayüz eklentisi geri yüklendi.`,
+                    activeLang
+                ),
                 variant: "success",
                 position: "bottom"
             });
         }
     };
+
+    const disabledCoreUiNames = disabledCoreUi.map(name => getLocalizedPluginTitle(name, lang)).join(", ");
 
     return (
         <SettingsTab>
@@ -405,12 +436,16 @@ export default function PluginSettings() {
 
             {disabledCoreUi.length > 0 && (
                 <Card className={classes(cl("info-card"), "vc-warning-card", Margins.top16)}>
-                    <Heading tag="h4">Temel Ewog arayüz eklentileri kapalı</Heading>
+                    <Heading tag="h4">{t("Core Ewog UI plugins are disabled", "Temel Ewog arayüz eklentileri kapalı", lang)}</Heading>
                     <Paragraph className={cl("dep-text")}>
-                        {disabledCoreUi.join(", ")} kapalı olduğu için Ewog arayüzü eksik veya bozuk görünebilir.
+                        {t(
+                            `The Ewog UI may appear incomplete or broken because ${disabledCoreUiNames} ${disabledCoreUi.length === 1 ? "is" : "are"} disabled.`,
+                            `${disabledCoreUiNames} kapalı olduğu için Ewog arayüzü eksik veya bozuk görünebilir.`,
+                            lang
+                        )}
                     </Paragraph>
                     <Button variant="primary" className={cl("restart-button")} onClick={restoreCoreUi}>
-                        Temel Arayüzü Geri Yükle
+                        {t("Restore Core UI", "Temel Arayüzü Geri Yükle", lang)}
                     </Button>
                 </Card>
             )}
@@ -431,13 +466,13 @@ export default function PluginSettings() {
             </div>
 
             <Heading tag="h4" className={classes(Margins.top20, Margins.bottom8)}>
-                Filters
+                {t("Filters", "Filtreler", lang)}
             </Heading>
 
             <ErrorBoundary noop>
                 <TextInput
                     inputClassName={cl("filter-control")}
-                    placeholder="Search for a plugin..."
+                    placeholder={t("Search for a plugin...", "Eklenti ara...", lang)}
                     value={searchValue.value}
                     onChange={onSearch}
                     autoFocus
@@ -448,34 +483,34 @@ export default function PluginSettings() {
                 <div className={classes(Margins.bottom20, Margins.top8, cl("filter-controls"))}>
                     <Select
                         options={[
-                            { label: "Show All", value: SearchStatus.ALL, default: true },
-                            { label: "Show Favorites", value: SearchStatus.FAVORITES },
-                            { label: "Show Enabled", value: SearchStatus.ENABLED },
-                            { label: "Show Disabled", value: SearchStatus.DISABLED },
-                            { label: "Show Ewog", value: SearchStatus.EWOG },
-                            { label: "Show Stock", value: SearchStatus.STOCK },
-                            { label: "Show New", value: SearchStatus.NEW },
-                            hasUserPlugins && { label: "Show UserPlugins", value: SearchStatus.USER_PLUGINS },
-                            { label: "Show API Plugins", value: SearchStatus.API_PLUGINS },
+                            { label: t("Show All", "Tümünü Göster", lang), value: SearchStatus.ALL, default: true },
+                            { label: t("Show Favorites", "Favorileri Göster", lang), value: SearchStatus.FAVORITES },
+                            { label: t("Show Enabled", "Etkin Olanları Göster", lang), value: SearchStatus.ENABLED },
+                            { label: t("Show Disabled", "Devre Dışı Olanları Göster", lang), value: SearchStatus.DISABLED },
+                            { label: t("Show Ewog", "Ewog Eklentilerini Göster", lang), value: SearchStatus.EWOG },
+                            { label: t("Show Stock", "Yerleşik Eklentileri Göster", lang), value: SearchStatus.STOCK },
+                            { label: t("Show New", "Yenileri Göster", lang), value: SearchStatus.NEW },
+                            hasUserPlugins && { label: t("Show UserPlugins", "Kullanıcı Eklentilerini Göster", lang), value: SearchStatus.USER_PLUGINS },
+                            { label: t("Show API Plugins", "API Eklentilerini Göster", lang), value: SearchStatus.API_PLUGINS },
                         ].filter(isTruthy)}
                         serialize={String}
                         select={status => setSearchValue(prev => ({ ...prev, status }))}
                         isSelected={v => v === searchValue.status}
                         closeOnSelect={true}
-                        placeholder="Filter by Type"
+                        placeholder={t("Filter by Type", "Türe Göre Filtrele", lang)}
                     />
                     <SearchableSelect
-                        options={PluginTags.map(tag => ({ label: tag, value: tag }))}
+                        options={PluginTags.map(tag => ({ label: getLocalizedPluginTag(tag, lang), value: tag }))}
                         value={searchValue.tags}
                         onChange={tags => setSearchValue(prev => ({ ...prev, tags }))}
                         closeOnSelect={false}
-                        placeholder="Filter by Tags"
+                        placeholder={t("Filter by Tags", "Etiketlere Göre Filtrele", lang)}
                         multi
                     />
                 </div>
             </ErrorBoundary>
 
-            <Heading tag="h4" className={Margins.top20}>Plugins</Heading>
+            <Heading tag="h4" className={Margins.top20}>{t("Plugins", "Eklentiler", lang)}</Heading>
 
             {plugins.length || requiredPlugins.length
                 ? (
@@ -483,7 +518,7 @@ export default function PluginSettings() {
                         <div className={cl("grid")}>
                             {visiblePlugins.length
                                 ? visiblePlugins
-                                : <Paragraph>No plugins meet the search criteria.</Paragraph>
+                                : <Paragraph>{t("No plugins meet the search criteria.", "Arama kriterlerine uyan eklenti bulunamadı.", lang)}</Paragraph>
                             }
                         </div>
                         {visibleCount < plugins.length && (
@@ -497,13 +532,13 @@ export default function PluginSettings() {
             <Divider className={Margins.top20} />
 
             <Heading tag="h4" className={classes(Margins.top20, Margins.bottom8)}>
-                Required Plugins
+                {t("Required Plugins", "Gerekli Eklentiler", lang)}
             </Heading>
 
             <div className={cl("grid")}>
                 {requiredPlugins.length
                     ? requiredPlugins
-                    : <Paragraph>No plugins meet the search criteria.</Paragraph>
+                    : <Paragraph>{t("No plugins meet the search criteria.", "Arama kriterlerine uyan eklenti bulunamadı.", lang)}</Paragraph>
                 }
             </div>
         </SettingsTab >
@@ -511,10 +546,12 @@ export default function PluginSettings() {
 }
 
 export function PluginDependencyList({ deps }: { deps: string[]; }) {
+    const lang = useEwogLanguage();
+
     return (
         <>
-            <Paragraph>This plugin is required by:</Paragraph>
-            {deps.map((dep: string) => <Paragraph key={dep} className={cl("dep-text")}>{dep}</Paragraph>)}
+            <Paragraph>{t("This plugin is required by:", "Bu eklenti şu eklentiler tarafından gereklidir:", lang)}</Paragraph>
+            {deps.map((dep: string) => <Paragraph key={dep} className={cl("dep-text")}>{getLocalizedPluginTitle(dep, lang)}</Paragraph>)}
         </>
     );
 }

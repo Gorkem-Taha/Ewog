@@ -1,3 +1,4 @@
+import { t, useEwogLanguage } from "@api/EwogI18n";
 import { FolderIcon, PaintbrushIcon, PlusIcon, RestartIcon } from "@components/Icons";
 import { QuickAction, QuickActionCard } from "@components/settings";
 import { findLazy } from "@webpack";
@@ -20,13 +21,15 @@ export interface QuickActionsSectionProps {
 }
 
 export function QuickActionsSection({ fileInputRef, onFileUpload, refreshLocalThemes }: QuickActionsSectionProps) {
+    const lang = useEwogLanguage();
+
     return (
         <QuickActionCard>
             {IS_WEB ? (
                 <QuickAction
                     text={
                         <span style={{ position: "relative" }}>
-                            Upload Theme
+                            {t("Upload Theme", "Tema Yükle", lang)}
                             <FileInput
                                 ref={fileInputRef}
                                 onChange={onFileUpload}
@@ -39,18 +42,18 @@ export function QuickActionsSection({ fileInputRef, onFileUpload, refreshLocalTh
                 />
             ) : (
                 <QuickAction
-                    text="Open Themes Folder"
+                    text={t("Open Themes Folder", "Tema Klasörünü Aç", lang)}
                     action={() => EwogNative.themes.openFolder()}
                     Icon={FolderIcon}
                 />
             )}
             <QuickAction
-                text="Load missing Themes"
+                text={t("Load missing Themes", "Eksik Temaları Yükle", lang)}
                 action={refreshLocalThemes}
                 Icon={RestartIcon}
             />
             <QuickAction
-                text="Edit QuickCSS"
+                text={t("Edit QuickCSS", "QuickCSS Düzenle", lang)}
                 action={() => EwogNative.quickCss.openEditor()}
                 Icon={PaintbrushIcon}
             />

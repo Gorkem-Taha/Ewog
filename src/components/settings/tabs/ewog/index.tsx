@@ -1,6 +1,6 @@
 import "./EwogTab.css";
 
-import { type EwogLanguage, setEwogLanguage, t, useEwogLanguage } from "@api/EwogI18n";
+import { type EwogLanguage, getLocalizedSettingDescription, setEwogLanguage, t, useEwogLanguage } from "@api/EwogI18n";
 import { openNotificationLogModal } from "@api/Notifications/notificationLog";
 import { useSettings } from "@api/Settings";
 import { Divider } from "@components/Divider";
@@ -30,14 +30,15 @@ type KeysOfType<Object, Type> = {
 }[keyof Object];
 
 function Switches() {
+    const lang = useEwogLanguage();
     const settings = useSettings(["useQuickCss", "enableReactDevtools", "mainWindowFrameless", "frameless", "nativeTitleBar", "noRoundCorners", "transparent", "winCtrlQ", "disableMinSize"]);
     const { disableAnalytics } = NoTrack.settings.use(["disableAnalytics"]);
 
     const Switches = [
         {
             key: "useQuickCss",
-            title: "Enable Custom CSS",
-            description: "Apply your configured QuickCSS"
+            title: t("Enable Custom CSS", "Özel CSS'i Etkinleştir", lang),
+            description: t("Apply your configured QuickCSS", "Yapılandırdığın QuickCSS stillerini uygula.", lang)
         },
         {
             value: disableAnalytics,
@@ -46,61 +47,109 @@ function Switches() {
             },
             reactKey: "NoTrack::disableAnalytics",
             key: null!,
-            title: "Block Discord Analytics",
-            description: NoTrack.settings.def.disableAnalytics.description,
+            title: t("Block Discord Analytics", "Discord Analitiklerini Engelle", lang),
+            description: getLocalizedSettingDescription("NoTrack", "disableAnalytics", NoTrack.settings.def.disableAnalytics.description, lang),
             restartRequired: NoTrack.settings.def.disableAnalytics.restartNeeded,
         },
         (!IS_WEB && !IS_DISCORD_DESKTOP || !IS_WINDOWS) && {
             key: "mainWindowFrameless",
-            title: "Disable the Main Window Frame",
-            description: "Remove the native window frame for a cleaner look. You can still move the window by dragging the title bar area.",
+            title: t("Disable the Main Window Frame", "Ana Pencere Çerçevesini Kaldır", lang),
+            description: t(
+                "Remove the native window frame for a cleaner look. You can still move the window by dragging the title bar area.",
+                "Daha sade bir görünüm için yerel pencere çerçevesini kaldır. Başlık çubuğu alanını sürükleyerek pencereyi taşımaya devam edebilirsin.",
+                lang
+            ),
             restartRequired: true,
         },
         !IS_WEB && (!IS_DISCORD_DESKTOP || !IS_WINDOWS
             ? {
                 key: "frameless",
-                title: "Disable All Window Frames",
-                description: "Remove the native window frame for a cleaner look. You can still move the window by dragging the title bar area.",
+                title: t("Disable All Window Frames", "Tüm Pencere Çerçevelerini Kaldır", lang),
+                description: t(
+                    "Remove the native window frame for a cleaner look. You can still move the window by dragging the title bar area.",
+                    "Daha sade bir görünüm için yerel pencere çerçevesini kaldır. Başlık çubuğu alanını sürükleyerek pencereyi taşımaya devam edebilirsin.",
+                    lang
+                ),
                 restartRequired: true,
             }
             : {
                 key: "nativeTitleBar",
-                title: "Use Windows' native title bar instead of Discord's custom one",
-                description: "Replace Discord's custom title bar with the standard Windows title bar. This may improve compatibility with some window management tools.",
+                title: t(
+                    "Use Windows' native title bar instead of Discord's custom one",
+                    "Discord'un özel başlık çubuğu yerine yerel Windows başlık çubuğunu kullan",
+                    lang
+                ),
+                description: t(
+                    "Replace Discord's custom title bar with the standard Windows title bar. This may improve compatibility with some window management tools.",
+                    "Discord'un özel başlık çubuğunu standart Windows başlık çubuğuyla değiştir. Bazı pencere yönetimi araçlarıyla uyumluluğu artırabilir.",
+                    lang
+                ),
                 restartRequired: true,
             }
         ),
         IS_DISCORD_DESKTOP && {
             key: "noRoundCorners",
-            title: "Disable Rounded Window Corners",
-            description: "Makes the corners of the Discord window squared instead of rounded.",
+            title: t("Disable Rounded Window Corners", "Yuvarlatılmış Pencere Köşelerini Kapat", lang),
+            description: t(
+                "Makes the corners of the Discord window squared instead of rounded.",
+                "Discord penceresinin köşelerini yuvarlatılmış yerine keskin (kare) yapar.",
+                lang
+            ),
             restartRequired: true
         },
         !IS_WEB && {
             key: "transparent",
-            title: "Enable Window Transparency",
-            description: "Make the Discord window transparent. A theme that supports transparency is required or this will do nothing.",
+            title: t("Enable Window Transparency", "Pencere Saydamlığını Etkinleştir", lang),
+            description: t(
+                "Make the Discord window transparent. A theme that supports transparency is required or this will do nothing.",
+                "Discord penceresini saydam yap. Bunun çalışması için saydamlık destekleyen bir tema gerekir, aksi halde etkisi olmaz.",
+                lang
+            ),
             restartRequired: true,
             warning: IS_WINDOWS
-                ? "This will stop the window from being resizable and prevents you from snapping the window to screen edges."
-                : "This will stop the window from being resizable.",
+                ? t(
+                    "This will stop the window from being resizable and prevents you from snapping the window to screen edges.",
+                    "Bu ayar pencerenin yeniden boyutlandırılmasını ve ekran kenarlarına yaslanmasını engeller.",
+                    lang
+                )
+                : t(
+                    "This will stop the window from being resizable.",
+                    "Bu ayar pencerenin yeniden boyutlandırılmasını engeller.",
+                    lang
+                ),
         },
         IS_DISCORD_DESKTOP && {
             key: "disableMinSize",
-            title: "Disable Minimum Window Size",
-            description: "Allows you to resize the window to any size, even smaller than Discord's minimum size",
+            title: t("Disable Minimum Window Size", "Minimum Pencere Boyutunu Kaldır", lang),
+            description: t(
+                "Allows you to resize the window to any size, even smaller than Discord's minimum size",
+                "Pencereyi Discord'un minimum boyutundan daha küçük boyutlara bile küçültmene izin verir.",
+                lang
+            ),
             restartRequired: true
         },
         !IS_WEB && IS_WINDOWS && {
             key: "winCtrlQ",
-            title: "Register Ctrl+Q as shortcut to close Discord",
-            description: "Add Ctrl+Q as a keyboard shortcut to close Discord. This provides an alternative to Alt+F4 for quickly closing the application.",
+            title: t(
+                "Register Ctrl+Q as shortcut to close Discord",
+                "Discord'u kapatmak için Ctrl+Q kısayolunu ekle",
+                lang
+            ),
+            description: t(
+                "Add Ctrl+Q as a keyboard shortcut to close Discord. This provides an alternative to Alt+F4 for quickly closing the application.",
+                "Discord'u hızlıca kapatmak için Alt+F4'e alternatif olarak Ctrl+Q klavye kısayolunu ekler.",
+                lang
+            ),
             restartRequired: true,
         },
         !IS_WEB && {
             key: "enableReactDevtools",
-            title: "Enable React Developer Tools",
-            description: "Mainly useful for plugin developers. Ignore this if you don't know what it is",
+            title: t("Enable React Developer Tools", "React Geliştirici Araçlarını Etkinleştir", lang),
+            description: t(
+                "Mainly useful for plugin developers. Ignore this if you don't know what it is",
+                "Temel olarak eklenti geliştiricileri içindir. Ne olduğunu bilmiyorsan kapalı bırakabilirsin.",
+                lang
+            ),
             restartRequired: true
         },
     ] satisfies Array<false | {
@@ -234,7 +283,7 @@ function EwogSettings() {
                 />
                 {IS_DEV && <QuickAction
                     Icon={PaintbrushIcon}
-                    text="Open Component Playground"
+                    text={t("Open Component Playground", "Bileşen Deneme Alanını Aç", lang)}
                     action={() => openPlayground()}
                 />}
             </QuickActionCard>
