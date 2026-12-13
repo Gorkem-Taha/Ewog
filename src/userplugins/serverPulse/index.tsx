@@ -3,6 +3,7 @@ import "./style.css";
 import type { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { t } from "@api/EwogI18n";
 import type { Guild } from "@ewog/discord-types";
+import { isHiddenGuild } from "@userplugins/privacyLock/state";
 import { ROUTE } from "@userplugins/reportsHub/store";
 import { requestInboxView } from "@userplugins/reportsHub/viewMeta";
 import { EwogDevs } from "@utils/constants";
@@ -12,7 +13,7 @@ import { Menu, NavigationRouter, React } from "@webpack/common";
 export { ServerPulseView } from "./ServerPulseView";
 
 const guildContextMenu: NavContextMenuPatchCallback = (children, { guild }: { guild?: Guild; }) => {
-    if (!guild) return;
+    if (!guild || isHiddenGuild(guild.id)) return;
     children.push(
         <Menu.MenuItem
             id="vc-serverpulse-open"

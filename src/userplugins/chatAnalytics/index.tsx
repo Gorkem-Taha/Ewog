@@ -4,6 +4,7 @@ import type { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { t } from "@api/EwogI18n";
 import type { Channel, User } from "@ewog/discord-types";
 import { ChannelType } from "@ewog/discord-types/enums";
+import { isHiddenChannel, isHiddenGuild, isHiddenUser } from "@userplugins/privacyLock/state";
 import { ROUTE } from "@userplugins/reportsHub/store";
 import { requestInboxView } from "@userplugins/reportsHub/viewMeta";
 import { EwogDevs } from "@utils/constants";
@@ -35,14 +36,29 @@ function buildMenuItem(channelId: string) {
     );
 }
 
+function isConcealedChannel(channel: Channel): boolean {
+    if (isHiddenChannel(channel.id) || isHiddenGuild(channel.guild_id)) return true;
+    if (channel.type === ChannelType.DM) {
+        const recipientId = channel.getRecipientId();
+        if (recipientId && isHiddenUser(recipientId)) return true;
+    } else if (channel.type === ChannelType.GROUP_DM) {
+        if ((channel.recipients ?? []).some(uid => isHiddenUser(uid))) return true;
+    }
+    return false;
+}
+
 const channelContextMenu: NavContextMenuPatchCallback = (children, { channel }: { channel?: Channel; }) => {
-    if (!isAnalyzableChannel(channel)) return;
+    if (!isAnalyzableChannel(channel) || isConcealedChannel(channel)) return;
     children.push(buildMenuItem(channel.id));
 };
 
 const userContextMenu: NavContextMenuPatchCallback = (children, { user, channel }: { user?: User; channel?: Channel; }) => {
+    if (user && isHiddenUser(user.id)) return;
+    if (channel && isHiddenGuild(channel.guild_id)) return;
     const dmId = channel?.isDM() ? channel.id : (user ? ChannelStore.getDMFromUserId(user.id) : undefined);
-    if (!dmId) return;
+    if (!dmId || isHiddenChannel(dmId)) return;
+    const dmChannel = channel?.isDM() ? channel : ChannelStore.getBasicChannel(dmId);
+    if (dmChannel && isConcealedChannel(dmChannel)) return;
     children.push(buildMenuItem(dmId));
 };
 

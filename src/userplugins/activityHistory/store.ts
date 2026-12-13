@@ -88,6 +88,15 @@ export const useActivityHistoryStore: ActivityHistoryStoreHook = proxyLazy(() =>
 let loadPromise: Promise<void> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let dirty = false;
+let liveSyncHandler: (() => void) | null = null;
+
+export function setLiveSyncHandler(handler: (() => void) | null): void {
+    liveSyncHandler = handler;
+}
+
+export function triggerLiveSync(): void {
+    liveSyncHandler?.();
+}
 
 function pad2(n: number): string {
     return String(n).padStart(2, "0");
@@ -285,6 +294,10 @@ export async function flushPendingSave(): Promise<void> {
         clearTimeout(saveTimer);
         saveTimer = null;
     }
+    if (loadPromise) {
+        await loadPromise;
+    }
+    if (!useActivityHistoryStore.getState().loaded) return;
     if (!dirty) return;
     dirty = false;
     try {
@@ -303,8 +316,10 @@ export function loadActivityHistory(): Promise<void> {
     loadPromise = (async () => {
         try {
             const raw = await DataStore.get<unknown>(STORAGE_KEY);
+            if (useActivityHistoryStore.getState().loaded) return;
             const persisted = sanitizeData(raw);
             const current = useActivityHistoryStore.getState().data;
+            const hadInMemoryData = Object.keys(current.days).length > 0;
             const merged = mergeHistoryData(persisted, current);
             pruneOldDays(merged, Date.now());
             useActivityHistoryStore.setState({
@@ -312,6 +327,9 @@ export function loadActivityHistory(): Promise<void> {
                 loaded: true,
                 revision: useActivityHistoryStore.getState().revision + 1
             });
+            if (hadInMemoryData) {
+                scheduleSave();
+            }
         } catch (err) {
             logger.warn("Failed to load activity history", err);
             useActivityHistoryStore.setState({ loaded: true });
@@ -640,7 +658,8 @@ function weightOfArtist(plays: number, minutes: number): number {
 export function aggregateActivityHistory(
     data: ActivityHistoryData,
     period: PeriodFilter,
-    nowMs: number
+    nowMs: number,
+    isExcludedFriend?: (userId: string) => boolean
 ): AggregatedActivityReport {
     const buckets = getBucketRange(data, period, nowMs);
 
@@ -688,6 +707,7 @@ export function aggregateActivityHistory(
         }
 
         for (const [uid, fRec] of Object.entries(bucket.friends)) {
+            if (isExcludedFriend?.(uid)) continue;
             for (const [gk, g] of Object.entries(fRec.games)) {
                 let grp = groupGamesMap.get(gk);
                 if (!grp) {

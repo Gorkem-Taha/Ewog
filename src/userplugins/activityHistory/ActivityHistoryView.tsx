@@ -1,6 +1,8 @@
 import { type EwogLanguage, t, useEwogLanguage } from "@api/EwogI18n";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
+import type { Activity } from "@ewog/discord-types";
+import { isHiddenUser, useConcealKey } from "@userplugins/privacyLock/state";
 import { PaneHeader } from "@userplugins/reportsHub/PaneHeader";
 import { classNameFactory } from "@utils/css";
 import { openUserProfile } from "@utils/discord";
@@ -13,6 +15,7 @@ import {
     React,
     RelationshipStore,
     RunningGameStore,
+    SelfPresenceStore,
     showToast,
     SpotifyStore,
     Tooltip,
@@ -29,6 +32,7 @@ import {
     loadActivityHistory,
     normalizeKey,
     type PeriodFilter,
+    triggerLiveSync,
     useActivityHistoryStore
 } from "./store";
 
@@ -79,32 +83,49 @@ function resolveUserInfo(userId: string): { displayName: string; avatarUrl: stri
     return { displayName, avatarUrl };
 }
 
+function hashString(hash: number, value: string): number {
+    let next = hash;
+    for (let i = 0; i < value.length; i++) {
+        next = Math.imul(next ^ value.charCodeAt(i), 16777619);
+    }
+    return next;
+}
+
+function hashActivities(hash: number, acts: Activity[]): number {
+    let next = Math.imul(hash ^ acts.length, 16777619);
+    for (const a of acts) {
+        next = Math.imul(next ^ a.type, 16777619);
+        next = hashString(next, a.name ?? "");
+        if (a.details) next = hashString(next, a.details);
+        if (a.state) next = hashString(next, a.state);
+    }
+    return next;
+}
+
 function computeLiveFingerprint(): number {
     let hash = 2166136261;
     const running = RunningGameStore?.getRunningGames?.() ?? [];
     hash = Math.imul(hash ^ running.length, 16777619);
     for (const g of running) {
-        for (let i = 0; i < g.name.length; i++) {
-            hash = Math.imul(hash ^ g.name.charCodeAt(i), 16777619);
-        }
+        hash = hashString(hash, g.name);
     }
+    const selfActs = SelfPresenceStore?.getActivities?.() ?? [];
+    hash = hashActivities(hash, selfActs);
     const me = UserStore?.getCurrentUser?.();
     if (me) {
         const acts = PresenceStore?.getActivities?.(me.id) ?? [];
-        hash = Math.imul(hash ^ acts.length, 16777619);
-        for (const a of acts) {
-            hash = Math.imul(hash ^ a.type, 16777619);
-            for (let i = 0; i < a.name.length; i++) {
-                hash = Math.imul(hash ^ a.name.charCodeAt(i), 16777619);
-            }
-        }
+        hash = hashActivities(hash, acts);
     }
     const spotAct = SpotifyStore?.getActivity?.();
     if (spotAct) {
-        const s = `${spotAct.details ?? ""}|${spotAct.state ?? ""}`;
-        for (let i = 0; i < s.length; i++) {
-            hash = Math.imul(hash ^ s.charCodeAt(i), 16777619);
-        }
+        hash = hashString(hash, `${spotAct.details ?? ""}|${spotAct.state ?? ""}`);
+    }
+    const spotTrack = SpotifyStore?.getTrack?.();
+    if (spotTrack) {
+        const artistSig = Array.isArray(spotTrack.artists)
+            ? spotTrack.artists.map(a => a.name).join(",")
+            : "";
+        hash = hashString(hash, `${spotTrack.id}|${spotTrack.name}|${artistSig}`);
     }
     const friendsCount = RelationshipStore?.getFriendCount?.() ?? 0;
     hash = Math.imul(hash ^ friendsCount, 16777619);
@@ -120,22 +141,34 @@ function collectMyLiveState(): { runningGames: string[]; spotifyNow: { track: st
         if (k && !gameSet.has(k)) gameSet.set(k, g.name.trim());
     }
     const me = UserStore?.getCurrentUser?.();
+    const combinedActs: Activity[] = [
+        ...(SelfPresenceStore?.getActivities?.() ?? []),
+        ...(me ? (PresenceStore?.getActivities?.(me.id) ?? []) : [])
+    ];
     let spotifyNow: { track: string; artist: string; } | null = null;
-    if (me) {
-        const acts = PresenceStore?.getActivities?.(me.id) ?? [];
-        for (const a of acts) {
-            if (a.type === 0 && a.name) {
-                const k = normalizeKey(a.name);
-                if (k && !gameSet.has(k)) gameSet.set(k, a.name.trim());
-            } else if (a.type === 2 && a.name.toLowerCase() === "spotify" && a.details && a.state) {
-                spotifyNow = { track: a.details, artist: a.state.replace(/;\s*/g, ", ") };
-            }
+    for (const a of combinedActs) {
+        if (a.type === 0 && a.name) {
+            const k = normalizeKey(a.name);
+            if (k && !gameSet.has(k)) gameSet.set(k, a.name.trim());
+        } else if (!spotifyNow && a.type === 2 && a.name.toLowerCase() === "spotify" && a.details && a.state) {
+            spotifyNow = { track: a.details, artist: a.state.replace(/;\s*/g, ", ") };
         }
     }
     if (!spotifyNow) {
         const spotAct = SpotifyStore?.getActivity?.();
         if (spotAct?.details && spotAct.state) {
             spotifyNow = { track: spotAct.details, artist: spotAct.state.replace(/;\s*/g, ", ") };
+        }
+    }
+    if (!spotifyNow) {
+        const spotTrack = SpotifyStore?.getTrack?.();
+        if (spotTrack?.name) {
+            const artist = Array.isArray(spotTrack.artists)
+                ? spotTrack.artists.map(a => a.name).filter(Boolean).join(", ")
+                : "";
+            if (artist) {
+                spotifyNow = { track: spotTrack.name.trim(), artist };
+            }
         }
     }
     return {
@@ -147,6 +180,7 @@ function collectMyLiveState(): { runningGames: string[]; spotifyNow: { track: st
 function ActivityHistoryInner() {
     const lang = useEwogLanguage();
     const localeCode = lang === "tr" ? "tr" : "en";
+    const concealKey = useConcealKey();
     const [period, setPeriod] = useState<PeriodFilter>("7d");
     const [tab, setTab] = useState<SubTab>("myGames");
 
@@ -155,11 +189,13 @@ function ActivityHistoryInner() {
     const data = useActivityHistoryStore(s => s.data);
 
     useEffect(() => {
-        void loadActivityHistory();
+        void loadActivityHistory().then(() => {
+            triggerLiveSync();
+        });
     }, []);
 
     const liveStores = useMemo(
-        () => [RunningGameStore, PresenceStore, SpotifyStore, UserStore, RelationshipStore].filter(Boolean),
+        () => [RunningGameStore, SelfPresenceStore, PresenceStore, SpotifyStore, UserStore, RelationshipStore].filter(Boolean),
         []
     );
     const liveFingerprint = useStateFromStores(liveStores, computeLiveFingerprint, []);
@@ -176,8 +212,9 @@ function ActivityHistoryInner() {
 
     const report = useMemo(() => {
         void revision;
-        return aggregateActivityHistory(data, period, Date.now());
-    }, [data, period, revision]);
+        void concealKey;
+        return aggregateActivityHistory(data, period, Date.now(), isHiddenUser);
+    }, [data, period, revision, concealKey]);
 
     function confirmClearHistory() {
         Alerts.show({
@@ -241,6 +278,17 @@ function ActivityHistoryInner() {
             </PaneHeader>
 
             <div className={cl("scroll")}>
+                <div className={cl("info-banner")}>
+                    <span className={cl("info-icon")}>ℹ️</span>
+                    <span>
+                        {t(
+                            "Discord does not provide an API for past game playtime or Spotify history — ActivityHistory records locally from the moment Ewog is running. Make sure Discord Game Activity / Spotify connection is enabled for live detection.",
+                            "Discord geçmiş oyun veya Spotify sürelerini API üzerinden sunmaz — bu sekme Ewog açıkken bugünden itibaren yerel olarak kaydeder. Canlı algılama için Discord Oyun Etkinliği / Spotify bağlantısının açık olduğundan emin ol.",
+                            lang
+                        )}
+                    </span>
+                </div>
+
                 <div className={cl("tabs")}>
                     <Clickable
                         className={cl("tab", { "tab-active": tab === "myGames" })}

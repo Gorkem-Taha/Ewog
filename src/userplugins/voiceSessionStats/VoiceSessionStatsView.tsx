@@ -1,6 +1,7 @@
 import { type EwogLanguage, t, useEwogLanguage } from "@api/EwogI18n";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
+import { isHiddenChannel, isHiddenGuild, isHiddenUser, useConcealKey } from "@userplugins/privacyLock/state";
 import { PaneHeader } from "@userplugins/reportsHub/PaneHeader";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
@@ -259,6 +260,7 @@ function LiveCallBanner({ session, isViewingLive, onSelectLive, lang }: LiveBann
 
 function VoiceSessionStatsViewInner() {
     const lang = useEwogLanguage();
+    const concealKey = useConcealKey();
     const liveSession = useVoiceSessionStats(s => s.liveSession);
     const sessions = useVoiceSessionStats(s => s.sessions);
     const loaded = useVoiceSessionStats(s => s.loaded);
@@ -269,23 +271,50 @@ function VoiceSessionStatsViewInner() {
         void loadVoiceSessionStats();
     }, []);
 
+    const visibleLiveSession = useMemo<LiveSessionSnapshot | null>(() => {
+        void concealKey;
+        if (!liveSession) return null;
+        if (isHiddenGuild(liveSession.guildId) || isHiddenChannel(liveSession.channelId)) return null;
+        const participants = liveSession.participants.filter(p => !isHiddenUser(p.userId));
+        if (participants.length === liveSession.participants.length) return liveSession;
+        const totalSpeakingMs = participants.reduce((acc, p) => acc + p.speakingMs, 0);
+        return { ...liveSession, participants, totalSpeakingMs };
+    }, [liveSession, concealKey]);
+
+    const visibleSessions = useMemo<VoiceSessionRecord[]>(() => {
+        void concealKey;
+        const list: VoiceSessionRecord[] = [];
+        for (const session of sessions) {
+            if (isHiddenGuild(session.guildId) || isHiddenChannel(session.channelId)) continue;
+            const participants = session.participants.filter(p => !isHiddenUser(p.userId));
+            if (session.participants.length > 0 && participants.length === 0) continue;
+            if (participants.length === session.participants.length) {
+                list.push(session);
+            } else {
+                const totalSpeakingMs = participants.reduce((acc, p) => acc + p.speakingMs, 0);
+                list.push({ ...session, participants, totalSpeakingMs });
+            }
+        }
+        return list;
+    }, [sessions, concealKey]);
+
     const effectiveSelection = useMemo(() => {
         if (selectedId === LIVE_SELECTION_ID) {
-            if (liveSession) return LIVE_SELECTION_ID;
-            return sessions[0]?.id ?? "";
+            if (visibleLiveSession) return LIVE_SELECTION_ID;
+            return visibleSessions[0]?.id ?? "";
         }
-        if (sessions.some(s => s.id === selectedId)) return selectedId;
-        if (liveSession) return LIVE_SELECTION_ID;
-        return sessions[0]?.id ?? "";
-    }, [selectedId, liveSession, sessions]);
+        if (visibleSessions.some(s => s.id === selectedId)) return selectedId;
+        if (visibleLiveSession) return LIVE_SELECTION_ID;
+        return visibleSessions[0]?.id ?? "";
+    }, [selectedId, visibleLiveSession, visibleSessions]);
 
-    const viewingLive = effectiveSelection === LIVE_SELECTION_ID && liveSession !== null;
+    const viewingLive = effectiveSelection === LIVE_SELECTION_ID && visibleLiveSession !== null;
     const selectedSaved: VoiceSessionRecord | null = useMemo(() => {
         if (viewingLive || !effectiveSelection) return null;
-        return sessions.find(s => s.id === effectiveSelection) ?? null;
-    }, [viewingLive, effectiveSelection, sessions]);
+        return visibleSessions.find(s => s.id === effectiveSelection) ?? null;
+    }, [viewingLive, effectiveSelection, visibleSessions]);
 
-    const activeDetail = viewingLive ? liveSession : selectedSaved;
+    const activeDetail = viewingLive ? visibleLiveSession : selectedSaved;
 
     const detailTotals = useMemo(() => {
         if (!activeDetail) {
@@ -334,12 +363,12 @@ function VoiceSessionStatsViewInner() {
     }
 
     function handleClearAll() {
-        if (sessions.length === 0) return;
+        if (visibleSessions.length === 0) return;
         Alerts.show({
             title: t("Clear all saved voice sessions?", "Tüm kayıtlı ses oturumları silinsin mi?", lang),
             body: t(
-                `${sessions.length} past voice call records will be permanently deleted.`,
-                `${sessions.length} geçmiş sesli arama kaydı kalıcı olarak silinecek.`,
+                `${visibleSessions.length} past voice call records will be permanently deleted.`,
+                `${visibleSessions.length} geçmiş sesli arama kaydı kalıcı olarak silinecek.`,
                 lang
             ),
             confirmText: t("Clear All", "Tümünü Temizle", lang),
@@ -360,15 +389,15 @@ function VoiceSessionStatsViewInner() {
                 icon={<VoiceStatsIcon />}
                 color="#22c55e"
                 title={t("Voice Session Stats", "Ses Oturumu İstatistikleri", lang)}
-                subtitle={liveSession
+                subtitle={visibleLiveSession
                     ? t(
-                        `Live in #${liveSession.channelName} · ${sessions.length} saved calls`,
-                        `#${liveSession.channelName} kanalında canlı · ${sessions.length} kayıtlı arama`,
+                        `Live in #${visibleLiveSession.channelName} · ${visibleSessions.length} saved calls`,
+                        `#${visibleLiveSession.channelName} kanalında canlı · ${visibleSessions.length} kayıtlı arama`,
                         lang
                     )
                     : t(
-                        `${sessions.length} saved voice sessions`,
-                        `${sessions.length} kayıtlı ses oturumu`,
+                        `${visibleSessions.length} saved voice sessions`,
+                        `${visibleSessions.length} kayıtlı ses oturumu`,
                         lang
                     )}
             >
@@ -380,7 +409,7 @@ function VoiceSessionStatsViewInner() {
                 <Button
                     size="small"
                     variant="dangerSecondary"
-                    disabled={sessions.length === 0}
+                    disabled={visibleSessions.length === 0}
                     onClick={handleClearAll}
                 >
                     {t("Clear History", "Geçmişi Temizle", lang)}
@@ -388,9 +417,9 @@ function VoiceSessionStatsViewInner() {
             </PaneHeader>
 
             <div className={cl("body")}>
-                {liveSession ? (
+                {visibleLiveSession ? (
                     <LiveCallBanner
-                        session={liveSession}
+                        session={visibleLiveSession}
                         isViewingLive={viewingLive}
                         onSelectLive={() => setSelectedId(LIVE_SELECTION_ID)}
                         lang={lang}
@@ -402,12 +431,12 @@ function VoiceSessionStatsViewInner() {
                         <div className={cl("sidebar-header")}>
                             <span>{t("Call Sessions", "Arama Oturumları", lang)}</span>
                             <span className={cl("sidebar-count")}>
-                                {sessions.length + (liveSession ? 1 : 0)}
+                                {visibleSessions.length + (visibleLiveSession ? 1 : 0)}
                             </span>
                         </div>
 
                         <div className={cl("sidebar-list")}>
-                            {liveSession ? (
+                            {visibleLiveSession ? (
                                 <button
                                     type="button"
                                     className={classes(
@@ -419,18 +448,18 @@ function VoiceSessionStatsViewInner() {
                                     <div className={cl("session-item-top")}>
                                         <span className={cl("session-live-label")}>
                                             <span className={cl("live-dot-sm")} aria-hidden="true" />
-                                            #{liveSession.channelName}
+                                            #{visibleLiveSession.channelName}
                                         </span>
                                         <span className={cl("session-dur")}>
-                                            {formatDurationExact(liveSession.durationMs, lang)}
+                                            {formatDurationExact(visibleLiveSession.durationMs, lang)}
                                         </span>
                                     </div>
                                     <div className={cl("session-item-meta")}>
-                                        <span>{liveSession.guildName}</span>
+                                        <span>{visibleLiveSession.guildName}</span>
                                         <span>
                                             {t(
-                                                `${liveSession.participants.length} users`,
-                                                `${liveSession.participants.length} kişi`,
+                                                `${visibleLiveSession.participants.length} users`,
+                                                `${visibleLiveSession.participants.length} kişi`,
                                                 lang
                                             )}
                                         </span>
@@ -438,7 +467,7 @@ function VoiceSessionStatsViewInner() {
                                 </button>
                             ) : null}
 
-                            {sessions.map(item => {
+                            {visibleSessions.map(item => {
                                 const selected = !viewingLive && selectedSaved?.id === item.id;
                                 return (
                                     <div
@@ -477,7 +506,7 @@ function VoiceSessionStatsViewInner() {
                                 );
                             })}
 
-                            {!liveSession && sessions.length === 0 && loaded ? (
+                            {!visibleLiveSession && visibleSessions.length === 0 && loaded ? (
                                 <div className={cl("sidebar-empty")}>
                                     {t("No calls recorded yet.", "Henüz kayıtlı arama yok.", lang)}
                                 </div>

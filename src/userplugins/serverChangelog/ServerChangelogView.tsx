@@ -1,6 +1,7 @@
 import { type EwogLanguage, t, useEwogLanguage } from "@api/EwogI18n";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
+import { isHiddenChannel, isHiddenGuild, useConcealKey } from "@userplugins/privacyLock/state";
 import { PaneHeader } from "@userplugins/reportsHub/PaneHeader";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast } from "@utils/discord";
@@ -259,6 +260,7 @@ function ChangelogCard({ entry, lang }: ChangelogCardProps) {
 
 function ServerChangelogViewInner() {
     const lang = useEwogLanguage();
+    const concealKey = useConcealKey();
     const entries = useServerChangelog(s => s.entries);
     const loaded = useServerChangelog(s => s.loaded);
 
@@ -270,6 +272,30 @@ function ServerChangelogViewInner() {
         void loadServerChangelog();
     }, []);
 
+    useEffect(() => {
+        void concealKey;
+        if (selectedGuildId !== "__all__" && isHiddenGuild(selectedGuildId)) {
+            setSelectedGuildId("__all__");
+        }
+    }, [concealKey, selectedGuildId]);
+
+    const allowedEntries = useMemo(() => {
+        void concealKey;
+        return entries.filter(entry => {
+            if (isHiddenGuild(entry.guildId)) return false;
+            if ((entry.entityKind === "channel" || entry.category === "channels") && isHiddenChannel(entry.entityId)) {
+                return false;
+            }
+            return true;
+        });
+    }, [entries, concealKey]);
+
+    const effectiveGuildId = useMemo(() => {
+        void concealKey;
+        if (selectedGuildId !== "__all__" && isHiddenGuild(selectedGuildId)) return "__all__";
+        return selectedGuildId;
+    }, [selectedGuildId, concealKey]);
+
     const guildStores = useMemo(() => [GuildStore].filter(Boolean), []);
     const guildVersionKey = useStateFromStores(guildStores, () => {
         const ids = GuildStore?.getGuildIds?.();
@@ -278,12 +304,13 @@ function ServerChangelogViewInner() {
 
     const guildOptions = useMemo(() => {
         void guildVersionKey;
+        void concealKey;
         const map = new Map<string, string>();
         const liveGuilds = GuildStore?.getGuildsArray?.() ?? [];
         for (const g of liveGuilds) {
-            if (g?.id && g?.name) map.set(g.id, g.name);
+            if (g?.id && g?.name && !isHiddenGuild(g.id)) map.set(g.id, g.name);
         }
-        for (const entry of entries) {
+        for (const entry of allowedEntries) {
             if (!map.has(entry.guildId)) map.set(entry.guildId, entry.guildName);
         }
 
@@ -292,7 +319,7 @@ function ServerChangelogViewInner() {
             { label: t(`All Servers (${map.size})`, `Tüm Sunucular (${map.size})`, lang), value: "__all__" },
             ...sorted.map(([id, name]) => ({ label: name, value: id }))
         ];
-    }, [guildVersionKey, entries, lang]);
+    }, [guildVersionKey, allowedEntries, concealKey, lang]);
 
     const categoryCounts = useMemo(() => {
         const counts: Record<ChangelogFilterCategory, number> = {
@@ -302,17 +329,17 @@ function ServerChangelogViewInner() {
             media: 0,
             server: 0
         };
-        for (const entry of entries) {
-            if (selectedGuildId !== "__all__" && entry.guildId !== selectedGuildId) continue;
+        for (const entry of allowedEntries) {
+            if (effectiveGuildId !== "__all__" && entry.guildId !== effectiveGuildId) continue;
             counts.all += 1;
             counts[entry.category] += 1;
         }
         return counts;
-    }, [entries, selectedGuildId]);
+    }, [allowedEntries, effectiveGuildId]);
 
     const visibleEntries = useMemo(
-        () => entries.filter(entry => matchesChangelogFilter(entry, selectedGuildId, category, query)),
-        [entries, selectedGuildId, category, query]
+        () => allowedEntries.filter(entry => matchesChangelogFilter(entry, effectiveGuildId, category, query)),
+        [allowedEntries, effectiveGuildId, category, query]
     );
 
     function handleExportJson() {
@@ -335,8 +362,8 @@ function ServerChangelogViewInner() {
     }
 
     function handleClear() {
-        const isScoped = selectedGuildId !== "__all__";
-        const count = isScoped ? categoryCounts.all : entries.length;
+        const isScoped = effectiveGuildId !== "__all__";
+        const count = isScoped ? categoryCounts.all : allowedEntries.length;
         if (count === 0) return;
 
         Alerts.show({
@@ -351,7 +378,7 @@ function ServerChangelogViewInner() {
             confirmText: t("Clear", "Temizle", lang),
             cancelText: t("Cancel", "Vazgeç", lang),
             onConfirm: () => {
-                clearServerChangelog(isScoped ? selectedGuildId : undefined);
+                clearServerChangelog(isScoped ? effectiveGuildId : undefined);
                 showToast({
                     text: t("Server changelog cleared.", "Sunucu değişiklik geçmişi temizlendi.", lang),
                     variant: "success"
@@ -367,8 +394,8 @@ function ServerChangelogViewInner() {
                 color="#f59e0b"
                 title={t("Server Changelog", "Sunucu Değişiklik Günlüğü", lang)}
                 subtitle={t(
-                    `${entries.length} recorded changes across your servers`,
-                    `Sunucularınızda kayıtlı ${entries.length} değişiklik`,
+                    `${allowedEntries.length} recorded changes across your servers`,
+                    `Sunucularınızda kayıtlı ${allowedEntries.length} değişiklik`,
                     lang
                 )}
             >
@@ -383,7 +410,7 @@ function ServerChangelogViewInner() {
                 <Button
                     size="small"
                     variant="dangerSecondary"
-                    disabled={(selectedGuildId === "__all__" ? entries.length : categoryCounts.all) === 0}
+                    disabled={(effectiveGuildId === "__all__" ? allowedEntries.length : categoryCounts.all) === 0}
                     onClick={handleClear}
                 >
                     {t("Clear History", "Geçmişi Temizle", lang)}
@@ -396,7 +423,7 @@ function ServerChangelogViewInner() {
                         <div className={cl("guild-select")}>
                             <Select
                                 options={guildOptions}
-                                isSelected={(value: unknown) => value === selectedGuildId}
+                                isSelected={(value: unknown) => value === effectiveGuildId}
                                 select={(value: unknown) => {
                                     if (typeof value === "string") setSelectedGuildId(value);
                                 }}
@@ -446,12 +473,12 @@ function ServerChangelogViewInner() {
                 ) : visibleEntries.length === 0 ? (
                     <div className={cl("empty")}>
                         <div className={cl("empty-title")}>
-                            {entries.length === 0
+                            {allowedEntries.length === 0
                                 ? t("No server changes recorded yet", "Henüz sunucu değişikliği kaydedilmedi", lang)
                                 : t("No matching changes found", "Eşleşen değişiklik bulunamadı", lang)}
                         </div>
                         <div className={cl("empty-sub")}>
-                            {entries.length === 0
+                            {allowedEntries.length === 0
                                 ? t(
                                     "Channel, role, custom emoji, sticker, and server metadata edits will appear here automatically in real time.",
                                     "Kanal, rol, özel emoji, çıkartma ve sunucu bilgisi düzenlemeleri burada gerçek zamanlı olarak otomatik görünecektir.",

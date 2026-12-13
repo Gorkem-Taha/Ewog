@@ -1,11 +1,13 @@
 import { type EwogLanguage, t, useEwogLanguage } from "@api/EwogI18n";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
+import { isHiddenGuild, useConcealKey } from "@userplugins/privacyLock/state";
 import { PaneHeader } from "@userplugins/reportsHub/PaneHeader";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, getGuildAcronym } from "@utils/discord";
 import {
     Clickable,
+    GuildMemberStore,
     GuildStore,
     IconUtils,
     moment,
@@ -13,6 +15,7 @@ import {
     React,
     RestAPI,
     showToast,
+    SnowflakeUtils,
     Tooltip,
     useCallback,
     useEffect,
@@ -79,6 +82,7 @@ interface BoostSlot {
     subscriptionId: string;
     boostId: string | null;
     guildId: string | null;
+    boost: ServerBoost | null;
     canceled: boolean;
     cooldownEndsAtMs: number | null;
 }
@@ -179,22 +183,40 @@ function parseSubscriptions(raw: unknown): SubscriptionItem[] {
     return list;
 }
 
+function extractSnowflakeMs(id: string): number | null {
+    try {
+        const ms = SnowflakeUtils?.extractTimestamp?.(id);
+        return typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? ms : null;
+    } catch {
+        return null;
+    }
+}
+
+function parseBoostEntry(entry: Record<string, unknown>, fallbackId?: string): ServerBoost | null {
+    const id = readString(entry, "id") ?? fallbackId ?? null;
+    const guildId = readString(entry, "guild_id");
+    if (!id || !guildId) return null;
+    const startedAtMs = readTimestamp(entry, "started_at")
+        ?? readTimestamp(entry, "premium_since")
+        ?? extractSnowflakeMs(id)
+        ?? Date.now();
+    return {
+        id,
+        guildId,
+        startedAtMs,
+        ended: Boolean(entry.ended),
+        pauseEndsAtMs: readTimestamp(entry, "pause_ends_at")
+    };
+}
+
 function parseBoosts(raw: unknown): ServerBoost[] {
     if (!Array.isArray(raw)) return [];
     const list: ServerBoost[] = [];
     for (const entry of raw) {
         if (!isRecord(entry)) continue;
-        const id = readString(entry, "id");
-        const guildId = readString(entry, "guild_id");
-        const startedAtMs = readTimestamp(entry, "started_at");
-        if (!id || !guildId || startedAtMs === null) continue;
-        list.push({
-            id,
-            guildId,
-            startedAtMs,
-            ended: Boolean(entry.ended),
-            pauseEndsAtMs: readTimestamp(entry, "pause_ends_at")
-        });
+        const parsed = parseBoostEntry(entry);
+        if (!parsed) continue;
+        list.push(parsed);
     }
     list.sort((a, b) => a.startedAtMs - b.startedAtMs);
     return list;
@@ -208,11 +230,13 @@ function parseSlots(raw: unknown): BoostSlot[] {
         const id = readString(entry, "id");
         if (!id) continue;
         const subObj = isRecord(entry.premium_guild_subscription) ? entry.premium_guild_subscription : null;
+        const boost = subObj ? parseBoostEntry(subObj, `slot-${id}`) : null;
         list.push({
             id,
             subscriptionId: readString(entry, "subscription_id") ?? "",
-            boostId: subObj ? readString(subObj, "id") : null,
-            guildId: subObj ? readString(subObj, "guild_id") : null,
+            boostId: boost?.id ?? (subObj ? readString(subObj, "id") : null),
+            guildId: boost?.guildId ?? (subObj ? readString(subObj, "guild_id") : null),
+            boost,
             canceled: Boolean(entry.canceled),
             cooldownEndsAtMs: readTimestamp(entry, "cooldown_ends_at")
         });
@@ -453,14 +477,17 @@ function computeStoreFingerprint(): number {
     let hash = 2166136261;
     hash = Math.imul(hash ^ guilds.length, 16777619);
     hash = Math.imul(hash ^ (me?.premiumType ?? 0), 16777619);
+    hash = Math.imul(hash ^ (GuildMemberStore?.getMemberVersion?.() ?? 0), 16777619);
     for (const g of guilds) {
-        hash = Math.imul(hash ^ (g.premiumTier ?? 0) ^ (g.premiumSubscriberCount ?? 0), 16777619);
+        const premiumSince = me ? GuildMemberStore?.getMember?.(g.id, me.id)?.premiumSince : null;
+        hash = Math.imul(hash ^ (g.premiumTier ?? 0) ^ (g.premiumSubscriberCount ?? 0) ^ (premiumSince ? 1 : 0), 16777619);
     }
     return hash >>> 0;
 }
 
 function NitroBoostTrackerInner() {
     const lang = useEwogLanguage();
+    const concealKey = useConcealKey();
     const [tab, setTab] = useState<ViewTab>("boosts");
     const [hideAmounts, setHideAmounts] = useState(true);
     const [loading, setLoading] = useState(false);
@@ -480,7 +507,7 @@ function NitroBoostTrackerInner() {
         payments: true
     });
 
-    const stores = useMemo(() => [GuildStore, UserStore].filter(Boolean), []);
+    const stores = useMemo(() => [GuildStore, GuildMemberStore, UserStore].filter(Boolean), []);
     const storeFingerprint = useStateFromStores(stores, computeStoreFingerprint, []);
 
     const fetchBillingData = useCallback(async (showFeedback = false) => {
@@ -547,24 +574,85 @@ function NitroBoostTrackerInner() {
     const nowMs = lastFetchedAt ?? Date.now();
     const localeCode = lang === "tr" ? "tr" : "en";
 
-    const activeBoosts = useMemo(() => boosts.filter(b => !b.ended), [boosts]);
+    const visibleSlots = useMemo(() => {
+        void concealKey;
+        return slots.filter(s => !s.guildId || !isHiddenGuild(s.guildId));
+    }, [slots, concealKey]);
+
+    const activeBoosts = useMemo(() => {
+        void storeFingerprint;
+        void concealKey;
+
+        const merged: ServerBoost[] = [];
+        const seenBoostIds = new Set<string>();
+        const seenSubGuildIds = new Set<string>();
+        const seenAllGuildIds = new Set<string>();
+
+        for (const boost of boosts) {
+            if (boost.ended || isHiddenGuild(boost.guildId)) continue;
+            if (seenBoostIds.has(boost.id)) continue;
+            merged.push(boost);
+            seenBoostIds.add(boost.id);
+            seenSubGuildIds.add(boost.guildId);
+            seenAllGuildIds.add(boost.guildId);
+        }
+
+        for (const slot of visibleSlots) {
+            const slotBoost = slot.boost;
+            if (!slotBoost || slotBoost.ended || isHiddenGuild(slotBoost.guildId)) continue;
+            if (seenBoostIds.has(slotBoost.id) || seenSubGuildIds.has(slotBoost.guildId)) continue;
+            merged.push(slotBoost);
+            seenBoostIds.add(slotBoost.id);
+            seenAllGuildIds.add(slotBoost.guildId);
+        }
+
+        const me = UserStore?.getCurrentUser?.();
+        if (me) {
+            const guilds = GuildStore?.getGuildsArray?.() ?? [];
+            for (const guild of guilds) {
+                if (seenAllGuildIds.has(guild.id) || isHiddenGuild(guild.id)) continue;
+                const premiumSince = GuildMemberStore?.getMember?.(guild.id, me.id)?.premiumSince;
+                if (typeof premiumSince !== "string" || premiumSince.length === 0) continue;
+                const parsedMs = Date.parse(premiumSince);
+                merged.push({
+                    id: `local-${guild.id}`,
+                    guildId: guild.id,
+                    startedAtMs: Number.isFinite(parsedMs) ? parsedMs : nowMs,
+                    ended: false,
+                    pauseEndsAtMs: null
+                });
+                seenAllGuildIds.add(guild.id);
+            }
+        }
+
+        merged.sort((a, b) => a.startedAtMs - b.startedAtMs);
+        return merged;
+    }, [boosts, visibleSlots, storeFingerprint, concealKey, nowMs]);
 
     const slotByBoostId = useMemo(() => {
         const map = new Map<string, BoostSlot>();
-        for (const slot of slots) {
+        for (const slot of visibleSlots) {
             if (slot.boostId) map.set(slot.boostId, slot);
         }
         return map;
-    }, [slots]);
+    }, [visibleSlots]);
+
+    const slotByGuildId = useMemo(() => {
+        const map = new Map<string, BoostSlot>();
+        for (const slot of visibleSlots) {
+            if (slot.guildId && !map.has(slot.guildId)) map.set(slot.guildId, slot);
+        }
+        return map;
+    }, [visibleSlots]);
 
     const freeSlots = useMemo(
-        () => slots.filter(s => !s.boostId && !s.canceled),
-        [slots]
+        () => visibleSlots.filter(s => !s.boostId && !s.guildId && !s.canceled),
+        [visibleSlots]
     );
 
     const cooldownSlotsCount = useMemo(
-        () => slots.filter(s => s.cooldownEndsAtMs !== null && s.cooldownEndsAtMs > nowMs).length,
-        [slots, nowMs]
+        () => visibleSlots.filter(s => s.cooldownEndsAtMs !== null && s.cooldownEndsAtMs > nowMs).length,
+        [visibleSlots, nowMs]
     );
 
     const primaryNitroSub = useMemo(() => {
@@ -602,7 +690,7 @@ function NitroBoostTrackerInner() {
             const iconUrl = guild?.icon
                 ? (IconUtils.getGuildIconURL({ id: guild.id, icon: guild.icon, size: 96, canAnimate: true }) ?? null)
                 : null;
-            const slot = slotByBoostId.get(boost.id) ?? null;
+            const slot = slotByBoostId.get(boost.id) ?? slotByGuildId.get(boost.guildId) ?? null;
             const milestone = computeBoostMilestone(boost.startedAtMs, nowMs);
             const cooldownLeftMs = slot?.cooldownEndsAtMs && slot.cooldownEndsAtMs > nowMs
                 ? slot.cooldownEndsAtMs - nowMs
@@ -620,7 +708,7 @@ function NitroBoostTrackerInner() {
                 cooldownEndsAtMs: slot?.cooldownEndsAtMs ?? null
             };
         });
-    }, [activeBoosts, slotByBoostId, nowMs, lang, storeFingerprint]);
+    }, [activeBoosts, slotByBoostId, slotByGuildId, nowMs, lang, storeFingerprint]);
 
     const unavailableCount = [
         availability.subscriptions,

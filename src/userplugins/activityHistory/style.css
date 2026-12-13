@@ -66,6 +66,25 @@
     color: #062116;
 }
 
+.vc-acthist-info-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 9px 13px;
+    border-radius: 11px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: var(--einbox-panel, rgba(255, 255, 255, 0.03));
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--einbox-muted, var(--text-muted, #949ba4));
+}
+
+.vc-acthist-info-icon {
+    flex-shrink: 0;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
 .vc-acthist-tabs {
     display: flex;
     flex-wrap: wrap;

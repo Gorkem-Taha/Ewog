@@ -3,6 +3,7 @@ import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import type { Activity, Guild, User } from "@ewog/discord-types";
 import { ActivityType } from "@ewog/discord-types/enums";
+import { isHiddenChannel, isHiddenGuild, isHiddenUser, useConcealKey } from "@userplugins/privacyLock/state";
 import { PaneHeader } from "@userplugins/reportsHub/PaneHeader";
 import { consumePendingInboxTarget } from "@userplugins/reportsHub/viewMeta";
 import { classNameFactory } from "@utils/css";
@@ -195,7 +196,7 @@ function resolveUserVoice(userId: string, lang: EwogLanguage): {
 } {
     const vs = VoiceStateStore.getVoiceStateForUser(userId);
     const channelId = vs?.channelId ?? null;
-    if (!vs || !channelId) {
+    if (!vs || !channelId || isHiddenChannel(channelId)) {
         return {
             voiceChannelId: null,
             voiceChannelName: null,
@@ -206,6 +207,15 @@ function resolveUserVoice(userId: string, lang: EwogLanguage): {
     }
     const channel = ChannelStore.getBasicChannel(channelId);
     const guildId = channel?.guild_id ?? vs.guildId ?? null;
+    if (isHiddenGuild(guildId)) {
+        return {
+            voiceChannelId: null,
+            voiceChannelName: null,
+            voiceGuildId: null,
+            voiceGuildName: null,
+            streaming: false
+        };
+    }
     const guild = guildId ? GuildStore.getGuild(guildId) : undefined;
     return {
         voiceChannelId: channelId,
@@ -218,15 +228,15 @@ function resolveUserVoice(userId: string, lang: EwogLanguage): {
 
 function pickInitialGuildId(): string {
     const pending = consumePendingInboxTarget();
-    if (pending && GuildStore.getGuild(pending)) return pending;
+    if (pending && !isHiddenGuild(pending) && GuildStore.getGuild(pending)) return pending;
 
     const current = SelectedGuildStore.getGuildId();
-    if (current && GuildStore.getGuild(current)) return current;
+    if (current && !isHiddenGuild(current) && GuildStore.getGuild(current)) return current;
 
     const last = SelectedGuildStore.getLastSelectedGuildId();
-    if (last && GuildStore.getGuild(last)) return last;
+    if (last && !isHiddenGuild(last) && GuildStore.getGuild(last)) return last;
 
-    const guilds = GuildStore.getGuildsArray();
+    const guilds = GuildStore.getGuildsArray().filter(g => !isHiddenGuild(g.id));
     return guilds[0]?.id ?? "";
 }
 
@@ -237,7 +247,7 @@ function buildServerPulseData(guildId: string, friendSet: Set<string>, lang: Ewo
     topGames: GameGroup[];
     voiceChannels: ActiveVoiceChannel[];
 } {
-    const guild = guildId ? (GuildStore.getGuild(guildId) ?? null) : null;
+    const guild = guildId && !isHiddenGuild(guildId) ? (GuildStore.getGuild(guildId) ?? null) : null;
     if (!guild) {
         return {
             guild: null,
@@ -290,7 +300,7 @@ function buildServerPulseData(guildId: string, friendSet: Set<string>, lang: Ewo
         }
 
         const userMeta = resolveUserMeta(userId);
-        if (userMeta.bot) continue;
+        if (userMeta.bot || isHiddenUser(userId)) continue;
 
         const activities = PresenceStore.getActivities(userId, guildId);
         const seenGamesForUser = new Set<string>();
@@ -360,7 +370,7 @@ function buildServerPulseData(guildId: string, friendSet: Set<string>, lang: Ewo
     const voiceStates = VoiceStateStore.getVoiceStates(guildId);
     const voiceByChannel = new Map<string, VoiceMemberItem[]>();
     for (const vs of Object.values(voiceStates)) {
-        if (!vs.channelId) continue;
+        if (!vs.channelId || isHiddenChannel(vs.channelId) || isHiddenUser(vs.userId)) continue;
         const userMeta = resolveUserMeta(vs.userId);
         const nick = GuildMemberStore.getNick(guildId, vs.userId);
         const list = voiceByChannel.get(vs.channelId) ?? [];
@@ -418,6 +428,7 @@ function buildGlobalLobbyData(friendSet: Set<string>, lang: EwogLanguage): {
     const userServers = new Map<string, string[]>();
     const guilds = GuildStore.getGuildsArray();
     for (const guild of guilds) {
+        if (isHiddenGuild(guild.id)) continue;
         const members = GuildMemberStore.getMembers(guild.id);
         for (const member of members) {
             let list = userServers.get(member.userId);
@@ -440,6 +451,7 @@ function buildGlobalLobbyData(friendSet: Set<string>, lang: EwogLanguage): {
     const uniqueFriends = new Set<string>();
 
     for (const userId of candidateUserIds) {
+        if (isHiddenUser(userId)) continue;
         const activities = PresenceStore.getActivities(userId);
         if (!activities.length) continue;
 
@@ -526,6 +538,7 @@ function buildGlobalLobbyData(friendSet: Set<string>, lang: EwogLanguage): {
 
 function ServerPulseInner() {
     const lang = useEwogLanguage();
+    const concealKey = useConcealKey();
     const [mode, setMode] = useState<PulseMode>("pulse");
     const [selectedGuildId, setSelectedGuildId] = useState<string>(() => pickInitialGuildId());
     const [lobbyFilter, setLobbyFilter] = useState<LobbyFilter>("all");
@@ -539,9 +552,17 @@ function ServerPulseInner() {
     }, []);
 
     useEffect(() => {
+        void concealKey;
+        if (selectedGuildId && isHiddenGuild(selectedGuildId)) {
+            setSelectedGuildId("");
+        }
+    }, [concealKey, selectedGuildId]);
+
+    useEffect(() => {
         const onSelect = (event: Event) => {
             const { detail } = event as CustomEvent<{ view?: unknown; target?: unknown; }>;
             if (detail?.view === "serverPulse" && typeof detail.target === "string" && detail.target.length > 0) {
+                if (isHiddenGuild(detail.target)) return;
                 setMode("pulse");
                 setSelectedGuildId(detail.target);
             }
@@ -600,8 +621,9 @@ function ServerPulseInner() {
 
     const guildOptions = useMemo<GuildSelectOption[]>(() => {
         void storeFingerprint;
+        void concealKey;
         return GuildStore.getGuildsArray()
-            .slice()
+            .filter(g => !isHiddenGuild(g.id))
             .sort((a, b) => a.name.localeCompare(b.name))
             .map(g => {
                 const count = GuildMemberCountStore.getMemberCount(g.id) || GuildMemberStore.getMembers(g.id).length;
@@ -610,27 +632,31 @@ function ServerPulseInner() {
                     label: count > 0 ? `${g.name} (${count.toLocaleString()})` : g.name
                 };
             });
-    }, [storeFingerprint]);
+    }, [storeFingerprint, concealKey]);
 
     const effectiveGuildId = useMemo(() => {
-        if (selectedGuildId && GuildStore.getGuild(selectedGuildId)) return selectedGuildId;
+        void concealKey;
+        if (selectedGuildId && !isHiddenGuild(selectedGuildId) && GuildStore.getGuild(selectedGuildId)) return selectedGuildId;
         return guildOptions[0]?.value ?? "";
-    }, [selectedGuildId, guildOptions]);
+    }, [selectedGuildId, guildOptions, concealKey]);
 
     const friendSet = useMemo(() => {
         void storeFingerprint;
-        return new Set<string>(RelationshipStore.getFriendIDs());
-    }, [storeFingerprint]);
+        void concealKey;
+        return new Set<string>(RelationshipStore.getFriendIDs().filter(id => !isHiddenUser(id)));
+    }, [storeFingerprint, concealKey]);
 
-    const pulseData = useMemo(
-        () => buildServerPulseData(effectiveGuildId, friendSet, lang),
-        [effectiveGuildId, friendSet, lang, storeFingerprint]
-    );
+    const pulseData = useMemo(() => {
+        void storeFingerprint;
+        void concealKey;
+        return buildServerPulseData(effectiveGuildId, friendSet, lang);
+    }, [effectiveGuildId, friendSet, lang, storeFingerprint, concealKey]);
 
-    const lobbyData = useMemo(
-        () => buildGlobalLobbyData(friendSet, lang),
-        [friendSet, lang, storeFingerprint]
-    );
+    const lobbyData = useMemo(() => {
+        void storeFingerprint;
+        void concealKey;
+        return buildGlobalLobbyData(friendSet, lang);
+    }, [friendSet, lang, storeFingerprint, concealKey]);
 
     const filteredLobbyGames = useMemo(() => {
         const needle = lobbyQuery.trim().toLowerCase();

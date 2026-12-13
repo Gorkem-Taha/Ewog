@@ -7,6 +7,7 @@ import {
     PresenceStore,
     RelationshipStore,
     RunningGameStore,
+    SelfPresenceStore,
     SpotifyStore,
     UserStore
 } from "@webpack/common";
@@ -16,7 +17,8 @@ import {
     loadActivityHistory,
     normalizeKey,
     recordGameActivity,
-    recordSpotifyActivity
+    recordSpotifyActivity,
+    setLiveSyncHandler
 } from "./store";
 
 export { ActivityHistoryView } from "./ActivityHistoryView";
@@ -55,6 +57,8 @@ interface SpotifyPlayerStateEvent {
 const activeGames = new Map<string, ActiveGameSession>();
 const activeSpotify = new Map<string, ActiveSpotifySession>();
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+let pluginRunning = false;
+let spotifyExplicitlyPaused = false;
 
 function clampDelta(lastTickAt: number, nowMs: number): number {
     const raw = nowMs - lastTickAt;
@@ -162,6 +166,15 @@ function syncSpotifyForUser(
     recordSpotifyActivity(who, current.track, current.artistRaw, 0, true, nowMs);
 }
 
+function extractSpotifyFromTrack(track: SpotifyTrack | null | undefined): { track: string; artistRaw: string; } | null {
+    if (!track?.name) return null;
+    const artistRaw = Array.isArray(track.artists)
+        ? track.artists.map(a => a.name).filter(Boolean).join("; ")
+        : "";
+    if (!artistRaw) return null;
+    return { track: track.name.trim(), artistRaw };
+}
+
 function syncMyGames(nowMs: number): void {
     const games = new Map<string, string>();
     const running = RunningGameStore?.getRunningGames?.() ?? [];
@@ -171,6 +184,10 @@ function syncMyGames(nowMs: number): void {
         if (norm && !games.has(norm)) {
             games.set(norm, g.name.trim());
         }
+    }
+    const selfActs = SelfPresenceStore?.getActivities?.() ?? [];
+    for (const [norm, name] of extractPlayingGamesFromActivities(selfActs)) {
+        if (!games.has(norm)) games.set(norm, name);
     }
     const me = UserStore?.getCurrentUser?.();
     if (me) {
@@ -184,19 +201,29 @@ function syncMyGames(nowMs: number): void {
 
 function syncMySpotify(nowMs: number, event?: SpotifyPlayerStateEvent): void {
     if (event && event.isPlaying === false) {
+        spotifyExplicitlyPaused = true;
         syncSpotifyForUser("me", null, nowMs);
         return;
     }
-    if (event?.track?.name && event.isPlaying) {
-        const artistRaw = event.track.artists.map(a => a.name).filter(Boolean).join("; ");
-        if (artistRaw) {
-            syncSpotifyForUser("me", { track: event.track.name.trim(), artistRaw }, nowMs);
+    if (event?.track && event.isPlaying) {
+        spotifyExplicitlyPaused = false;
+        const fromEvent = extractSpotifyFromTrack(event.track);
+        if (fromEvent) {
+            syncSpotifyForUser("me", fromEvent, nowMs);
             return;
         }
     }
     const spotAct = SpotifyStore?.getActivity?.();
     if (spotAct?.details && spotAct.state) {
+        spotifyExplicitlyPaused = false;
         syncSpotifyForUser("me", { track: spotAct.details.trim(), artistRaw: spotAct.state.trim() }, nowMs);
+        return;
+    }
+    const selfActs = SelfPresenceStore?.getActivities?.() ?? [];
+    const fromSelfPresence = extractSpotifyFromActivities(selfActs);
+    if (fromSelfPresence) {
+        spotifyExplicitlyPaused = false;
+        syncSpotifyForUser("me", fromSelfPresence, nowMs);
         return;
     }
     const me = UserStore?.getCurrentUser?.();
@@ -204,7 +231,15 @@ function syncMySpotify(nowMs: number, event?: SpotifyPlayerStateEvent): void {
         const acts = PresenceStore?.getActivities?.(me.id) ?? [];
         const fromPresence = extractSpotifyFromActivities(acts);
         if (fromPresence) {
+            spotifyExplicitlyPaused = false;
             syncSpotifyForUser("me", fromPresence, nowMs);
+            return;
+        }
+    }
+    if (!spotifyExplicitlyPaused) {
+        const fromTrack = extractSpotifyFromTrack(SpotifyStore?.getTrack?.());
+        if (fromTrack) {
+            syncSpotifyForUser("me", fromTrack, nowMs);
             return;
         }
     }
@@ -220,6 +255,8 @@ function syncFriendFromPresence(userId: string, activities: Activity[], nowMs: n
 
 function flushActiveSessions(): void {
     const nowMs = Date.now();
+    syncMyGames(nowMs);
+    syncMySpotify(nowMs);
 
     for (const session of activeGames.values()) {
         const delta = clampDelta(session.lastTickAt, nowMs);
@@ -285,6 +322,18 @@ export default definePlugin({
             }
         },
 
+        SELF_PRESENCE_STORE_UPDATE() {
+            const nowMs = Date.now();
+            syncMyGames(nowMs);
+            syncMySpotify(nowMs);
+        },
+
+        LOCAL_ACTIVITY_UPDATE() {
+            const nowMs = Date.now();
+            syncMyGames(nowMs);
+            syncMySpotify(nowMs);
+        },
+
         RUNNING_GAMES_CHANGE() {
             syncMyGames(Date.now());
         },
@@ -295,14 +344,19 @@ export default definePlugin({
     },
 
     start() {
-        void loadActivityHistory();
-        seedInitialSessions();
+        pluginRunning = true;
+        setLiveSyncHandler(flushActiveSessions);
+        void loadActivityHistory().then(() => {
+            if (pluginRunning) seedInitialSessions();
+        });
         if (heartbeatTimer === null) {
             heartbeatTimer = setInterval(flushActiveSessions, HEARTBEAT_MS);
         }
     },
 
     stop() {
+        pluginRunning = false;
+        setLiveSyncHandler(null);
         if (heartbeatTimer !== null) {
             clearInterval(heartbeatTimer);
             heartbeatTimer = null;
@@ -310,6 +364,7 @@ export default definePlugin({
         flushActiveSessions();
         activeGames.clear();
         activeSpotify.clear();
+        spotifyExplicitlyPaused = false;
         void flushPendingSave();
     }
 });

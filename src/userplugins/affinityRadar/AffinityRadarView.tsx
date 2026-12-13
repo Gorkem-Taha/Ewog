@@ -1,6 +1,7 @@
 import { type EwogLanguage, t, useEwogLanguage } from "@api/EwogI18n";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
+import { isHiddenChannel, isHiddenGuild, isHiddenUser, useConcealKey } from "@userplugins/privacyLock/state";
 import { PaneHeader } from "@userplugins/reportsHub/PaneHeader";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, getGuildAcronym, openPrivateChannel, openUserProfile } from "@utils/discord";
@@ -25,6 +26,7 @@ import {
     useMemo,
     UserAffinitiesStore,
     useRef,
+    UserProfileStore,
     UserStore,
     UserUtils,
     useState,
@@ -49,6 +51,10 @@ interface RawUserAffinity {
     dm: number;
     voice: number;
     server: number;
+    communicationRank: number | null;
+    dmRank: number | null;
+    vcRank: number | null;
+    serverMessageRank: number | null;
     isLegacyV1: boolean;
     apiIsFriend: boolean | null;
 }
@@ -74,6 +80,10 @@ interface RankedUserRow {
     dm: number;
     voice: number;
     server: number;
+    communicationRank: number | null;
+    dmRank: number | null;
+    vcRank: number | null;
+    serverMessageRank: number | null;
     isLegacyV1: boolean;
     dmChannelId: string | null;
     searchBlob: string;
@@ -141,6 +151,19 @@ function readBoolean(obj: Record<string, unknown>, ...keys: string[]): boolean |
     return null;
 }
 
+function readRank(obj: Record<string, unknown>, ...keys: string[]): number | null {
+    const val = readNumber(obj, ...keys);
+    return val !== null && val > 0 ? Math.round(val) : null;
+}
+
+function extractMutualGuildId(item: unknown): string | null {
+    if (!isRecord(item)) return null;
+    const direct = readString(item, "id", "guild_id", "guildId");
+    if (direct) return direct;
+    if (isRecord(item.guild)) return readString(item.guild, "id");
+    return null;
+}
+
 function normalizeUserAffinity(raw: unknown): RawUserAffinity | null {
     if (!isRecord(raw)) return null;
 
@@ -151,6 +174,10 @@ function normalizeUserAffinity(raw: unknown): RawUserAffinity | null {
     const vcProb = readNumber(raw, "vcProbability", "vc_probability");
     const serverProb = readNumber(raw, "serverMessageProbability", "server_message_probability");
     const commProb = readNumber(raw, "communicationProbability", "communication_probability");
+    const communicationRank = readRank(raw, "communicationRank", "communication_rank");
+    const dmRank = readRank(raw, "dmRank", "dm_rank");
+    const vcRank = readRank(raw, "vcRank", "vc_rank");
+    const serverMessageRank = readRank(raw, "serverMessageRank", "server_message_rank");
     const legacyAffinity = readNumber(raw, "affinity", "score");
     const apiIsFriend = readBoolean(raw, "isFriend", "is_friend");
 
@@ -166,6 +193,10 @@ function normalizeUserAffinity(raw: unknown): RawUserAffinity | null {
             dm,
             voice,
             server,
+            communicationRank,
+            dmRank,
+            vcRank,
+            serverMessageRank,
             isLegacyV1: false,
             apiIsFriend
         };
@@ -179,6 +210,10 @@ function normalizeUserAffinity(raw: unknown): RawUserAffinity | null {
             dm: 0,
             voice: 0,
             server: 0,
+            communicationRank: null,
+            dmRank: null,
+            vcRank: null,
+            serverMessageRank: null,
             isLegacyV1: true,
             apiIsFriend
         };
@@ -246,6 +281,7 @@ function getLiveStores() {
         UserAffinitiesStore,
         ChannelAffinitiesStore,
         UserStore,
+        UserProfileStore,
         RelationshipStore,
         GuildStore,
         GuildMemberStore,
@@ -271,7 +307,12 @@ function computeStoresFingerprint(): string {
             const cached = id ? UserStore?.getUser?.(id) : undefined;
             h = mixHash(h, `${id}:${cached?.globalName ?? ""}:${cached?.username ?? ""}:${cached?.avatar ?? ""}`);
         }
-        return `${userAffs.length}:${userLastFetched}:${chanAffs.length}:${chanLastFetched}:${friendIds.length}:${relVersion}:${guildCount}:${memberVersion}:${h.toString(36)}`;
+        let mutualProfileCount = 0;
+        for (const fid of friendIds) {
+            const mg = UserProfileStore?.getMutualGuilds?.(fid);
+            if (mg !== undefined) mutualProfileCount += mg.length + 1;
+        }
+        return `${userAffs.length}:${userLastFetched}:${chanAffs.length}:${chanLastFetched}:${friendIds.length}:${relVersion}:${guildCount}:${memberVersion}:${mutualProfileCount}:${h.toString(36)}`;
     } catch {
         return "err";
     }
@@ -327,15 +368,21 @@ interface ScoreMeterProps {
     maxScale: number;
     isLegacyV1: boolean;
     tone: "overall" | "dm" | "voice" | "server";
+    officialRank?: number | null;
 }
 
-function ScoreMeter({ label, value, maxScale, isLegacyV1, tone }: ScoreMeterProps) {
+function ScoreMeter({ label, value, maxScale, isLegacyV1, tone, officialRank }: ScoreMeterProps) {
     const pct = toBarPercent(value, maxScale, isLegacyV1);
     return (
         <div className={cl("meter")}>
             <div className={cl("meter-head")}>
                 <span className={cl("meter-label")}>{label}</span>
-                <span className={cl("meter-val")}>{formatScoreValue(value, isLegacyV1)}</span>
+                <span className={cl("meter-val-group")}>
+                    {officialRank !== null && officialRank !== undefined && officialRank > 0 ? (
+                        <span className={cl("official-rank")}>Discord #{officialRank}</span>
+                    ) : null}
+                    <span className={cl("meter-val")}>{formatScoreValue(value, isLegacyV1)}</span>
+                </span>
             </div>
             <div className={cl("meter-track")}>
                 <div
@@ -426,6 +473,7 @@ function UserAffinityCard({ row, rank, maxOverall, lang, showSignalBadge }: User
                     maxScale={maxOverall}
                     isLegacyV1={row.isLegacyV1}
                     tone="overall"
+                    officialRank={row.communicationRank}
                 />
                 {!row.isLegacyV1 ? (
                     <>
@@ -435,6 +483,7 @@ function UserAffinityCard({ row, rank, maxOverall, lang, showSignalBadge }: User
                             maxScale={1}
                             isLegacyV1={false}
                             tone="dm"
+                            officialRank={row.dmRank}
                         />
                         <ScoreMeter
                             label={t("Voice", "Ses", lang)}
@@ -442,6 +491,7 @@ function UserAffinityCard({ row, rank, maxOverall, lang, showSignalBadge }: User
                             maxScale={1}
                             isLegacyV1={false}
                             tone="voice"
+                            officialRank={row.vcRank}
                         />
                         <ScoreMeter
                             label={t("Server Msgs", "Sunucu Mesaj", lang)}
@@ -449,6 +499,7 @@ function UserAffinityCard({ row, rank, maxOverall, lang, showSignalBadge }: User
                             maxScale={1}
                             isLegacyV1={false}
                             tone="server"
+                            officialRank={row.serverMessageRank}
                         />
                     </>
                 ) : null}
@@ -459,6 +510,7 @@ function UserAffinityCard({ row, rank, maxOverall, lang, showSignalBadge }: User
 
 function AffinityRadarInner() {
     const lang = useEwogLanguage();
+    const concealKey = useConcealKey();
     const [activeTab, setActiveTab] = useState<RadarTab>("topUsers");
     const [sortBy, setSortBy] = useState<UserSortKey>("overall");
     const [query, setQuery] = useState("");
@@ -490,7 +542,13 @@ function AffinityRadarInner() {
             for (const u of apiSnapshot.users) {
                 const existing = mergedUsersMap.get(u.userId);
                 if (!existing || !u.isLegacyV1 || existing.isLegacyV1) {
-                    mergedUsersMap.set(u.userId, u);
+                    mergedUsersMap.set(u.userId, {
+                        ...u,
+                        communicationRank: u.communicationRank ?? existing?.communicationRank ?? null,
+                        dmRank: u.dmRank ?? existing?.dmRank ?? null,
+                        vcRank: u.vcRank ?? existing?.vcRank ?? null,
+                        serverMessageRank: u.serverMessageRank ?? existing?.serverMessageRank ?? null
+                    });
                 }
             }
         }
@@ -507,18 +565,20 @@ function AffinityRadarInner() {
     }, [fingerprint, apiSnapshot, resolvedTick]);
 
     const unknownTopIds = useMemo(() => {
+        void concealKey;
         const sorted = rawDataset.mergedUsers
             .slice()
             .sort((a, b) => b.overall - a.overall)
             .slice(0, FETCH_USER_CAP);
         const missing: string[] = [];
         for (const item of sorted) {
+            if (isHiddenUser(item.userId)) continue;
             if (!UserStore?.getUser?.(item.userId) && !attemptedUserFetchRef.current.has(item.userId)) {
                 missing.push(item.userId);
             }
         }
         return missing;
-    }, [rawDataset.mergedUsers, resolvedTick]);
+    }, [rawDataset.mergedUsers, resolvedTick, concealKey]);
 
     useEffect(() => {
         if (unknownTopIds.length === 0 || !UserUtils?.getUser) return;
@@ -553,10 +613,12 @@ function AffinityRadarInner() {
     }, [unknownTopIds]);
 
     const viewData = useMemo(() => {
+        void concealKey;
         const affinityByUserId = new Map<string, RawUserAffinity>();
         const rankedUsers: RankedUserRow[] = [];
 
         for (const raw of rawDataset.mergedUsers) {
+            if (isHiddenUser(raw.userId)) continue;
             affinityByUserId.set(raw.userId, raw);
             const user = UserStore?.getUser?.(raw.userId);
             const displayName = user?.globalName ?? user?.username ?? `User ${raw.userId}`;
@@ -575,6 +637,10 @@ function AffinityRadarInner() {
                 dm: raw.dm,
                 voice: raw.voice,
                 server: raw.server,
+                communicationRank: raw.communicationRank,
+                dmRank: raw.dmRank,
+                vcRank: raw.vcRank,
+                serverMessageRank: raw.serverMessageRank,
                 isLegacyV1: raw.isLegacyV1,
                 dmChannelId,
                 searchBlob: `${displayName} ${username} ${raw.userId}`.toLowerCase()
@@ -590,6 +656,7 @@ function AffinityRadarInner() {
         const zeroFriends: ZeroFriendRow[] = [];
 
         for (const friendId of friendIds) {
+            if (isHiddenUser(friendId)) continue;
             const aff = affinityByUserId.get(friendId);
             const overall = aff?.overall ?? 0;
             if (overall >= ZERO_AFFINITY_THRESHOLD) continue;
@@ -603,9 +670,18 @@ function AffinityRadarInner() {
             const friendSinceMs = Number.isFinite(parsedSince) ? parsedSince : null;
             const dmChannelId = ChannelStore?.getDMFromUserId?.(friendId) ?? null;
 
-            let mutualGuildCount = 0;
+            const mutualIds = new Set<string>();
+            const profileMutuals = UserProfileStore?.getMutualGuilds?.(friendId);
+            if (Array.isArray(profileMutuals)) {
+                for (const item of profileMutuals) {
+                    const gid = extractMutualGuildId(item);
+                    if (gid && !isHiddenGuild(gid)) mutualIds.add(gid);
+                }
+            }
             for (const g of guilds) {
-                if (GuildMemberStore?.isMember?.(g.id, friendId)) mutualGuildCount++;
+                if (!isHiddenGuild(g.id) && GuildMemberStore?.isMember?.(g.id, friendId)) {
+                    mutualIds.add(g.id);
+                }
             }
 
             zeroFriends.push({
@@ -615,7 +691,7 @@ function AffinityRadarInner() {
                 avatarUrl,
                 overall,
                 friendSinceMs,
-                mutualGuildCount,
+                mutualGuildCount: mutualIds.size,
                 dmChannelId,
                 searchBlob: `${displayName} ${username} ${friendId}`.toLowerCase()
             });
@@ -630,6 +706,7 @@ function AffinityRadarInner() {
 
         const serverAgg = new Map<string, { apiScore: number; channelScoreSum: number; channelCount: number; }>();
         for (const ga of rawDataset.apiGuilds) {
+            if (isHiddenGuild(ga.guildId)) continue;
             serverAgg.set(ga.guildId, {
                 apiScore: ga.affinity,
                 channelScoreSum: 0,
@@ -641,10 +718,11 @@ function AffinityRadarInner() {
         for (const chAff of rawDataset.storeChannels) {
             const channelId = chAff?.channelId;
             const score = typeof chAff?.score === "number" && Number.isFinite(chAff.score) ? chAff.score : 0;
-            if (!channelId) continue;
+            if (!channelId || isHiddenChannel(channelId)) continue;
 
             const channel = ChannelStore?.getChannel?.(channelId);
             const guildId = channel?.guild_id ?? null;
+            if (guildId && isHiddenGuild(guildId)) continue;
             const guild = guildId ? GuildStore?.getGuild?.(guildId) : undefined;
 
             let name = `#${channelId}`;
@@ -658,6 +736,7 @@ function AffinityRadarInner() {
                 } else {
                     isDm = true;
                     const recipients = Array.isArray(channel.recipients) ? channel.recipients : [];
+                    if (recipients.some(uid => isHiddenUser(uid))) continue;
                     if (channel.name) {
                         name = channel.name;
                     } else if (recipients.length > 0) {
@@ -697,6 +776,7 @@ function AffinityRadarInner() {
 
         const servers: RankedServerRow[] = [];
         for (const [guildId, entry] of serverAgg) {
+            if (isHiddenGuild(guildId)) continue;
             const guild = GuildStore?.getGuild?.(guildId);
             const name = guild?.name ?? `Server ${guildId}`;
             const acronym = guild ? getGuildAcronym(guild) : name.slice(0, 2).toUpperCase();
@@ -727,20 +807,30 @@ function AffinityRadarInner() {
             servers,
             channels
         };
-    }, [rawDataset, lang]);
+    }, [rawDataset, lang, concealKey]);
+
+    async function fetchUserAffinitiesFromApi(): Promise<RawUserAffinity[]> {
+        try {
+            const v2Res = await RestAPI.get({ url: "/users/@me/affinities/v2/users" });
+            const v2Users = extractUserAffinityList(v2Res?.body ?? v2Res);
+            if (v2Users.length > 0) return v2Users;
+        } catch (err) {
+            logger.debug("v2 user affinities endpoint failed, falling back to v1", err);
+        }
+        const v1Res = await RestAPI.get({ url: "/users/@me/affinities/users" });
+        return extractUserAffinityList(v1Res?.body ?? v1Res);
+    }
 
     async function handleRefreshFromApi() {
         if (isRefreshing) return;
         setIsRefreshing(true);
         try {
             const [usersRes, guildsRes] = await Promise.allSettled([
-                RestAPI.get({ url: "/users/@me/affinities/users" }),
+                fetchUserAffinitiesFromApi(),
                 RestAPI.get({ url: "/users/@me/affinities/guilds" })
             ]);
 
-            const nextUsers = usersRes.status === "fulfilled"
-                ? extractUserAffinityList(usersRes.value?.body ?? usersRes.value)
-                : [];
+            const nextUsers = usersRes.status === "fulfilled" ? usersRes.value : [];
             const nextGuilds = guildsRes.status === "fulfilled"
                 ? extractGuildAffinityList(guildsRes.value?.body ?? guildsRes.value)
                 : [];

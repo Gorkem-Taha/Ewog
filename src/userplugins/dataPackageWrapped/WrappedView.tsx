@@ -1,12 +1,16 @@
 import { type EwogLanguage, t, useEwogLanguage } from "@api/EwogI18n";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
+import { ChannelType } from "@ewog/discord-types/enums";
+import { isHiddenChannel, isHiddenGuild, isHiddenUser, useConcealKey } from "@userplugins/privacyLock/state";
 import { PaneHeader } from "@userplugins/reportsHub/PaneHeader";
 import { classNameFactory } from "@utils/css";
 import { Logger } from "@utils/Logger";
 import { saveFile } from "@utils/web";
 import {
+    ChannelStore,
     Clickable,
+    GuildStore,
     IconUtils,
     moment,
     React,
@@ -21,6 +25,7 @@ import type { ChangeEvent, DragEvent } from "react";
 
 import {
     analyzeIndexedPackage,
+    type ChannelRankItem,
     clearSavedWrappedReport,
     loadSavedWrappedReport,
     type ParseProgress,
@@ -76,8 +81,25 @@ function phaseLabel(phase: ParseProgress["phase"], lang: EwogLanguage): string {
     }
 }
 
+function isConcealedWrappedItem(item: ChannelRankItem, hiddenGuildNames: Set<string>): boolean {
+    if (isHiddenChannel(item.id)) return true;
+    const channel = ChannelStore.getBasicChannel(item.id);
+    if (channel) {
+        if (isHiddenGuild(channel.guild_id)) return true;
+        if (channel.type === ChannelType.DM) {
+            const recipientId = channel.getRecipientId();
+            if (recipientId && isHiddenUser(recipientId)) return true;
+        } else if (channel.type === ChannelType.GROUP_DM) {
+            if ((channel.recipients ?? []).some(uid => isHiddenUser(uid))) return true;
+        }
+    }
+    if (item.guildName && hiddenGuildNames.has(item.guildName)) return true;
+    return false;
+}
+
 function WrappedViewInner() {
     const lang = useEwogLanguage();
+    const concealKey = useConcealKey();
     const [report, setReport] = useState<WrappedReport | null>(null);
     const [loadingSaved, setLoadingSaved] = useState(true);
     const [showUploader, setShowUploader] = useState(false);
@@ -208,11 +230,25 @@ function WrappedViewInner() {
         }
     }
 
+    const hiddenGuildNames = useMemo(() => {
+        void concealKey;
+        const names = new Set<string>();
+        for (const guild of GuildStore.getGuildsArray()) {
+            if (isHiddenGuild(guild.id) && guild.name) names.add(guild.name);
+        }
+        return names;
+    }, [concealKey]);
+
     function handleExportJson() {
         if (!report) return;
+        const safeReport: WrappedReport = {
+            ...report,
+            topChannels: report.topChannels.filter(item => !isConcealedWrappedItem(item, hiddenGuildNames)),
+            topDmPartners: report.topDmPartners.filter(item => !isConcealedWrappedItem(item, hiddenGuildNames))
+        };
         const stamp = moment(report.generatedAt).format("YYYY-MM-DD");
         const blob = new File(
-            [JSON.stringify(report, null, 2)],
+            [JSON.stringify(safeReport, null, 2)],
             `ewog-discord-wrapped-${stamp}.json`,
             { type: "application/json" }
         );
@@ -235,6 +271,7 @@ function WrappedViewInner() {
     }
 
     const derived = useMemo(() => {
+        void concealKey;
         if (!report) return null;
 
         let maxHour = 1;
@@ -258,9 +295,11 @@ function WrappedViewInner() {
             if (m.count > maxMonth) maxMonth = m.count;
         }
 
+        const visibleTopDms = report.topDmPartners.filter(item => !isConcealedWrappedItem(item, hiddenGuildNames));
+        const visibleTopChannels = report.topChannels.filter(item => !isConcealedWrappedItem(item, hiddenGuildNames));
         const topList = topMode === "dm" && report.topDmPartners.length > 0
-            ? report.topDmPartners
-            : report.topChannels;
+            ? visibleTopDms
+            : visibleTopChannels;
         const maxChannelCount = topList[0]?.count || 1;
         const maxWordCount = report.topWords[0]?.count || 1;
 
@@ -274,7 +313,7 @@ function WrappedViewInner() {
             maxChannelCount,
             maxWordCount
         };
-    }, [report, topMode]);
+    }, [report, topMode, concealKey, hiddenGuildNames]);
 
     const progressPct = progress && progress.total > 0
         ? Math.min(100, Math.round((progress.current / progress.total) * 100))
