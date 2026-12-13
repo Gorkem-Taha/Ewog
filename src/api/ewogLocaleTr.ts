@@ -900,5 +900,13 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
             retryIfTaken: { description: "Sen bağlanamadan yer başkası tarafından kapılırsa otomatik olarak beklemeye devam et." },
             desktopNotification: { description: "İzlenen ses kanalında boş yer açıldığında masaüstü bildirimi gönder." }
         }
+    },
+    UserIntel: {
+        name: "Kullanıcı İnceleme",
+        description: "Herhangi bir kullanıcıya sağ tıklayarak canlı profil rozetleri, ortak sunucular ve roller, ses/etkinlik durumu ve yerel geçmişi içeren ayrıntılı inceleme penceresini açar."
+    },
+    FriendsManager: {
+        name: "Arkadaş Yöneticisi",
+        description: "ReportsHub içine arkadaşlık süresi, ortak sunucular, canlı ses durumu, bekleyen/engellenen sekmeleri ve tek tıkla İzleme Listesi/VIP kontrolleri sunan aranabilir, sıralanabilir bir Arkadaş Yöneticisi panosu ekler."
     }
 };

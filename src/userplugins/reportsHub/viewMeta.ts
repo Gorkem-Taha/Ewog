@@ -26,6 +26,15 @@ export const VIEW_META = {
         preview: "Dedicated dossier page for each watched user",
         previewTr: "İzlenen her kişi için özel takip sayfası"
     },
+    friendsManager: {
+        plugin: "FriendsManager",
+        name: "Friends Manager",
+        nameTr: "Arkadaş yöneticisi",
+        icon: "🤝",
+        color: "#06b6d4",
+        preview: "Sort friends by age, mutual servers, voice & VIP rules",
+        previewTr: "Arkadaşlık süresi, ortak sunucular, ses ve VIP yönetimi"
+    },
     searchAndUsers: {
         plugin: "ReportsHub",
         name: "Search & User Lookup",

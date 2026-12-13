@@ -7,11 +7,13 @@ import { TrashIcon } from "@components/Icons";
 import type { ModalAction, RenderModalProps } from "@ewog/discord-types";
 import DailyView from "@userplugins/dailySummary/DailyView";
 import { dayKey, formatVoice, fullDay, useDaily } from "@userplugins/dailySummary/store";
+import { FriendsManagerView } from "@userplugins/friendsManager";
 import { MediaAlbumView, saveUrlToAlbum } from "@userplugins/mediaAlbum.desktop";
 import { BookmarksView } from "@userplugins/messageBookmarks";
 import { PerfView } from "@userplugins/performanceMonitor/PerfView";
 import { isHiddenTarget, useConcealKey } from "@userplugins/privacyLock/state";
 import { CapturesView } from "@userplugins/screenRecorder.desktop";
+import { openUserIntelModal } from "@userplugins/userIntel";
 import { VoiceLogView } from "@userplugins/voiceActivityLog/VoiceLogView";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
@@ -34,10 +36,22 @@ import { WatchlistHubView } from "./WatchlistHubView";
 const cl = classNameFactory("vc-einbox-");
 const NOTIFY_MASTER_KEY: ["notify"] = ["notify"];
 
+function FriendsManagerPane() {
+    return (
+        <FriendsManagerView
+            onInspect={userId => {
+                if (isPluginEnabled("UserIntel")) openUserIntelModal(userId);
+                else openUserProfile(userId);
+            }}
+        />
+    );
+}
+
 const SPECIAL_VIEWS = {
     accountSecurity: { ...VIEW_META.accountSecurity, Component: AccountSecurityView },
     notificationSettings: { ...VIEW_META.notificationSettings, Component: NotificationSettingsView },
     watchlistHub: { ...VIEW_META.watchlistHub, Component: WatchlistHubView },
+    friendsManager: { ...VIEW_META.friendsManager, Component: FriendsManagerPane },
     searchAndUsers: { ...VIEW_META.searchAndUsers, Component: SearchAndUserView },
     bookmarks: { ...VIEW_META.bookmarks, Component: BookmarksView },
     voiceLog: { ...VIEW_META.voiceLog, Component: VoiceLogView },

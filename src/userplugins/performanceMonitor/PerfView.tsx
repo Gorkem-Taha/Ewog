@@ -545,6 +545,22 @@ const RESOURCE_PROFILES: Record<string, BilingualResourceProfile> = {
             "Boştayken sıfır yük bırakır; yalnızca dolu bir kanalda yer beklerken doluluk kontrolü yapar."
         ]
     },
+    UserIntel: {
+        tier: 1,
+        tags: ["Network/IPC"],
+        reason: [
+            "Fetches profile data strictly on demand when you open the Inspect User Details modal.",
+            "Yalnızca Detaylı İncele penceresini açtığında profil verisi çeker; arka planda sıfır yük bırakır."
+        ]
+    },
+    FriendsManager: {
+        tier: 1,
+        tags: ["DOM"],
+        reason: [
+            "Renders paginated friend analytics only while opened inside ReportsHub; zero background work.",
+            "Yalnızca ReportsHub içinde açıldığında sayfalanmış arkadaş panosunu çizer; arka planda yük bırakmaz."
+        ]
+    },
     LiteMode: {
         tier: 1,
         tags: ["GPU", "CPU"],

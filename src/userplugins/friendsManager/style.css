@@ -1,0 +1,467 @@
+.vc-efriends-page {
+    --efriends-accent: #06b6d4;
+
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    color: var(--einbox-text, var(--ewog-text, #f0f2f6));
+}
+
+.vc-efriends-scroll {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 20px 28px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+.vc-efriends-stats-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+}
+
+.vc-efriends-stat-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 11px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: var(--einbox-bubble, rgba(255, 255, 255, 0.04));
+    cursor: pointer;
+    transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.12s ease;
+}
+
+.vc-efriends-stat-card:hover {
+    background: var(--einbox-hover, rgba(255, 255, 255, 0.08));
+    border-color: rgba(255, 255, 255, 0.18);
+    transform: translateY(-1px);
+}
+
+.vc-efriends-stat-card.vc-efriends-active {
+    border-color: color-mix(in srgb, var(--efriends-accent) 65%, transparent);
+    background: color-mix(in srgb, var(--efriends-accent) 14%, var(--einbox-bubble, rgba(255, 255, 255, 0.04)));
+}
+
+.vc-efriends-stat-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--einbox-muted, #949ba4);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vc-efriends-stat-val {
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.15;
+    color: var(--einbox-text, #f0f2f6);
+}
+
+.vc-efriends-stat-online .vc-efriends-stat-val {
+    color: #4ade80;
+}
+
+.vc-efriends-stat-voice .vc-efriends-stat-val {
+    color: #22d3ee;
+}
+
+.vc-efriends-stat-warn .vc-efriends-stat-val {
+    color: #fbbf24;
+}
+
+.vc-efriends-stat-pending .vc-efriends-stat-val {
+    color: #c084fc;
+}
+
+.vc-efriends-stat-blocked .vc-efriends-stat-val {
+    color: #f87171;
+}
+
+.vc-efriends-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: var(--einbox-bubble, rgba(255, 255, 255, 0.04));
+}
+
+.vc-efriends-top-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.vc-efriends-mode-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.vc-efriends-mode-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: rgba(255, 255, 255, 0.04);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--einbox-muted, #949ba4);
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.vc-efriends-mode-tab:hover {
+    color: var(--einbox-text, #f0f2f6);
+    background: var(--einbox-hover, rgba(255, 255, 255, 0.08));
+}
+
+.vc-efriends-mode-tab.vc-efriends-selected {
+    color: #fff;
+    border-color: color-mix(in srgb, var(--efriends-accent) 68%, transparent);
+    background: color-mix(in srgb, var(--efriends-accent) 26%, rgba(255, 255, 255, 0.05));
+}
+
+.vc-efriends-count-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--einbox-text, #f0f2f6);
+}
+
+.vc-efriends-search-sort {
+    display: flex;
+    flex: 1 1 320px;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.vc-efriends-search-box {
+    flex: 1 1 220px;
+    max-width: 380px;
+    min-width: 180px;
+}
+
+.vc-efriends-sort-select {
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.1));
+    background: var(--einbox-panel, #161820);
+    color: var(--einbox-text, #f0f2f6);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    outline: none;
+}
+
+.vc-efriends-sort-select:focus {
+    border-color: var(--efriends-accent);
+}
+
+.vc-efriends-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.vc-efriends-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: rgba(255, 255, 255, 0.035);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--einbox-muted, #949ba4);
+    cursor: pointer;
+    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.vc-efriends-chip:hover {
+    color: var(--einbox-text, #f0f2f6);
+    background: var(--einbox-hover, rgba(255, 255, 255, 0.08));
+}
+
+.vc-efriends-chip.vc-efriends-selected {
+    color: #fff;
+    border-color: color-mix(in srgb, var(--efriends-accent) 65%, transparent);
+    background: color-mix(in srgb, var(--efriends-accent) 22%, rgba(255, 255, 255, 0.04));
+}
+
+.vc-efriends-chip-count {
+    font-size: 11px;
+    font-weight: 700;
+    opacity: 0.85;
+}
+
+.vc-efriends-list-section,
+.vc-efriends-pending-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.vc-efriends-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.vc-efriends-group-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--einbox-muted, #949ba4);
+}
+
+.vc-efriends-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.vc-efriends-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 14px;
+    border-radius: 13px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: var(--einbox-bubble, rgba(255, 255, 255, 0.04));
+    contain: layout style;
+    transition: border-color 0.13s ease, background-color 0.13s ease;
+}
+
+.vc-efriends-row:hover {
+    border-color: color-mix(in srgb, var(--efriends-accent) 42%, rgba(255, 255, 255, 0.14));
+    background: color-mix(in srgb, var(--einbox-bubble, #1d202a) 90%, rgba(255, 255, 255, 0.08));
+}
+
+.vc-efriends-avatar-wrap {
+    position: relative;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.vc-efriends-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+}
+
+.vc-efriends-avatar-fallback {
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+    font-weight: 800;
+    color: #fff;
+    background: var(--efriends-accent);
+}
+
+.vc-efriends-status-dot {
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    border: 2px solid var(--einbox-panel, #161820);
+}
+
+.vc-efriends-main {
+    display: flex;
+    flex: 1 1 260px;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.vc-efriends-ident-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.vc-efriends-name {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--einbox-text, #f0f2f6);
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-efriends-name:hover {
+    text-decoration: underline;
+}
+
+.vc-efriends-handle {
+    font-size: 12px;
+    color: var(--einbox-muted, #949ba4);
+}
+
+.vc-efriends-id-chip {
+    padding: 1px 7px;
+    border-radius: 6px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: rgba(255, 255, 255, 0.04);
+    font-family: var(--font-code, monospace);
+    font-size: 11px;
+    color: var(--einbox-muted, #949ba4);
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.vc-efriends-id-chip:hover {
+    background: var(--einbox-hover, rgba(255, 255, 255, 0.09));
+    color: var(--einbox-text, #f0f2f6);
+}
+
+.vc-efriends-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.vc-efriends-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 280px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.09));
+    background: rgba(255, 255, 255, 0.045);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--einbox-text, #f0f2f6);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-efriends-pill-since {
+    border-color: rgba(6, 182, 212, 0.35);
+    background: rgba(6, 182, 212, 0.11);
+    color: #67e8f9;
+}
+
+.vc-efriends-pill-warn {
+    border-color: rgba(245, 158, 11, 0.48);
+    background: rgba(245, 158, 11, 0.14);
+    color: #fcd34d;
+}
+
+.vc-efriends-pill-voice {
+    border-color: rgba(34, 197, 94, 0.45);
+    background: rgba(34, 197, 94, 0.14);
+    color: #86efac;
+    cursor: pointer;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.vc-efriends-pill-voice:hover {
+    background: rgba(34, 197, 94, 0.24);
+    border-color: rgba(34, 197, 94, 0.7);
+}
+
+.vc-efriends-pill-activity {
+    border-color: rgba(168, 85, 247, 0.35);
+    background: rgba(168, 85, 247, 0.12);
+    color: #e9d5ff;
+}
+
+.vc-efriends-pill-reports {
+    border-color: rgba(59, 130, 246, 0.4);
+    background: rgba(59, 130, 246, 0.13);
+    color: #93c5fd;
+}
+
+.vc-efriends-pill-incoming {
+    border-color: rgba(34, 197, 94, 0.45);
+    background: rgba(34, 197, 94, 0.15);
+    color: #86efac;
+}
+
+.vc-efriends-pill-outgoing {
+    border-color: rgba(168, 85, 247, 0.45);
+    background: rgba(168, 85, 247, 0.15);
+    color: #d8b4fe;
+}
+
+.vc-efriends-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.vc-efriends-pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 8px 0 4px;
+}
+
+.vc-efriends-pager-info {
+    font-size: 12.5px;
+    color: var(--einbox-muted, #949ba4);
+}
+
+.vc-efriends-empty,
+.vc-efriends-empty-compact {
+    padding: 26px 18px;
+    border-radius: 13px;
+    border: 1px dashed var(--einbox-line, rgba(255, 255, 255, 0.1));
+    background: rgba(255, 255, 255, 0.02);
+    text-align: center;
+    font-size: 13.5px;
+    color: var(--einbox-muted, #949ba4);
+}
+
+.vc-efriends-empty-compact {
+    padding: 16px 14px;
+    font-size: 12.5px;
+}
