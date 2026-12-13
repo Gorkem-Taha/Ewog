@@ -32,23 +32,17 @@ function EwogDesktopSection() {
     return (
         <Flex className={Margins.bottom20} flexDirection="column" gap="1em">
             <Card variant="brand">
-                <Heading tag="h3" className={Margins.bottom8}>{t("EwogDesktop & Ewog", "EwogDesktop ve Ewog", lang)}</Heading>
-                <Paragraph>{t("EwogDesktop and Ewog are two separate things. This updater is for Ewog.", "EwogDesktop ve Ewog iki ayrı uygulamadır. Bu güncelleyici Ewog içindir.", lang)}</Paragraph>
-                <Paragraph className={Margins.top8}>
-                    {lang === "tr" ? (
-                        <>EwogDesktop güncellemeleri için ayrı bildirimler alırsınız. Ayrıca <Link href="https://equibop.org/install">en son sürümü</Link> yükleyerek elle güncelleyebilirsiniz.</>
-                    ) : (
-                        <>You receive separate popups for EwogDesktop updates. You can also manually update by installing the <Link href="https://equibop.org/install">latest version</Link>.</>
-                    )}
-                </Paragraph>
+                <Heading tag="h3" className={Margins.bottom8}>{t("Ewog Desktop & Ewog", "Ewog Desktop ve Ewog", lang)}</Heading>
+                <Paragraph>{t("Ewog Desktop and Ewog are two separate things. This updater is for Ewog.", "Ewog Desktop ve Ewog iki ayrı uygulamadır. Bu güncelleyici Ewog içindir.", lang)}</Paragraph>
+                <Paragraph className={Margins.top8}>{t("You receive separate popups for Ewog Desktop updates.", "Ewog Desktop güncellemeleri için ayrı bildirimler alırsınız.", lang)}</Paragraph>
             </Card>
 
             {isEwogDesktopOutdated && (
                 <Card variant="warning">
-                    <Heading tag="h3" className={Margins.bottom8}>{t("EwogDesktop Outdated", "EwogDesktop Güncel Değil", lang)}</Heading>
+                    <Heading tag="h3" className={Margins.bottom8}>{t("Ewog Desktop Outdated", "Ewog Desktop Güncel Değil", lang)}</Heading>
                     <Flex flexDirection="column" gap="0.5em">
-                        <Paragraph>{t("Your version of EwogDesktop is outdated!", "EwogDesktop sürümünüz güncel değil!", lang)}</Paragraph>
-                        <Button variant="link" onClick={() => EwogDesktopNative.app.openUpdater()}>{t("Open EwogDesktop Updater", "EwogDesktop Güncelleyiciyi Aç", lang)}</Button>
+                        <Paragraph>{t("Your version of Ewog Desktop is outdated!", "Ewog Desktop sürümünüz güncel değil!", lang)}</Paragraph>
+                        <Button variant="link" onClick={() => EwogDesktopNative.app.openUpdater()}>{t("Open Ewog Desktop Updater", "Ewog Desktop Güncelleyiciyi Aç", lang)}</Button>
                     </Flex>
                 </Card>
             )}

@@ -128,7 +128,7 @@ const settings = definePluginSettings({
     },
     electronMemoryBoost: {
         type: OptionType.BOOLEAN,
-        description: "Enable Electron low-memory and GPU optimization flags on startup.",
+        description: "Apply Electron low-memory and GPU flags on startup, including a 1 GB JavaScript heap limit. Turn this off if Discord crashes with many servers or large data packages.",
         default: true,
         restartNeeded: true
     },

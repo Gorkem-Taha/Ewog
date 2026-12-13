@@ -347,8 +347,8 @@ const RESOURCE_PROFILES: Record<string, BilingualResourceProfile> = {
         tier: 1,
         tags: ["CPU", "GPU", "Memory"],
         reason: [
-            "Provides background sleep, 144 FPS scroll isolation, memory flags, voice join guard, and quality-of-life fixes.",
-            "Arka plan uyku modu, 144 FPS izole kaydırma, Electron bellek bayrakları, sese katılım koruması, DM/AFK/Spotify düzeltmeleri ve sistem ses ölçeklemesi sunar."
+            "Provides background sleep, isolated message scrolling, memory flags, voice join guard, and quality-of-life fixes.",
+            "Arka plan uyku modu, izole mesaj kaydırma, Electron bellek bayrakları, sese katılım koruması, DM/AFK/Spotify düzeltmeleri ve sistem ses ölçeklemesi sunar."
         ]
     },
     VoiceActivityLog: {

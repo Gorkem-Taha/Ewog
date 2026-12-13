@@ -1,7 +1,7 @@
 import "./style.css";
 
 import { ChatBarButton, type ChatBarButtonFactory } from "@api/ChatButtons";
-import { ApplicationCommandInputType, ApplicationCommandOptionType, findOption, sendBotMessage } from "@api/Commands";
+import { ApplicationCommandInputType, ApplicationCommandOptionType, type EwogCommand, findOption, sendBotMessage } from "@api/Commands";
 import { type EwogLanguage, t, useEwogLanguage } from "@api/EwogI18n";
 import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
@@ -559,9 +559,66 @@ const TimestampChatBarButton: ChatBarButtonFactory = ({ isAnyChat, channel }) =>
     );
 };
 
+function createTimestampCommand(name: string, timeOption: string, formatOption: string): EwogCommand {
+    return {
+        name,
+        description: "Creates a dynamic Discord timestamp (<t:...:R>).",
+        inputType: ApplicationCommandInputType.BUILT_IN_TEXT,
+        options: [
+            {
+                name: timeOption,
+                description: "Duration or date (e.g. 15m, 2h, 1d, 21:30, 2026-12-05 21:00)",
+                type: ApplicationCommandOptionType.STRING,
+                required: true
+            },
+            {
+                name: formatOption,
+                description: "Timestamp format (default: R)",
+                type: ApplicationCommandOptionType.STRING,
+                required: false,
+                choices: FORMATS.map(f => ({
+                    label: `${f.code} — ${f.label}`,
+                    name: `${f.code} — ${f.label}`,
+                    value: f.code
+                }))
+            }
+        ],
+        execute(args, ctx) {
+            const rawTime = findOption<string>(args, timeOption, "");
+            const rawFormat = findOption<string>(args, formatOption, "R");
+            const format: TimestampFormat = VALID_FORMATS.has(rawFormat) ? (rawFormat as TimestampFormat) : "R";
+
+            const unix = parseTimeInput(rawTime);
+            if (unix === null) {
+                showToast({
+                    text: t("Invalid time format. Examples: 15m, 2h, 21:30", "Geçersiz zaman biçimi. Örnek: 15dk, 2sa, 21:30"),
+                    variant: "critical"
+                });
+                sendBotMessage(ctx.channel.id, {
+                    content: [
+                        t(`Invalid duration or date: \`${rawTime}\``, `Geçersiz süre veya tarih: \`${rawTime}\``),
+                        t("Supported examples:", "Desteklenen örnekler:"),
+                        t("• Relative duration: `15m`, `2h`, `1d`, `30s`, `1h 30m`, `15dk`, `2sa`", "• Göreli süre: `15dk`, `2sa`, `1g`, `30sn`, `1sa 30dk`, `45m`, `2h`"),
+                        t("• Time of day: `21:30`, `today 21:00`, `tomorrow 21:00`", "• Saat: `21:30`, `bugün 21:00`, `yarın 21:00`"),
+                        t("• Date and time: `2026-12-05 21:00`, `05.12.2026 21:00`", "• Tarih ve saat: `2026-12-05 21:00`, `05.12.2026 21:00`")
+                    ].join("\n"),
+                    author: {
+                        username: "Ewog"
+                    }
+                });
+                return;
+            }
+
+            return {
+                content: `<t:${unix}:${format}>`
+            };
+        }
+    };
+}
+
 export default definePlugin({
     name: "TimestampBuilder",
-    description: "Creates live-preview dynamic Discord timestamps (<t:...:R>) from the chat bar or the /zaman slash command.",
+    description: "Creates live-preview dynamic Discord timestamps (<t:...:R>) from the chat bar or the /timestamp (Turkish: /zaman) slash command.",
     authors: [EwogDevs.OWog],
     tags: ["Chat", "Utility"],
     dependencies: ["ChatInputButtonAPI", "CommandsAPI"],
@@ -573,59 +630,7 @@ export default definePlugin({
     },
 
     commands: [
-        {
-            name: "zaman",
-            description: "Creates a dynamic Discord timestamp (<t:...:R>).",
-            inputType: ApplicationCommandInputType.BUILT_IN_TEXT,
-            options: [
-                {
-                    name: "sure",
-                    description: "Duration or date (e.g. 15m, 2h, 1d, 21:30, 2026-12-05 21:00)",
-                    type: ApplicationCommandOptionType.STRING,
-                    required: true
-                },
-                {
-                    name: "bicim",
-                    description: "Timestamp format (default: R)",
-                    type: ApplicationCommandOptionType.STRING,
-                    required: false,
-                    choices: FORMATS.map(f => ({
-                        label: `${f.code} — ${f.label}`,
-                        name: `${f.code} — ${f.label}`,
-                        value: f.code
-                    }))
-                }
-            ],
-            execute(args, ctx) {
-                const rawTime = findOption<string>(args, "sure", "");
-                const rawFormat = findOption<string>(args, "bicim", "R");
-                const format: TimestampFormat = VALID_FORMATS.has(rawFormat) ? (rawFormat as TimestampFormat) : "R";
-
-                const unix = parseTimeInput(rawTime);
-                if (unix === null) {
-                    showToast({
-                        text: t("Invalid time format. Examples: 15m, 2h, 21:30", "Geçersiz zaman biçimi. Örnek: 15dk, 2sa, 21:30"),
-                        variant: "critical"
-                    });
-                    sendBotMessage(ctx.channel.id, {
-                        content: [
-                            t(`Invalid duration or date: \`${rawTime}\``, `Geçersiz süre veya tarih: \`${rawTime}\``),
-                            t("Supported examples:", "Desteklenen örnekler:"),
-                            t("• Relative duration: `15m`, `2h`, `1d`, `30s`, `1h 30m`, `15dk`, `2sa`", "• Göreli süre: `15dk`, `2sa`, `1g`, `30sn`, `1sa 30dk`, `45m`, `2h`"),
-                            t("• Time of day: `21:30`, `today 21:00`, `tomorrow 21:00`", "• Saat: `21:30`, `bugün 21:00`, `yarın 21:00`"),
-                            t("• Date and time: `2026-12-05 21:00`, `05.12.2026 21:00`", "• Tarih ve saat: `2026-12-05 21:00`, `05.12.2026 21:00`")
-                        ].join("\n"),
-                        author: {
-                            username: "Ewog"
-                        }
-                    });
-                    return;
-                }
-
-                return {
-                    content: `<t:${unix}:${format}>`
-                };
-            }
-        }
+        createTimestampCommand("timestamp", "time", "format"),
+        createTimestampCommand("zaman", "sure", "bicim")
     ]
 });

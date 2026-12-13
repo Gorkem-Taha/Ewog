@@ -124,7 +124,7 @@ const settings = definePluginSettings({
     smoothScrollIsolation: {
         type: OptionType.BOOLEAN,
         description:
-            "Isolate the message list into its own compositor layer for smooth 144 FPS scrolling and lower memory use.",
+            "Isolate the message list into its own compositor layer for smoother scrolling on high-refresh-rate displays and lower memory use.",
         default: true,
     },
     noMessageFade: {

@@ -95,21 +95,21 @@ const enum SearchStatus {
 }
 
 export const ExcludedReasons: Record<PluginTarget, string> = {
-    desktop: "Discord Desktop app or Vesktop/EwogDesktop",
+    desktop: "Discord Desktop app or Vesktop/Ewog Desktop",
     discordDesktop: "Discord Desktop app",
-    vesktop: "Vesktop/EwogDesktop apps",
-    ewogdesktop: "Vesktop/EwogDesktop apps",
-    web: "Vesktop/EwogDesktop apps & Discord web",
+    vesktop: "Vesktop/Ewog Desktop apps",
+    ewogdesktop: "Vesktop/Ewog Desktop apps",
+    web: "Vesktop/Ewog Desktop apps & Discord web",
     dev: "Developer version of Ewog",
     browser: "Web Browser version of Ewog"
 };
 
 const EXCLUDED_REASONS_TR: Record<PluginTarget, string> = {
-    desktop: "Discord Masaüstü uygulaması veya Vesktop/EwogDesktop",
+    desktop: "Discord Masaüstü uygulaması veya Vesktop/Ewog Desktop",
     discordDesktop: "Discord Masaüstü uygulaması",
-    vesktop: "Vesktop/EwogDesktop uygulamaları",
-    ewogdesktop: "Vesktop/EwogDesktop uygulamaları",
-    web: "Vesktop/EwogDesktop uygulamaları ve Discord Web",
+    vesktop: "Vesktop/Ewog Desktop uygulamaları",
+    ewogdesktop: "Vesktop/Ewog Desktop uygulamaları",
+    web: "Vesktop/Ewog Desktop uygulamaları ve Discord Web",
     dev: "Ewog geliştirici sürümü",
     browser: "Ewog tarayıcı sürümü"
 };

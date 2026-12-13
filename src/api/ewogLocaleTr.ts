@@ -52,8 +52,8 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
         description: "Yeni Ewog sürümlerini açılışta kontrol eder ve tek tıkla uygulama içinden günceller.",
         settings: {
             autoCheck: { name: "Otomatik Kontrol", description: "Açılışta yeni Ewog güncellemesi olup olmadığını otomatik kontrol et." },
-            repo: { name: "GitHub Deposu", description: "Güncellemelerin kontrol edileceği GitHub reposu (sahip/repo)." },
-            githubToken: { name: "GitHub Erişim Anahtarı", description: "İsteğe bağlı GitHub erişim anahtarı (yalnızca özel repolar için gerekir)." },
+            repo: { name: "GitHub Deposu", description: "Güncelleme kaynağı. Yalnızca resmi Gorkem-Taha/Ewog deposu kabul edilir." },
+            githubToken: { name: "GitHub Erişim Anahtarı", description: "İsteğe bağlı GitHub erişim anahtarı. Yalnızca GitHub API istek limitini yükseltir." },
             checkNow: { name: "Şimdi Denetle", description: "Ewog güncelleme durumunu görüntüle ve güncellemeleri şimdi denetle." }
         }
     },
@@ -80,12 +80,12 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
     },
     ClientBoost: {
         name: "İstemci Hızlandırıcı ve Araçlar",
-        description: "Arka plan uyku modu, 144 FPS izole kaydırma, düşük bellek Electron bayrakları, yanlışlıkla sese girme koruması, DM/AFK engeli, Spotify durmama, sistem ses düzeyi, hızlı tepki artırıcı ve takip link temizleyici sunar.",
+        description: "Arka plan uyku modu, izole mesaj kaydırma, düşük bellek Electron bayrakları, yanlışlıkla sese girme koruması, DM/AFK engeli, Spotify durmama, sistem ses düzeyi, hızlı tepki artırıcı ve takip link temizleyici sunar.",
         settings: {
             sleepOnBlur: { description: "Pencere odak dışına çıktığında veya gizlendiğinde arka plan animasyonlarını ve medyayı duraklatır." },
             isolatedScrolling: { description: "Mesaj öğelerini CSS yalıtımıyla ayırarak uzun kanallarda daha akıcı kaydırma sağlar." },
             noMessageFade: { description: "Mesaj ve açılır pencere geçiş efektlerini kapatarak arayüz tepkisini hızlandırır." },
-            electronMemoryBoost: { description: "Başlangıçta Electron düşük bellek ve GPU optimizasyon bayraklarını etkinleştirir." },
+            electronMemoryBoost: { description: "Başlangıçta Electron düşük bellek ve GPU bayraklarını uygular (1 GB JavaScript bellek sınırı dâhil). Çok sayıda sunucuda veya büyük veri paketlerinde Discord çökerse kapat." },
             voiceJoinGuard: {
                 description: "Yanlışlıkla ses kanalına katılmayı önlemek için ses kanalına girerken onay penceresi gösterir.",
                 options: {
@@ -279,7 +279,7 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
             pauseBackgroundMedia: { description: "Özel Arka Plan video/duvar kağıdını duraklat ve gizle." },
             simplifyLayout: { description: "Sohbet, üye listesi ve kenar çubuğunu sadeleştir (düşük GPU/DOM yükü)." },
             sleepOnBlur: { description: "Pencere arka plana veya simge durumuna alındığında animasyonları ve arka plan medyasını otomatik uyut." },
-            smoothScrollIsolation: { description: "Mesaj listesini tarayıcı katmanında izole et (144 FPS akıcı kaydırma ve düşük bellek)." },
+            smoothScrollIsolation: { description: "Mesaj listesini tarayıcı katmanında izole et (yüksek yenileme hızlı ekranlarda daha akıcı kaydırma ve düşük bellek)." },
             noMessageFade: { description: "Yeni ve silinen mesajlardaki yavaş solma geçişlerini kaldır." }
         }
     },
@@ -659,7 +659,7 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
     },
     TimestampBuilder: {
         name: "Zaman Damgası Oluşturucu",
-        description: "Sohbet çubuğundan veya /zaman komutuyla canlı önizlemeli dinamik Discord zaman damgaları ve geri sayımlar oluşturur."
+        description: "Sohbet çubuğundan veya /zaman (İngilizce: /timestamp) komutuyla canlı önizlemeli dinamik Discord zaman damgaları ve geri sayımlar oluşturur."
     },
     TurkishTextFixer: {
         name: "Türkçe Karakter Düzeltici",

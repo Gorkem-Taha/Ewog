@@ -305,7 +305,7 @@ export default definePlugin({
         if (IS_DEV) version = "Dev Build";
         if (IS_WEB) version = "Web";
         if (IS_VESKTOP) version = `Vesktop v${EwogDesktopNative.app.getVersion()}`;
-        if (IS_EWOG_DESKTOP) version = `EwogDesktop v${EwogDesktopNative.app.getVersion()}`;
+        if (IS_EWOG_DESKTOP) version = `Ewog Desktop v${EwogDesktopNative.app.getVersion()}`;
         if (IS_STANDALONE) version = "Standalone";
 
         return support && version ? ` (${version})` : version;

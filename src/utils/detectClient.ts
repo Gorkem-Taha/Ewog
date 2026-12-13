@@ -27,7 +27,7 @@ export function detectClient(): ClientData {
         const spoofInfo = tryOrElse(() => EwogDesktopNative.app.getPlatformSpoofInfo?.(), null);
         const isDevBuild = tryOrElse(() => EwogDesktopNative.app.isDevBuild?.(), false);
         return {
-            name: "EwogDesktop",
+            name: "Ewog Desktop",
             version: EwogDesktopNative.app.getVersion(),
             spoofed: spoofInfo?.spoofed ? `${navigator.platform} (spoofed from ${spoofInfo.originalPlatform})` : null,
             dev: isDevBuild,

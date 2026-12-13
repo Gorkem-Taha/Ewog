@@ -341,7 +341,7 @@ async function fetchLatestRelease(
     if (response.status === 404) {
         return {
             ok: false,
-            error: "No published release found or the repository is private. Add a GitHub token in settings for private repositories."
+            error: "No published release was found in the official Gorkem-Taha/Ewog repository."
         };
     }
     if (response.status === 401) {

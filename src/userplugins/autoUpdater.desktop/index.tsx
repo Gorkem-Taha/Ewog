@@ -119,7 +119,7 @@ const settings = definePluginSettings({
     },
     repo: {
         type: OptionType.STRING,
-        description: "GitHub repository to check for updates (owner/repo).",
+        description: "Update source. Only the official Gorkem-Taha/Ewog repository is accepted.",
         default: "Gorkem-Taha/Ewog",
         placeholder: "Gorkem-Taha/Ewog"
     },
@@ -616,8 +616,8 @@ function GithubTokenSettingsCard() {
                     </span>
                     <span className="vc-eguncelleme-settings-sub">
                         {t(
-                            "Only required for private repositories or higher API rate limits. Stored encrypted in your OS keyring.",
-                            "Yalnızca özel depolar veya daha yüksek API limitleri için gerekir. İşletim sistemi anahtarlığında şifreli saklanır.",
+                            "Not needed for normal use; it only raises the GitHub API rate limit. Stored encrypted in your OS keyring.",
+                            "Normal kullanımda gerekmez; yalnızca GitHub API istek limitini yükseltir. İşletim sistemi anahtarlığında şifreli saklanır.",
                             lang
                         )}
                     </span>

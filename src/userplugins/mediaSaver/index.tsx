@@ -681,7 +681,7 @@ export default definePlugin({
     },
 
     patches: [
-        // Re-enable Copy & Open Link on Ewog-Desktop / Web
+        // Re-enable Copy & Open Link on Ewog Desktop / Web
         {
             find: "open-native-link",
             predicate: () => needsWebContextMenus,
@@ -696,7 +696,7 @@ export default definePlugin({
                 }
             ]
         },
-        // Re-enable canSaveImage & canCopyImage on Ewog-Desktop / Web
+        // Re-enable canSaveImage & canCopyImage on Ewog Desktop / Web
         {
             find: "Copy image not supported",
             predicate: () => needsWebContextMenus,
@@ -711,7 +711,7 @@ export default definePlugin({
                 }
             ]
         },
-        // Re-enable Copy Image & Save Image menu items on Ewog-Desktop / Web
+        // Re-enable Copy Image & Save Image menu items on Ewog Desktop / Web
         {
             find: 'id:"copy-image"',
             predicate: () => needsWebContextMenus,
@@ -730,7 +730,7 @@ export default definePlugin({
                 }
             ]
         },
-        // Re-enable Discord's image-context lightbox menu on Ewog-Desktop / Web
+        // Re-enable Discord's image-context lightbox menu on Ewog Desktop / Web
         {
             find: 'navId:"image-context"',
             all: true,
@@ -740,7 +740,7 @@ export default definePlugin({
                 replace: "return true"
             }
         },
-        // Re-enable link context menu on Ewog-Desktop / Web
+        // Re-enable link context menu on Ewog Desktop / Web
         {
             find: '"interactionUsernameProfile"',
             predicate: () => needsWebContextMenus,
@@ -749,7 +749,7 @@ export default definePlugin({
                 replace: "if(false&&"
             }
         },
-        // Re-enable chat text-input context menu on Ewog-Desktop / Web
+        // Re-enable chat text-input context menu on Ewog Desktop / Web
         {
             find: 'getElementById("slate-toolbar"',
             predicate: () => needsWebContextMenus,
