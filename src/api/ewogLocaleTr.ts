@@ -292,10 +292,11 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
     },
     MediaSaver: {
         name: "Medya Kaydedici",
-        description: "Büyütülmüş resim ve videolara sağ tıkla kaydetme, panoya kopyalama ve orijinal çözünürlük indirme desteği ekler.",
+        description: "Profil fotoğrafı ve profil afişine tıklayıp büyütme ile büyütülmüş resim/videolara sağ tıkla orijinal çözünürlükte kaydetme ve kopyalama desteği ekler.",
         settings: {
-            preferOriginalQuality: { description: "Discord medya proxy bağlantılarından boyut kırpmasını kaldırıp orijinal çözünürlükte kaydet." },
-            enableLightboxFallback: { description: "Büyütülmüş video ve resimlerde Discord sağ tık menüsü açılmazsa Ewog kaydetme menüsünü aç." }
+            preferOriginalQuality: { description: "Discord medya proxy kırpmalarını kaldırıp profil fotoğrafı, afiş, resim ve videoları 4096px orijinal çözünürlükte kaydet." },
+            enableProfileZoom: { description: "Kullanıcı profilindeki profil fotoğrafına veya profil afişine tıklayınca tam boyutta büyüt ve sağ tıkla kaydetmeyi aç." },
+            enableLightboxFallback: { description: "Büyütülmüş resim, video, avatar ve afişlerde Discord sağ tık menüsü açılmazsa Ewog kaydetme menüsünü aç." }
         }
     },
     MemberListUI: {

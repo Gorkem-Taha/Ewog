@@ -161,11 +161,9 @@ html[data-elitemod-sleep="true"] [class*="typingDots_"] {
     display: none !important;
 }
 
-/* 9. Isolate message list items for smoother scrolling without touching sidebar flex/grid sizing */
+/* 9. Isolate message list items safely without breaking virtual scroller height estimation or sidebar sizing */
 html[data-elitemod-scroll="true"] [class*="messageListItem_"] {
-    contain: layout style;
-    content-visibility: auto;
-    contain-intrinsic-size: auto 64px;
+    contain: style;
 }
 
 /* 10. Remove slow fade transitions on new/deleted messages and popouts */

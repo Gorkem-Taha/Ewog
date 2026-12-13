@@ -1,9 +1,11 @@
+import "./style.css";
+
 import { findGroupChildrenByChildId, NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { t } from "@api/EwogI18n";
 import { definePluginSettings } from "@api/Settings";
 import { copyToClipboard } from "@utils/clipboard";
 import { EwogDevs } from "@utils/constants";
-import { copyWithToast } from "@utils/discord";
+import { copyWithToast, openImageModal } from "@utils/discord";
 import definePlugin, { OptionType } from "@utils/types";
 import { saveFile } from "@utils/web";
 import { filters, mapMangledModuleLazy } from "@webpack";
@@ -56,24 +58,58 @@ const VIDEO_WRAPPER_SELECTOR = [
     '[role="dialog"]'
 ].join(", ");
 
+const PROFILE_CONTAINER_SELECTOR = [
+    '[class*="userPopout"]',
+    '[class*="userProfile"]',
+    '[class*="profile_"]',
+    '[class*="biteSize"]',
+    '[class*="fullSize"]'
+].join(", ");
+
+const PROFILE_INTERACTIVE_IGNORE = [
+    "button",
+    "a",
+    "input",
+    "textarea",
+    '[role="menuitem"]',
+    '[role="tab"]',
+    '[class*="status_"]',
+    '[class*="editIcon"]',
+    '[class*="pencil"]',
+    '[class*="badge"]'
+].join(", ");
+
+const DISCORD_PROFILE_ASSET_RE = /\/(?:avatars|banners|icons)\/|\/guilds\/\d+\/users\/\d+\/(?:avatars|banners)\//i;
+const DISCORD_BANNER_PATH_RE = /\/banners\//i;
+const DISCORD_AVATAR_PATH_RE = /\/(?:avatars|embed\/avatars)\//i;
+const CSS_BG_URL_RE = /url\(["']?(https?:\/\/[^"')]+)["']?\)/i;
+
 const needsWebContextMenus = IS_VESKTOP || IS_EWOG_DESKTOP || IS_WEB;
 
 const settings = definePluginSettings({
     preferOriginalQuality: {
         type: OptionType.BOOLEAN,
-        description: "Strip Discord media proxy resizing parameters to save images and videos at original resolution.",
+        description: "Strip Discord media proxy resizing parameters and request 4096px originals for avatars, banners, images, and videos.",
+        default: true
+    },
+    enableProfileZoom: {
+        type: OptionType.BOOLEAN,
+        description: "Click a user's profile avatar or profile banner to enlarge it in full resolution with right-click save support.",
         default: true
     },
     enableLightboxFallback: {
         type: OptionType.BOOLEAN,
-        description: "Open Ewog's media save context menu on enlarged images and videos if Discord's menu does not appear.",
+        description: "Open Ewog's media save context menu on enlarged images, videos, avatars, and banners if Discord's menu does not appear.",
         default: true
     }
 });
 
+type MediaKind = "media" | "avatar" | "banner";
+
 interface ResolvedMedia {
     url: string;
     isVideo: boolean;
+    kind?: MediaKind;
 }
 
 interface MediaContextMenuProps {
@@ -107,7 +143,18 @@ function fixMediaUrl(urlString: string, isVideo = false): string {
 
     try {
         const url = new URL(urlString);
-        if (url.host === CDN_URL) return urlString;
+        if (url.host === CDN_URL) {
+            if (!isVideo && DISCORD_PROFILE_ASSET_RE.test(url.pathname)) {
+                const fileSegment = url.pathname.split("/").pop() ?? "";
+                if (fileSegment.startsWith("a_") && !fileSegment.endsWith(".gif")) {
+                    url.pathname = url.pathname.replace(/\.[a-z0-9]+$/i, ".gif");
+                }
+                url.searchParams.set("size", "4096");
+                url.searchParams.delete("quality");
+                return url.toString();
+            }
+            return urlString;
+        }
 
         if (!isVideo) {
             url.searchParams.delete("width");
@@ -120,6 +167,9 @@ function fixMediaUrl(urlString: string, isVideo = false): string {
             url.searchParams.delete("size");
             url.searchParams.delete("quality");
             if (!isVideo) url.searchParams.delete("format");
+            if (!isVideo && DISCORD_PROFILE_ASSET_RE.test(url.pathname)) {
+                url.searchParams.set("size", "4096");
+            }
         } else if (!isVideo && IMAGE_EXT_RE.test(url.pathname)) {
             url.searchParams.set("quality", "lossless");
         }
@@ -284,6 +334,73 @@ function getImageUrl(img: HTMLImageElement): string | null {
     return isHttpOrBlobUrl(candidate) ? candidate : null;
 }
 
+function extractBgImageUrl(el: Element): string | null {
+    const bg = window.getComputedStyle(el).backgroundImage;
+    if (!bg || bg === "none") return null;
+    const match = bg.match(CSS_BG_URL_RE);
+    const candidate = match?.[1];
+    return isHttpOrBlobUrl(candidate) ? candidate : null;
+}
+
+function resolveProfileAssetAtPoint(target: EventTarget | null, clientX: number, clientY: number): ResolvedMedia | null {
+    if (!(target instanceof Element)) return null;
+    if (target.closest('[role="menu"]')) return null;
+
+    const profileRoot = target.closest(PROFILE_CONTAINER_SELECTOR);
+    if (!profileRoot) return null;
+
+    // 1. Check profile avatar <img> at click/contextmenu coordinates (covers SVG mask & hover overlays)
+    const imgs = profileRoot.querySelectorAll("img");
+    for (const img of imgs) {
+        const rect = img.getBoundingClientRect();
+        if (rect.width < 48 || rect.height < 48) continue;
+        if (!rectContainsPoint(rect, clientX, clientY)) continue;
+        const url = getImageUrl(img);
+        if (!url) continue;
+        if (DISCORD_AVATAR_PATH_RE.test(url)) {
+            return { url: fixMediaUrl(url, false), isVideo: false, kind: "avatar" };
+        }
+        if (DISCORD_BANNER_PATH_RE.test(url)) {
+            return { url: fixMediaUrl(url, false), isVideo: false, kind: "banner" };
+        }
+    }
+
+    // 2. Walk up from target inside profileRoot to detect CSS background-image profile banners
+    let cursor: Element | null = target;
+    let depth = 0;
+    while (cursor && depth < 8) {
+        const bgUrl = extractBgImageUrl(cursor);
+        if (bgUrl && DISCORD_BANNER_PATH_RE.test(bgUrl)) {
+            return { url: fixMediaUrl(bgUrl, false), isVideo: false, kind: "banner" };
+        }
+        if (cursor === profileRoot) break;
+        cursor = cursor.parentElement;
+        depth++;
+    }
+
+    // 3. Fallback: scan banner elements inside profileRoot containing pointer coordinates
+    const banners = profileRoot.querySelectorAll('[class*="banner"]');
+    for (const banner of banners) {
+        const rect = banner.getBoundingClientRect();
+        if (rect.width < 120 || rect.height < 48) continue;
+        if (!rectContainsPoint(rect, clientX, clientY)) continue;
+        const bgUrl = extractBgImageUrl(banner);
+        if (bgUrl && DISCORD_BANNER_PATH_RE.test(bgUrl)) {
+            return { url: fixMediaUrl(bgUrl, false), isVideo: false, kind: "banner" };
+        }
+    }
+
+    return null;
+}
+
+function openEnlargedProfileAsset(url: string) {
+    const original = fixMediaUrl(url, false);
+    openImageModal({
+        url: original,
+        original
+    });
+}
+
 function resolveMediaAtPoint(target: EventTarget | null, clientX: number, clientY: number): ResolvedMedia | null {
     if (!(target instanceof Element)) return null;
     if (target.closest('[role="menu"]')) return null;
@@ -292,7 +409,7 @@ function resolveMediaAtPoint(target: EventTarget | null, clientX: number, client
     const directVideo = target.closest("video");
     if (directVideo instanceof HTMLVideoElement) {
         const url = getVideoUrl(directVideo);
-        if (url) return { url, isVideo: true };
+        if (url) return { url, isVideo: true, kind: "media" };
     }
 
     // 2. Overlay inside a video player or lightbox modal
@@ -302,7 +419,7 @@ function resolveMediaAtPoint(target: EventTarget | null, clientX: number, client
         for (const video of videos) {
             if (rectContainsPoint(video.getBoundingClientRect(), clientX, clientY)) {
                 const url = getVideoUrl(video);
-                if (url) return { url, isVideo: true };
+                if (url) return { url, isVideo: true, kind: "media" };
             }
         }
     }
@@ -314,7 +431,14 @@ function resolveMediaAtPoint(target: EventTarget | null, clientX: number, client
         const rect = directImg.getBoundingClientRect();
         if (inModal || (rect.width >= 96 && rect.height >= 96 && !directImg.className.includes("avatar"))) {
             const url = getImageUrl(directImg);
-            if (url) return { url, isVideo: isVideoUrl(url) };
+            if (url) {
+                const kind: MediaKind = DISCORD_BANNER_PATH_RE.test(url)
+                    ? "banner"
+                    : DISCORD_AVATAR_PATH_RE.test(url)
+                        ? "avatar"
+                        : "media";
+                return { url, isVideo: isVideoUrl(url), kind };
+            }
         }
     }
 
@@ -327,11 +451,22 @@ function resolveMediaAtPoint(target: EventTarget | null, clientX: number, client
                 const rect = img.getBoundingClientRect();
                 if (rect.width >= 96 && rect.height >= 96 && rectContainsPoint(rect, clientX, clientY)) {
                     const url = getImageUrl(img);
-                    if (url) return { url, isVideo: isVideoUrl(url) };
+                    if (url) {
+                        const kind: MediaKind = DISCORD_BANNER_PATH_RE.test(url)
+                            ? "banner"
+                            : DISCORD_AVATAR_PATH_RE.test(url)
+                                ? "avatar"
+                                : "media";
+                        return { url, isVideo: isVideoUrl(url), kind };
+                    }
                 }
             }
         }
     }
+
+    // 5. Direct right-click on a profile avatar or profile banner inside a user profile popout/modal
+    const profileAsset = resolveProfileAssetAtPoint(target, clientX, clientY);
+    if (profileAsset) return profileAsset;
 
     return null;
 }
@@ -347,8 +482,16 @@ function hasMenuItemId(children: unknown, targetId: string): boolean {
     return false;
 }
 
-function openMediaContextMenu(event: MouseEvent, media: ResolvedMedia) {
+function openMediaContextMenu(event: MouseEvent, media: ResolvedMedia, allowEnlarge = false) {
     const cleanUrl = fixMediaUrl(media.url, media.isVideo);
+    const saveLabel = media.isVideo
+        ? t("Save Video", "Videoyu Kaydet")
+        : media.kind === "avatar"
+            ? t("Save Avatar", "Profil Fotoğrafını Kaydet")
+            : media.kind === "banner"
+                ? t("Save Banner", "Profil Afişini Kaydet")
+                : t("Save Image", "Resmi Kaydet");
+
     ContextMenuApi.openContextMenu(event as unknown as UIEvent, () => (
         <Menu.Menu
             navId="ewog-media-save-context"
@@ -356,16 +499,25 @@ function openMediaContextMenu(event: MouseEvent, media: ResolvedMedia) {
             aria-label={media.isVideo ? t("Video Actions", "Video İşlemleri") : t("Image Actions", "Resim İşlemleri")}
         >
             <Menu.MenuGroup>
+                {allowEnlarge && !media.isVideo && (
+                    <Menu.MenuItem
+                        id="ewog-enlarge-media-item"
+                        label={media.kind === "banner"
+                            ? t("View Full Banner", "Profil Afişini Büyüt")
+                            : t("View Full Avatar", "Profil Fotoğrafını Büyüt")}
+                        action={() => openEnlargedProfileAsset(cleanUrl)}
+                    />
+                )}
                 <Menu.MenuItem
                     id="ewog-save-media-item"
-                    label={media.isVideo ? t("Save Video", "Videoyu Kaydet") : t("Save Image", "Resmi Kaydet")}
-                    action={() => void saveMedia(media.url, media.isVideo)}
+                    label={saveLabel}
+                    action={() => void saveMedia(cleanUrl, media.isVideo)}
                 />
                 {!media.isVideo && (
                     <Menu.MenuItem
                         id="ewog-copy-media-item"
                         label={t("Copy Image", "Resmi Kopyala")}
-                        action={() => void copyImageToClipboard(media.url)}
+                        action={() => void copyImageToClipboard(cleanUrl)}
                     />
                 )}
             </Menu.MenuGroup>
@@ -441,10 +593,11 @@ const messageContextMenuPatch: NavContextMenuPatchCallback = (children, props: M
 };
 
 let boundContextMenuHandler: ((e: MouseEvent) => void) | null = null;
+let boundProfileClickHandler: ((e: MouseEvent) => void) | null = null;
 
 export default definePlugin({
     name: "MediaSaver",
-    description: "Adds right-click Save Image, Save Video, Copy Image, and native desktop context menu actions for enlarged images and videos.",
+    description: "Adds click-to-enlarge for profile avatars and banners plus right-click Save, Copy, and full-resolution downloads for enlarged images and videos.",
     authors: [EwogDevs.OWog],
     tags: ["Media", "Utility"],
     enabledByDefault: true,
@@ -476,18 +629,43 @@ export default definePlugin({
             const media = resolveMediaAtPoint(event.target, event.clientX, event.clientY);
             if (!media) return;
 
+            const allowEnlarge = (media.kind === "avatar" || media.kind === "banner")
+                && Boolean(event.target instanceof Element && event.target.closest(PROFILE_CONTAINER_SELECTOR));
+
             event.preventDefault();
             event.stopPropagation();
-            openMediaContextMenu(event, media);
+            openMediaContextMenu(event, media, allowEnlarge);
+        };
+
+        boundProfileClickHandler = (event: MouseEvent) => {
+            if (!settings.store.enableProfileZoom) return;
+            if (event.button !== 0 || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            if (!(event.target instanceof Element)) return;
+            if (event.target.closest(PROFILE_INTERACTIVE_IGNORE)) return;
+
+            // Do not hijack clicks when already inside a media lightbox
+            if (event.target.closest('[class*="carouselModal"], [class*="mediaViewer"], [class*="imageZoom"]')) return;
+
+            const asset = resolveProfileAssetAtPoint(event.target, event.clientX, event.clientY);
+            if (!asset) return;
+
+            event.preventDefault();
+            event.stopPropagation();
+            openEnlargedProfileAsset(asset.url);
         };
 
         document.addEventListener("contextmenu", boundContextMenuHandler, false);
+        document.addEventListener("click", boundProfileClickHandler, false);
     },
 
     stop() {
         if (boundContextMenuHandler) {
             document.removeEventListener("contextmenu", boundContextMenuHandler, false);
             boundContextMenuHandler = null;
+        }
+        if (boundProfileClickHandler) {
+            document.removeEventListener("click", boundProfileClickHandler, false);
+            boundProfileClickHandler = null;
         }
 
         if (this.changedListeners) {

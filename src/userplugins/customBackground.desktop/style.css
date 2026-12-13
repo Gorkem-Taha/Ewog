@@ -24,6 +24,8 @@
     display: block;
     user-select: none;
     pointer-events: none;
+    transform: translateZ(0);
+    backface-visibility: hidden;
 }
 
 .vc-earkaplan-dim {

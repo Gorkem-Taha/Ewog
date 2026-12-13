@@ -864,9 +864,10 @@ function BackgroundLayer() {
     const isAurora = config.mode === "aurora";
     const active = isAurora || (config.mode !== "default" && media != null);
     const pausedByBlur = config.autoPauseOnBlur && (!focused || hidden);
+    const pausedBySleepEffective = config.autoPauseOnBlur && pausedBySleep;
     const pausedByStream = config.autoPauseOnStream && isStreaming;
-    const shouldPauseVideo = config.videoPaused || pausedByBlur || pausedByStream || pausedByLite || pausedBySleep;
-    const shouldPauseAurora = pausedByBlur || pausedByStream || pausedByLite || pausedBySleep;
+    const shouldPauseVideo = config.videoPaused || pausedByBlur || pausedByStream || pausedByLite || pausedBySleepEffective;
+    const shouldPauseAurora = pausedByBlur || pausedByStream || pausedByLite || pausedBySleepEffective;
 
     useEffect(() => {
         if (!active || isAurora || !media || media.kind !== "video") return;

@@ -1,20 +1,9 @@
-html[data-ewog-boost-sleep="true"] *,
-html[data-ewog-boost-sleep="true"] *::before,
-html[data-ewog-boost-sleep="true"] *::after {
-    animation-play-state: paused !important; /* Overrides Discord and theme keyframe animations while unfocused */
-}
-
-html[data-ewog-boost-sleep="true"] [class*="typingDots_"],
-html[data-ewog-boost-sleep="true"] #vc-earkaplan-layer,
-html[data-ewog-boost-sleep="true"] #vc-earkaplan-layer * {
-    animation-play-state: paused !important; /* Keeps typing indicators and CustomBackground animations paused in sleep mode */
-    transition: none !important; /* Prevents idle background transition repaints while unfocused */
+html[data-ewog-boost-sleep="true"] [class*="typingDots_"] {
+    animation-play-state: paused !important; /* Pause typing indicator dots while window is hidden */
 }
 
 html[data-ewog-boost-scroll="true"] [class*="messageListItem_"] {
-    contain: layout style;
-    content-visibility: auto;
-    contain-intrinsic-size: auto 64px;
+    contain: style;
 }
 
 html[data-ewog-boost-nofade="true"] [class*="messageListItem_"],

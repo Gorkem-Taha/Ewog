@@ -1,0 +1,8 @@
+[class*="userPopout"] [class*="avatar_"],
+[class*="userProfile"] [class*="avatar_"],
+[class*="profile_"] [class*="avatar_"],
+[class*="userPopout"] [class*="banner_"],
+[class*="userProfile"] [class*="banner_"],
+[class*="profile_"] [class*="banner_"] {
+    cursor: pointer;
+}

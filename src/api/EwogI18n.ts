@@ -4,7 +4,8 @@ import { PLUGIN_TR_LOCALE, type PluginLocaleEntry } from "./ewogLocaleTr";
 
 export type EwogLanguage = "en" | "tr";
 
-const LANG_KEYS = ["language"] as const;
+// Stable module-level reference so `useSettings` does not tear down & resubscribe on every render.
+const LANG_KEYS: Parameters<typeof useSettings>[0] = ["language"];
 
 export function getEwogLanguage(): EwogLanguage {
     const lang = PlainSettings.language;
@@ -16,7 +17,7 @@ export function setEwogLanguage(lang: EwogLanguage): void {
 }
 
 export function useEwogLanguage(): EwogLanguage {
-    const settings = useSettings([...LANG_KEYS]);
+    const settings = useSettings(LANG_KEYS);
     return settings.language === "tr" ? "tr" : "en";
 }
 

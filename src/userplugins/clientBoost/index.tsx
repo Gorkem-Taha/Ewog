@@ -62,7 +62,6 @@ interface VoiceChannelActionsModule {
 }
 
 let pluginRunning = false;
-let windowFocused = true;
 let lastBroadcastSleeping: boolean | null = null;
 let originalSelectVoiceChannel: SelectVoiceChannelFn | null = null;
 let wrappedSelectVoiceChannel: SelectVoiceChannelFn | null = null;
@@ -91,7 +90,8 @@ function broadcastSleepState(sleeping: boolean) {
 }
 
 function syncSleepState() {
-    const sleeping = pluginRunning && settings.store.sleepOnBlur && (document.hidden || !windowFocused);
+    // Sleep only when the document is genuinely hidden/minimized (avoids focus-flicker style recalculations)
+    const sleeping = pluginRunning && settings.store.sleepOnBlur && document.hidden;
     setOrRemoveAttr(DOM_ATTRS.sleep, sleeping);
     broadcastSleepState(sleeping);
 }
@@ -101,20 +101,7 @@ function syncStaticDomAttrs() {
     setOrRemoveAttr(DOM_ATTRS.noFade, pluginRunning && settings.store.noMessageFade);
 }
 
-function onWindowBlur() {
-    windowFocused = false;
-    syncSleepState();
-}
-
-function onWindowFocus() {
-    windowFocused = true;
-    syncSleepState();
-}
-
 function onVisibilityChange() {
-    if (!document.hidden && document.hasFocus()) {
-        windowFocused = true;
-    }
     syncSleepState();
 }
 
@@ -455,11 +442,8 @@ export default definePlugin({
 
     start() {
         pluginRunning = true;
-        windowFocused = document.hasFocus();
         lastBroadcastSleeping = null;
 
-        window.addEventListener("blur", onWindowBlur);
-        window.addEventListener("focus", onWindowFocus);
         document.addEventListener("visibilitychange", onVisibilityChange);
 
         syncStaticDomAttrs();
@@ -470,8 +454,6 @@ export default definePlugin({
     stop() {
         pluginRunning = false;
 
-        window.removeEventListener("blur", onWindowBlur);
-        window.removeEventListener("focus", onWindowFocus);
         document.removeEventListener("visibilitychange", onVisibilityChange);
 
         restoreVoiceJoinGuard();
