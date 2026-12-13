@@ -7,60 +7,44 @@ import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
 import { classes } from "@utils/misc";
 import {
-    ChannelStore,
     Clickable,
-    GuildStore,
     moment,
     NavigationRouter,
+    Select,
     showToast,
     TextInput,
     useMemo,
     useState
 } from "@webpack/common";
 
+import { openEditBookmarkModal } from "./BookmarkModal";
 import {
-    BOOKMARK_TAGS,
+    collectAllBookmarkTags,
     getTagLabel,
     type MessageBookmark,
     removeBookmark,
-    updateBookmarkTag,
+    resolveBookmarkLocation,
     useBookmarks
 } from "./store";
 
 const cl = classNameFactory("vc-mbookmarks-");
 
-function resolveLocationLabel(bookmark: MessageBookmark, lang: EwogLanguage): string {
-    const channel = ChannelStore.getChannel(bookmark.channelId);
-    const guild = bookmark.guildId ? GuildStore.getGuild(bookmark.guildId) : undefined;
-    if (guild && channel?.name) return `${guild.name} · #${channel.name}`;
-    if (channel?.name) return `#${channel.name}`;
-    if (guild) return guild.name;
-    return bookmark.guildId ? t("Server channel", "Sunucu kanalı", lang) : t("Direct Message", "Direkt Mesaj", lang);
+type SortMode = "newest" | "oldest" | "title";
+
+function isSortMode(value: unknown): value is SortMode {
+    return value === "newest" || value === "oldest" || value === "title";
 }
 
 interface BookmarkCardProps {
     bookmark: MessageBookmark;
     lang: EwogLanguage;
+    activeTagKey: string | null;
+    onSelectTag(tag: string): void;
 }
 
-function BookmarkCard({ bookmark, lang }: BookmarkCardProps) {
-    const [editingTag, setEditingTag] = useState(false);
-    const [customTag, setCustomTag] = useState(bookmark.tag);
-
-    const locationLabel = resolveLocationLabel(bookmark, lang);
-    const savedLabel = moment(bookmark.savedAt).format("LLL");
-
-    function applyTag(nextTag: string) {
-        const cleaned = nextTag.trim();
-        if (!cleaned) return;
-        updateBookmarkTag(bookmark.id, cleaned);
-        setCustomTag(cleaned);
-        setEditingTag(false);
-        showToast({
-            text: t(`Tag updated to "${getTagLabel(cleaned, lang)}".`, `Etiket "${getTagLabel(cleaned, lang)}" olarak güncellendi.`, lang),
-            variant: "success"
-        });
-    }
+function BookmarkCard({ bookmark, lang, activeTagKey, onSelectTag }: BookmarkCardProps) {
+    const locationLabel = resolveBookmarkLocation(bookmark.guildId, bookmark.channelId, lang);
+    const savedLabel = moment(bookmark.savedAt).locale(lang === "tr" ? "tr" : "en").format("LLL");
 
     function handleCopy() {
         const text = bookmark.content || bookmark.jumpPath;
@@ -81,6 +65,13 @@ function BookmarkCard({ bookmark, lang }: BookmarkCardProps) {
 
     return (
         <article className={cl("card")}>
+            {bookmark.title ? (
+                <div className={cl("card-title-row")}>
+                    <h3 className={cl("card-title")}>{bookmark.title}</h3>
+                    <span className={cl("time")}>{savedLabel}</span>
+                </div>
+            ) : null}
+
             <div className={cl("card-head")}>
                 <Clickable
                     className={cl("author")}
@@ -100,54 +91,32 @@ function BookmarkCard({ bookmark, lang }: BookmarkCardProps) {
                     </div>
                 </Clickable>
 
-                <div className={cl("card-head-right")}>
-                    <button
-                        type="button"
-                        className={cl("tag-pill")}
-                        onClick={() => {
-                            setCustomTag(bookmark.tag);
-                            setEditingTag(prev => !prev);
-                        }}
-                        title={t("Edit tag", "Etiketi düzenle", lang)}
-                    >
-                        {getTagLabel(bookmark.tag, lang)}
-                    </button>
-                    <span className={cl("time")}>{savedLabel}</span>
-                </div>
+                {!bookmark.title ? <span className={cl("time")}>{savedLabel}</span> : null}
             </div>
 
-            {editingTag ? (
-                <div className={cl("tag-editor")}>
-                    <div className={cl("tag-presets")}>
-                        {BOOKMARK_TAGS.map(preset => (
+            {bookmark.tags.length > 0 ? (
+                <div className={cl("card-tags")}>
+                    {bookmark.tags.map(tag => {
+                        const isActive = activeTagKey === tag.toLocaleLowerCase();
+                        return (
                             <button
-                                key={preset}
+                                key={tag}
                                 type="button"
-                                className={classes(cl("chip"), bookmark.tag === preset && cl("chip-active"))}
-                                onClick={() => applyTag(preset)}
+                                className={classes(cl("tag-pill"), isActive && cl("tag-pill-active"))}
+                                onClick={() => onSelectTag(tag)}
+                                title={t(`Filter by "${getTagLabel(tag, lang)}"`, `"${getTagLabel(tag, lang)}" etiketine göre filtrele`, lang)}
                             >
-                                {getTagLabel(preset, lang)}
+                                {getTagLabel(tag, lang)}
                             </button>
-                        ))}
-                    </div>
-                    <div className={cl("tag-custom")}>
-                        <TextInput
-                            value={customTag}
-                            onChange={setCustomTag}
-                            placeholder={t("Custom tag...", "Özel etiket...", lang)}
-                            maxLength={24}
-                            onKeyDown={event => {
-                                if (event.key === "Enter") applyTag(customTag);
-                                if (event.key === "Escape") setEditingTag(false);
-                            }}
-                        />
-                        <Button size="small" variant="primary" onClick={() => applyTag(customTag)}>
-                            {t("Save", "Kaydet", lang)}
-                        </Button>
-                        <Button size="small" variant="secondary" onClick={() => setEditingTag(false)}>
-                            {t("Cancel", "Vazgeç", lang)}
-                        </Button>
-                    </div>
+                        );
+                    })}
+                </div>
+            ) : null}
+
+            {bookmark.note ? (
+                <div className={cl("note-box")}>
+                    <span className={cl("note-label")}>{t("Note", "Not", lang)}</span>
+                    <p className={cl("note-text")}>{bookmark.note}</p>
                 </div>
             ) : null}
 
@@ -169,6 +138,9 @@ function BookmarkCard({ bookmark, lang }: BookmarkCardProps) {
                 </div>
 
                 <div className={cl("actions")}>
+                    <Button size="small" variant="secondary" onClick={() => openEditBookmarkModal(bookmark)}>
+                        {t("Edit", "Düzenle", lang)}
+                    </Button>
                     <Button size="small" variant="secondary" onClick={handleJump}>
                         {t("Jump to message", "Mesaja git", lang)}
                     </Button>
@@ -191,41 +163,101 @@ function BookmarkCard({ bookmark, lang }: BookmarkCardProps) {
 
 export const BookmarksView = ErrorBoundary.wrap(() => {
     const lang = useEwogLanguage();
+    const locale = lang === "tr" ? "tr" : "en";
     const bookmarks = useBookmarks();
     const [query, setQuery] = useState("");
     const [selectedTag, setSelectedTag] = useState<string>("__all__");
+    const [sortBy, setSortBy] = useState<SortMode>("newest");
 
-    const availableTags = useMemo(() => {
-        const set = new Set<string>(BOOKMARK_TAGS);
-        for (const item of bookmarks) {
-            if (item.tag) set.add(item.tag);
-        }
-        return Array.from(set);
-    }, [bookmarks]);
+    const availableTags = useMemo(() => collectAllBookmarkTags(bookmarks), [bookmarks]);
 
     const tagCounts = useMemo(() => {
         const counts = new Map<string, number>();
         for (const item of bookmarks) {
-            counts.set(item.tag, (counts.get(item.tag) ?? 0) + 1);
+            const seenInItem = new Set<string>();
+            for (const tag of item.tags) {
+                const key = tag.toLocaleLowerCase();
+                if (seenInItem.has(key)) continue;
+                seenInItem.add(key);
+                counts.set(key, (counts.get(key) ?? 0) + 1);
+            }
         }
         return counts;
     }, [bookmarks]);
 
+    const activeTag = useMemo(() => {
+        if (selectedTag === "__all__") return "__all__";
+        const key = selectedTag.toLocaleLowerCase();
+        const match = availableTags.find(tag => tag.toLocaleLowerCase() === key);
+        return match ?? "__all__";
+    }, [availableTags, selectedTag]);
+
+    const activeTagKey = activeTag === "__all__" ? null : activeTag.toLocaleLowerCase();
+
+    const sortOptions = useMemo(() => [
+        { value: "newest", label: t("Newest", "En yeni", lang) },
+        { value: "oldest", label: t("Oldest", "En eski", lang) },
+        { value: "title", label: t("Title A–Z", "Başlık A–Z", lang) }
+    ], [lang]);
+
     const filtered = useMemo(() => {
-        const needle = query.trim().toLocaleLowerCase();
-        return bookmarks.filter(item => {
-            if (selectedTag !== "__all__" && item.tag !== selectedTag) return false;
-            if (!needle) return true;
-            const loc = resolveLocationLabel(item, lang).toLocaleLowerCase();
+        const trimmed = query.trim();
+        const needle = trimmed.toLocaleLowerCase(locale);
+        const needleEn = trimmed.toLocaleLowerCase("en");
+        const needleTr = trimmed.toLocaleLowerCase("tr");
+
+        const matched = bookmarks.filter(item => {
+            if (activeTagKey !== null) {
+                const hasTag = item.tags.some(tag => tag.toLocaleLowerCase() === activeTagKey);
+                if (!hasTag) return false;
+            }
+
+            if (!trimmed) return true;
+
+            const loc = resolveBookmarkLocation(item.guildId, item.channelId, lang).toLocaleLowerCase(locale);
+            const matchesTag = item.tags.some(tag =>
+                tag.toLocaleLowerCase(locale).includes(needle) ||
+                getTagLabel(tag, "en").toLocaleLowerCase("en").includes(needleEn) ||
+                getTagLabel(tag, "tr").toLocaleLowerCase("tr").includes(needleTr)
+            );
+
             return (
-                item.content.toLocaleLowerCase().includes(needle) ||
-                item.authorName.toLocaleLowerCase().includes(needle) ||
-                item.tag.toLocaleLowerCase().includes(needle) ||
-                getTagLabel(item.tag, lang).toLocaleLowerCase().includes(needle) ||
-                loc.includes(needle)
+                item.title.toLocaleLowerCase(locale).includes(needle) ||
+                item.note.toLocaleLowerCase(locale).includes(needle) ||
+                item.content.toLocaleLowerCase(locale).includes(needle) ||
+                item.authorName.toLocaleLowerCase(locale).includes(needle) ||
+                loc.includes(needle) ||
+                matchesTag
             );
         });
-    }, [bookmarks, query, selectedTag, lang]);
+
+        const sorted = [...matched];
+        if (sortBy === "oldest") {
+            sorted.sort((a, b) => a.savedAt - b.savedAt);
+        } else if (sortBy === "title") {
+            sorted.sort((a, b) => {
+                const aHasTitle = a.title.length > 0;
+                const bHasTitle = b.title.length > 0;
+                if (aHasTitle !== bHasTitle) return aHasTitle ? -1 : 1;
+                const aKey = aHasTitle ? a.title : (a.content || a.authorName);
+                const bKey = bHasTitle ? b.title : (b.content || b.authorName);
+                const cmp = aKey.localeCompare(bKey, locale, { sensitivity: "base" });
+                return cmp !== 0 ? cmp : b.savedAt - a.savedAt;
+            });
+        } else {
+            sorted.sort((a, b) => b.savedAt - a.savedAt);
+        }
+
+        return sorted;
+    }, [bookmarks, query, activeTagKey, sortBy, lang, locale]);
+
+    function handleCardTagClick(tag: string) {
+        if (activeTagKey === tag.toLocaleLowerCase()) {
+            setSelectedTag("__all__");
+        } else {
+            setSelectedTag(tag);
+        }
+    }
 
     const subtitle = filtered.length === bookmarks.length
         ? t(`${bookmarks.length} saved`, `${bookmarks.length} kayıtlı`, lang)
@@ -241,39 +273,60 @@ export const BookmarksView = ErrorBoundary.wrap(() => {
             />
 
             <div className={cl("toolbar")}>
+                <div className={cl("toolbar-controls")}>
+                    <div className={cl("search")}>
+                        <TextInput
+                            value={query}
+                            onChange={setQuery}
+                            placeholder={t(
+                                "Search title, tags, notes, message, author, channel...",
+                                "Başlık, etiket, not, mesaj, kişi, kanal ara...",
+                                lang
+                            )}
+                            aria-label={t("Search bookmarks", "Yer imlerinde ara", lang)}
+                        />
+                    </div>
+
+                    <div className={cl("sort")}>
+                        <Select
+                            className={cl("sort-select")}
+                            options={sortOptions}
+                            isSelected={(value: unknown) => value === sortBy}
+                            select={(value: unknown) => {
+                                if (isSortMode(value)) setSortBy(value);
+                            }}
+                            serialize={(value: unknown) => String(value)}
+                        />
+                    </div>
+                </div>
+
                 <div className={cl("chips")}>
                     <button
                         type="button"
-                        className={classes(cl("chip"), selectedTag === "__all__" && cl("chip-active"))}
+                        className={classes(cl("chip"), activeTag === "__all__" && cl("chip-active"))}
+                        aria-pressed={activeTag === "__all__"}
                         onClick={() => setSelectedTag("__all__")}
                     >
                         <span>{t("All", "Tümü", lang)}</span>
-                        <span className={cl("chip-count")}>{bookmarks.length}</span>
+                        <span className={cl("chip-count")}>({bookmarks.length})</span>
                     </button>
 
                     {availableTags.map(tag => {
-                        const count = tagCounts.get(tag) ?? 0;
+                        const count = tagCounts.get(tag.toLocaleLowerCase()) ?? 0;
+                        const isActive = activeTagKey === tag.toLocaleLowerCase();
                         return (
                             <button
                                 key={tag}
                                 type="button"
-                                className={classes(cl("chip"), selectedTag === tag && cl("chip-active"))}
-                                onClick={() => setSelectedTag(tag)}
+                                className={classes(cl("chip"), isActive && cl("chip-active"))}
+                                aria-pressed={isActive}
+                                onClick={() => setSelectedTag(isActive ? "__all__" : tag)}
                             >
                                 <span>{getTagLabel(tag, lang)}</span>
-                                {count > 0 ? <span className={cl("chip-count")}>{count}</span> : null}
+                                <span className={cl("chip-count")}>({count})</span>
                             </button>
                         );
                     })}
-                </div>
-
-                <div className={cl("search")}>
-                    <TextInput
-                        value={query}
-                        onChange={setQuery}
-                        placeholder={t("Search bookmarks...", "Yer imlerinde ara...", lang)}
-                        aria-label={t("Search bookmarks", "Yer imlerinde ara", lang)}
-                    />
                 </div>
             </div>
 
@@ -290,7 +343,13 @@ export const BookmarksView = ErrorBoundary.wrap(() => {
                     </div>
                 ) : (
                     filtered.map(bookmark => (
-                        <BookmarkCard key={bookmark.id} bookmark={bookmark} lang={lang} />
+                        <BookmarkCard
+                            key={bookmark.id}
+                            bookmark={bookmark}
+                            lang={lang}
+                            activeTagKey={activeTagKey}
+                            onSelectTag={handleCardTagClick}
+                        />
                     ))
                 )}
             </div>

@@ -2,23 +2,39 @@ import "./style.css";
 
 import { findGroupChildrenByChildId, type NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { t } from "@api/EwogI18n";
+import { PencilIcon, TrashIcon } from "@components/Icons";
 import type { Message } from "@ewog/discord-types";
 import { EwogDevs } from "@utils/constants";
 import definePlugin, { type IconProps } from "@utils/types";
-import { Menu } from "@webpack/common";
+import { Menu, showToast } from "@webpack/common";
 
+import { openBookmarkModal, openEditBookmarkModal } from "./BookmarkModal";
 import { BookmarksView } from "./BookmarksView";
 import {
+    addBookmark,
     BOOKMARK_TAGS,
-    isBookmarked,
+    getAllBookmarkTags,
+    getBookmarkByMessageId,
     loadBookmarks,
     type MessageBookmark,
+    removeBookmark,
     resetBookmarksLoadState,
-    toggleBookmark,
+    updateBookmarkMeta,
     useBookmarks
 } from "./store";
 
-export { BOOKMARK_TAGS, BookmarksView, type MessageBookmark, useBookmarks };
+export {
+    addBookmark,
+    BOOKMARK_TAGS,
+    BookmarksView,
+    getAllBookmarkTags,
+    type MessageBookmark,
+    openBookmarkModal,
+    openEditBookmarkModal,
+    removeBookmark,
+    updateBookmarkMeta,
+    useBookmarks
+};
 
 function BookmarkOutlineIcon({ height = 20, width = 20, className }: IconProps) {
     return (
@@ -60,28 +76,52 @@ const patchMessageContextMenu: NavContextMenuPatchCallback = (
 ) => {
     if (!message) return;
 
-    const saved = isBookmarked(message.id);
-    const item = (
-        <Menu.MenuItem
-            id="vc-mbookmarks-toggle"
-            key="vc-mbookmarks-toggle"
-            label={saved ? t("Remove Bookmark", "Yer İminden Kaldır") : t("Bookmark Message", "Mesajı Yer İmine Ekle")}
-            leadingAccessory={{ type: "icon", icon: saved ? BookmarkFilledIcon : BookmarkOutlineIcon }}
-            action={() => toggleBookmark(message)}
-        />
-    );
+    const existing = getBookmarkByMessageId(message.id);
+    const items = existing
+        ? [
+            <Menu.MenuItem
+                id="vc-mbookmarks-edit"
+                key="vc-mbookmarks-edit"
+                label={t("Edit Bookmark", "Yer İmini Düzenle")}
+                leadingAccessory={{ type: "icon", icon: PencilIcon }}
+                action={() => openEditBookmarkModal(existing)}
+            />,
+            <Menu.MenuItem
+                id="vc-mbookmarks-remove"
+                key="vc-mbookmarks-remove"
+                label={t("Remove Bookmark", "Yer İmini Kaldır")}
+                color="danger"
+                leadingAccessory={{ type: "icon", icon: TrashIcon }}
+                action={() => {
+                    removeBookmark(existing.id);
+                    showToast({
+                        text: t("Bookmark removed.", "Yer imi kaldırıldı."),
+                        variant: "default"
+                    });
+                }}
+            />
+        ]
+        : [
+            <Menu.MenuItem
+                id="vc-mbookmarks-add"
+                key="vc-mbookmarks-add"
+                label={t("Bookmark Message", "Yer İmine Ekle")}
+                leadingAccessory={{ type: "icon", icon: BookmarkOutlineIcon }}
+                action={() => openBookmarkModal(message)}
+            />
+        ];
 
     const group = findGroupChildrenByChildId("copy-text", children) ?? findGroupChildrenByChildId("pin", children);
     if (group) {
-        group.push(item);
+        group.push(...items);
     } else {
-        children.push(<Menu.MenuGroup key="vc-mbookmarks-group">{item}</Menu.MenuGroup>);
+        children.push(<Menu.MenuGroup key="vc-mbookmarks-group">{items}</Menu.MenuGroup>);
     }
 };
 
 export default definePlugin({
     name: "MessageBookmarks",
-    description: "Bookmark any message with custom tags, live search, and one-click jump back to the original conversation.",
+    description: "Bookmark any message with custom titles, multiple tags, notes, live search, and one-click jump back to the original conversation.",
     tags: ["Chat", "Organisation", "Utility"],
     authors: [EwogDevs.OWog],
     enabledByDefault: true,
@@ -89,11 +129,11 @@ export default definePlugin({
     messagePopoverButton: {
         icon: BookmarkOutlineIcon,
         render(message) {
-            const saved = isBookmarked(message.id);
+            const existing = getBookmarkByMessageId(message.id);
             return {
-                label: saved ? t("Remove Bookmark", "Yer İminden Kaldır") : t("Bookmark Message", "Mesajı Yer İmine Ekle"),
-                icon: saved ? BookmarkFilledIcon : BookmarkOutlineIcon,
-                onClick: () => toggleBookmark(message)
+                label: existing ? t("Edit Bookmark", "Yer İmini Düzenle") : t("Bookmark Message", "Yer İmine Ekle"),
+                icon: existing ? BookmarkFilledIcon : BookmarkOutlineIcon,
+                onClick: () => (existing ? openEditBookmarkModal(existing) : openBookmarkModal(message))
             };
         }
     },

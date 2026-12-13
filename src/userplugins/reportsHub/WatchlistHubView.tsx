@@ -78,30 +78,62 @@ function statusMeta(status: string, lang: EwogLanguage): { label: string; color:
     }
 }
 
+function getWatchStores() {
+    return [
+        UserStore,
+        PresenceStore,
+        VoiceStateStore,
+        RelationshipStore,
+        GuildStore,
+        GuildMemberStore,
+        ChannelStore
+    ].filter(Boolean);
+}
+
+function getFriendStores() {
+    return [RelationshipStore, UserStore].filter(Boolean);
+}
+
+function userSnapshotFingerprint(userId: string): string {
+    try {
+        const user = UserStore?.getUser?.(userId);
+        const status = PresenceStore?.getStatus?.(userId) ?? "offline";
+        const act = PresenceStore?.getActivities?.(userId)?.[0];
+        const voice = VoiceStateStore?.getVoiceStateForUser?.(userId);
+        const isFriend = RelationshipStore?.isFriend?.(userId) ? "1" : "0";
+        const since = isFriend === "1" ? (RelationshipStore?.getSince?.(userId) ?? "") : "";
+        const dm = ChannelStore?.getDMFromUserId?.(userId) ?? "";
+        const guildCount = GuildStore?.getGuildCount?.() ?? 0;
+        return `${user?.username ?? ""}|${user?.globalName ?? ""}|${user?.avatar ?? ""}|${status}|${act?.name ?? ""}|${act?.details ?? ""}|${voice?.channelId ?? ""}|${voice?.selfStream ? "1" : "0"}|${isFriend}|${since}|${dm}|${guildCount}`;
+    } catch {
+        return userId;
+    }
+}
 function buildLiveSnapshot(userId: string): LiveUserSnapshot {
-    const user = UserStore.getUser(userId);
+    const user = UserStore?.getUser?.(userId);
     const displayName = user?.globalName ?? user?.username ?? `User ${userId}`;
     const username = user?.username ? `@${user.username}` : userId;
-    const avatarUrl = user?.getAvatarURL(undefined, 256, true) ?? "";
-    const status = PresenceStore.getStatus(userId) ?? "offline";
-    const activities = PresenceStore.getActivities(userId) ?? [];
+    const avatarUrl = user?.getAvatarURL?.(undefined, 256, true) ?? "";
+    const status = PresenceStore?.getStatus?.(userId) ?? "offline";
+    const activities = PresenceStore?.getActivities?.(userId) ?? [];
     const primaryActivity = activities.find(a => a.type === 0 || a.type === 1 || a.type === 2 || a.type === 3) ?? activities[0];
     const activityLabel = primaryActivity?.name
         ? (primaryActivity.details ? `${primaryActivity.name} — ${primaryActivity.details}` : primaryActivity.name)
         : null;
 
-    const voice = VoiceStateStore.getVoiceStateForUser(userId);
-    const voiceChannel = voice?.channelId ? ChannelStore.getChannel(voice.channelId) : undefined;
-    const voiceGuild = voiceChannel?.guild_id ? GuildStore.getGuild(voiceChannel.guild_id) : undefined;
+    const voice = VoiceStateStore?.getVoiceStateForUser?.(userId);
+    const voiceChannel = voice?.channelId ? ChannelStore?.getChannel?.(voice.channelId) : undefined;
+    const voiceGuild = voiceChannel?.guild_id ? GuildStore?.getGuild?.(voiceChannel.guild_id) : undefined;
 
-    const isFriend = RelationshipStore.isFriend(userId);
-    const sinceRaw = isFriend ? RelationshipStore.getSince(userId) : "";
+    const isFriend = RelationshipStore?.isFriend?.(userId) ?? false;
+    const sinceRaw = isFriend ? (RelationshipStore?.getSince?.(userId) ?? "") : "";
     const friendSince = sinceRaw && sinceRaw.length > 0 ? sinceRaw : null;
-    const dmChannelId = ChannelStore.getDMFromUserId(userId) ?? null;
+    const dmChannelId = ChannelStore?.getDMFromUserId?.(userId) ?? null;
 
     const mutualGuilds: { id: string; name: string; iconUrl: string | null; }[] = [];
-    for (const guild of GuildStore.getGuildsArray()) {
-        if (GuildMemberStore.isMember(guild.id, userId)) {
+    const guilds = GuildStore?.getGuildsArray?.() ?? [];
+    for (const guild of guilds) {
+        if (GuildMemberStore?.isMember?.(guild.id, userId)) {
             const iconUrl = guild.icon
                 ? `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.webp?size=64`
                 : null;
@@ -152,11 +184,13 @@ function WatchlistUserDetail({ userId, reports, voiceEvents, onBack }: {
         void personNotes.load().catch(() => {});
     }, []);
 
-    const snap = useStateFromStores(
-        [UserStore, PresenceStore, VoiceStateStore, RelationshipStore, GuildStore, GuildMemberStore, ChannelStore],
-        () => buildLiveSnapshot(userId),
+    const watchStores = useMemo(getWatchStores, []);
+    const snapKey = useStateFromStores(
+        watchStores,
+        () => userSnapshotFingerprint(userId),
         [userId]
     );
+    const snap = useMemo(() => buildLiveSnapshot(userId), [userId, snapKey]);
 
     const status = statusMeta(snap.status, lang);
 
@@ -405,9 +439,12 @@ function WatchlistUserDetail({ userId, reports, voiceEvents, onBack }: {
                                         <span className={cl("wl-event-icon")}>🔖</span>
                                         <div className={cl("wl-event-body")}>
                                             <div className={cl("wl-event-title")}>
-                                                <span className={cl("bubble-category")}>{bm.tag}</span>
-                                                <strong>{bm.authorName}</strong>
+                                                {(bm.tags?.length ? bm.tags : [bm.tag]).map(tagName => (
+                                                    <span key={tagName} className={cl("bubble-category")}>{tagName}</span>
+                                                ))}
+                                                <strong>{bm.title || bm.authorName}</strong>
                                             </div>
+                                            {bm.note ? <div className={cl("wl-event-detail")}>📝 {bm.note}</div> : null}
                                             <div className={cl("wl-event-text")}>{bm.content || t("(Attachment only)", "(Yalnızca ek dosya)", lang)}</div>
                                             <div className={cl("wl-event-meta")}>
                                                 <span>{moment(bm.savedAt).locale(lang === "tr" ? "tr" : "en").format("D MMM YYYY HH:mm")}</span>
@@ -565,26 +602,40 @@ function WatchlistHubInner() {
         return map;
     }, [voiceThreads, visibleWatchedIds]);
 
-    const snapshots = useStateFromStores(
-        [UserStore, PresenceStore, VoiceStateStore, RelationshipStore, GuildStore, GuildMemberStore, ChannelStore],
-        () => visibleWatchedIds.map(buildLiveSnapshot),
+    const watchStores = useMemo(getWatchStores, []);
+    const friendStores = useMemo(getFriendStores, []);
+    const rosterKey = useStateFromStores(
+        watchStores,
+        () => visibleWatchedIds.map(userSnapshotFingerprint).join("\n"),
         [visibleWatchedIds]
     );
-
-    const friendCandidates = useStateFromStores(
-        [RelationshipStore, UserStore],
-        () => {
-            const watchedSet = new Set(watchedIds);
-            return RelationshipStore.getFriendIDs()
-                .filter(id => !watchedSet.has(id) && !isHiddenUser(id))
-                .map(id => {
-                    const u = UserStore.getUser(id);
-                    return { id, label: u ? `${u.globalName ?? u.username} (@${u.username})` : id };
-                })
-                .sort((a, b) => a.label.localeCompare(b.label));
-        },
-        [watchedIds, concealKey]
+    const snapshots = useMemo(
+        () => visibleWatchedIds.map(buildLiveSnapshot),
+        [visibleWatchedIds, rosterKey]
     );
+
+    const friendsKey = useStateFromStores(
+        friendStores,
+        () => {
+            try {
+                return `${RelationshipStore?.getVersion?.() ?? 0}:${RelationshipStore?.getFriendCount?.() ?? 0}`;
+            } catch {
+                return "0";
+            }
+        },
+        []
+    );
+    const friendCandidates = useMemo(() => {
+        const watchedSet = new Set(watchedIds);
+        const ids = RelationshipStore?.getFriendIDs?.() ?? [];
+        return ids
+            .filter(id => !watchedSet.has(id) && !isHiddenUser(id))
+            .map(id => {
+                const u = UserStore?.getUser?.(id);
+                return { id, label: u ? `${u.globalName ?? u.username} (@${u.username})` : id };
+            })
+            .sort((a, b) => a.label.localeCompare(b.label));
+    }, [watchedIds, concealKey, friendsKey]);
 
     if (selectedUserId && visibleWatchedIds.includes(selectedUserId)) {
         return (

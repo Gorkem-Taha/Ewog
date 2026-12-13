@@ -1,21 +1,591 @@
-.vc-quickstatus-icon-wrap {
-    position: relative;
+/* Header bar live status pill */
+.vc-quickstatus-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    flex-shrink: 0;
+    padding: 0 9px 0 8px;
+    margin: 0 3px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: color-mix(
+        in srgb,
+        var(--ewog-bar, var(--background-floating, #181a22)) 92%,
+        rgba(255, 255, 255, 0.04)
+    );
+    color: var(--ewog-text, var(--text-normal, #f2f3f5));
+    font-family: var(--main-font, var(--font-primary, "gg sans", sans-serif));
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease,
+        box-shadow 0.15s ease,
+        transform 0.1s ease;
+}
+
+.vc-quickstatus-pill:hover,
+.vc-quickstatus-pill.vc-quickstatus-open {
+    border-color: color-mix(in srgb, var(--ewog-accent, var(--brand-500, #5865f2)) 65%, rgba(255, 255, 255, 0.18));
+    background: color-mix(
+        in srgb,
+        var(--ewog-accent, var(--brand-500, #5865f2)) 20%,
+        color-mix(in srgb, var(--ewog-bar, var(--background-floating, #181a22)) 88%, transparent)
+    );
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
+}
+
+.vc-quickstatus-pill:active {
+    transform: scale(0.98);
+}
+
+.vc-quickstatus-pill:focus-visible {
+    outline: 2px solid var(--brand-500, #5865f2);
+    outline-offset: 2px;
+}
+
+.vc-quickstatus-pill-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.vc-quickstatus-pill-label {
+    max-width: 120px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vc-quickstatus-pill-chevron {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    color: var(--ewog-muted, var(--text-muted, #949ba4));
+    flex-shrink: 0;
+    transition: transform 0.16s ease;
 }
 
-.vc-quickstatus-dot {
-    position: absolute;
-    right: -2px;
-    bottom: -2px;
-    width: 7px;
-    height: 7px;
+.vc-quickstatus-pill-chevron.vc-quickstatus-open {
+    transform: rotate(180deg);
+    color: var(--ewog-text, #f2f3f5);
+}
+
+/* Floating popover card */
+.vc-quickstatus-popover {
+    position: fixed;
+    z-index: 3200;
+    width: 356px;
+    max-width: calc(100vw - 24px);
+    max-height: min(560px, calc(100vh - 64px));
+    display: flex;
+    flex-direction: column;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    background: color-mix(
+        in srgb,
+        var(--ewog-bar, var(--background-floating, #14161e)) 92%,
+        #0a0b10 8%
+    );
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow:
+        0 20px 48px rgba(0, 0, 0, 0.56),
+        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    color: var(--ewog-text, var(--text-normal, #f2f3f5));
+    font-family: var(--main-font, var(--font-primary, "gg sans", sans-serif));
+    overflow: hidden;
+    user-select: none;
+    animation: vc-quickstatus-in 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes vc-quickstatus-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.98);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.vc-quickstatus-popover-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 12px 8px;
+    flex-shrink: 0;
+}
+
+.vc-quickstatus-title-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.vc-quickstatus-header-dot {
+    width: 9px;
+    height: 9px;
     border-radius: 50%;
-    border: 1.5px solid var(--background-tertiary);
-    pointer-events: none;
+    flex-shrink: 0;
 }
 
+.vc-quickstatus-popover-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--header-primary, #fff);
+    letter-spacing: -0.01em;
+}
+
+.vc-quickstatus-icon-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ewog-muted, var(--text-muted, #949ba4));
+    cursor: pointer;
+    flex-shrink: 0;
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        color 0.14s ease;
+}
+
+.vc-quickstatus-icon-close:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.1);
+    color: #fff;
+}
+
+/* 4 instant 1-click online status buttons */
+.vc-quickstatus-status-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    padding: 2px 12px 10px;
+    flex-shrink: 0;
+}
+
+.vc-quickstatus-status-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 7px 4px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ewog-muted, var(--text-muted, #b5bac1));
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        color 0.14s ease,
+        transform 0.1s ease;
+}
+
+.vc-quickstatus-status-btn:hover {
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.18);
+    color: #fff;
+}
+
+.vc-quickstatus-status-btn:active {
+    transform: scale(0.97);
+}
+
+.vc-quickstatus-status-btn.vc-quickstatus-active {
+    border-color: var(--qs-status-color, var(--brand-500, #5865f2));
+    background: color-mix(in srgb, var(--qs-status-color, #5865f2) 20%, rgba(255, 255, 255, 0.05));
+    color: #fff;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--qs-status-color, #5865f2) 35%, transparent);
+}
+
+.vc-quickstatus-status-emoji {
+    font-size: 14px;
+    line-height: 1;
+}
+
+.vc-quickstatus-status-name {
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Current custom status preview + quick clear */
+.vc-quickstatus-current-custom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 12px 10px;
+    padding: 7px 9px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(0, 0, 0, 0.24);
+    flex-shrink: 0;
+}
+
+.vc-quickstatus-current-custom.vc-quickstatus-empty {
+    border-style: dashed;
+    background: rgba(0, 0, 0, 0.14);
+}
+
+.vc-quickstatus-current-custom-text {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+    font-size: 12px;
+}
+
+.vc-quickstatus-current-emoji {
+    font-size: 14px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.vc-quickstatus-current-value {
+    color: var(--ewog-text, var(--text-normal, #f2f3f5));
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vc-quickstatus-current-empty {
+    color: var(--ewog-muted, var(--text-muted, #949ba4));
+    font-size: 11.5px;
+}
+
+.vc-quickstatus-clear-custom-btn {
+    padding: 3px 8px;
+    border-radius: 7px;
+    border: 1px solid rgba(242, 63, 67, 0.36);
+    background: rgba(242, 63, 67, 0.14);
+    color: #fca5a5;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        color 0.14s ease;
+}
+
+.vc-quickstatus-clear-custom-btn:hover {
+    background: rgba(242, 63, 67, 0.28);
+    border-color: rgba(242, 63, 67, 0.65);
+    color: #fff;
+}
+
+/* Scrollable preset list & inline creator */
+.vc-quickstatus-popover-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 2px 12px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.vc-quickstatus-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding-top: 6px;
+}
+
+.vc-quickstatus-group-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ewog-muted, var(--text-muted, #949ba4));
+    padding: 0 2px;
+}
+
+.vc-quickstatus-preset-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.vc-quickstatus-preset-card {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.035);
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        box-shadow 0.14s ease;
+}
+
+.vc-quickstatus-preset-card:hover {
+    background: rgba(255, 255, 255, 0.075);
+    border-color: rgba(255, 255, 255, 0.16);
+}
+
+.vc-quickstatus-preset-card.vc-quickstatus-active {
+    border-color: color-mix(in srgb, var(--ewog-accent, var(--brand-500, #5865f2)) 80%, #fff 20%);
+    background: color-mix(in srgb, var(--ewog-accent, var(--brand-500, #5865f2)) 18%, rgba(255, 255, 255, 0.04));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ewog-accent, var(--brand-500, #5865f2)) 35%, transparent);
+}
+
+.vc-quickstatus-preset-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 10px;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.vc-quickstatus-preset-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.vc-quickstatus-preset-emoji {
+    font-size: 16px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.vc-quickstatus-preset-meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.vc-quickstatus-preset-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--header-primary, #fff);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vc-quickstatus-preset-sub {
+    font-size: 11px;
+    color: var(--ewog-muted, var(--text-muted, #949ba4));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vc-quickstatus-preset-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ewog-accent, var(--brand-500, #5865f2)) 28%, transparent);
+    color: #fff;
+    flex-shrink: 0;
+}
+
+.vc-quickstatus-preset-delete {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin-right: 6px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--ewog-muted, var(--text-muted, #949ba4));
+    cursor: pointer;
+    flex-shrink: 0;
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        color 0.14s ease;
+}
+
+.vc-quickstatus-preset-delete:hover {
+    background: rgba(242, 63, 67, 0.22);
+    border-color: rgba(242, 63, 67, 0.45);
+    color: #fca5a5;
+}
+
+/* Inline + New Preset creator */
+.vc-quickstatus-creator {
+    margin-top: 6px;
+    padding: 10px;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--ewog-accent, var(--brand-500, #5865f2)) 45%, rgba(255, 255, 255, 0.14));
+    background: rgba(0, 0, 0, 0.26);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.vc-quickstatus-creator-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--header-primary, #fff);
+}
+
+.vc-quickstatus-mini-status-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.vc-quickstatus-mini-status-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 26px;
+    padding: 0 4px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ewog-muted, #b5bac1);
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        color 0.14s ease;
+}
+
+.vc-quickstatus-mini-status-pill:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+}
+
+.vc-quickstatus-mini-status-pill.vc-quickstatus-active {
+    border-color: var(--qs-status-color, var(--brand-500, #5865f2));
+    background: color-mix(in srgb, var(--qs-status-color, #5865f2) 24%, rgba(255, 255, 255, 0.05));
+    color: #fff;
+}
+
+.vc-quickstatus-creator-custom-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.vc-quickstatus-creator-emoji-wrap {
+    width: 64px;
+    flex-shrink: 0;
+}
+
+.vc-quickstatus-creator-text-wrap {
+    flex: 1;
+    min-width: 0;
+}
+
+.vc-quickstatus-creator-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+/* Popover footer */
+.vc-quickstatus-popover-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(0, 0, 0, 0.18);
+    flex-shrink: 0;
+}
+
+.vc-quickstatus-footer-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--ewog-text, #f2f3f5);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        color 0.14s ease;
+}
+
+.vc-quickstatus-footer-btn:hover {
+    background: rgba(255, 255, 255, 0.13);
+    border-color: rgba(255, 255, 255, 0.22);
+    color: #fff;
+}
+
+.vc-quickstatus-footer-primary {
+    border-color: color-mix(in srgb, var(--ewog-accent, var(--brand-500, #5865f2)) 55%, rgba(255, 255, 255, 0.14));
+    background: color-mix(in srgb, var(--ewog-accent, var(--brand-500, #5865f2)) 24%, rgba(255, 255, 255, 0.06));
+}
+
+.vc-quickstatus-footer-primary:hover,
+.vc-quickstatus-footer-primary.vc-quickstatus-active {
+    border-color: color-mix(in srgb, var(--ewog-accent, var(--brand-500, #5865f2)) 80%, #fff 20%);
+    background: color-mix(in srgb, var(--ewog-accent, var(--brand-500, #5865f2)) 38%, rgba(255, 255, 255, 0.08));
+    color: #fff;
+}
+
+/* Plugin settings panel */
 .vc-quickstatus-panel {
     display: flex;
     flex-direction: column;
@@ -67,6 +637,10 @@
     border: 1px solid var(--background-modifier-accent);
     background: var(--background-primary);
     flex-wrap: wrap;
+}
+
+.vc-quickstatus-row.vc-quickstatus-active {
+    border-color: var(--brand-500, #5865f2);
 }
 
 .vc-quickstatus-row-info {

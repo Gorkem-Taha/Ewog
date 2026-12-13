@@ -2,41 +2,91 @@ import "./style.css";
 
 import * as DataStore from "@api/DataStore";
 import { type EwogLanguage, t, useEwogLanguage } from "@api/EwogI18n";
-import { HeaderBarButton } from "@api/HeaderBar";
 import { getUserSettingLazy } from "@api/UserSettings";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
+import { isTruthy } from "@utils/guards";
 import { Logger } from "@utils/Logger";
 import definePlugin from "@utils/types";
 import {
-    ContextMenuApi,
-    Menu,
     PresenceStore,
+    React,
+    ReactDOM,
+    RestAPI,
     Select,
     showToast,
     TextInput,
+    Tooltip,
+    useCallback,
     useEffect,
+    useLayoutEffect,
+    useRef,
+    UserSettingsProtoStore,
     UserStore,
     useState,
     useStateFromStores
 } from "@webpack/common";
-import type { MouseEvent } from "react";
+import type { CSSProperties, FormEvent, MouseEvent as ReactMouseEvent } from "react";
 
 const cl = classNameFactory("vc-quickstatus-");
 const logger = new Logger("QuickStatusPresets");
 
 const STORAGE_KEY = "QuickStatusPresets_list_v1";
+const PANEL_WIDTH = 356;
+const VIEWPORT_MARGIN = 12;
 
 const ONLINE_STATUSES = ["online", "idle", "dnd", "invisible"] as const;
 type OnlineStatus = typeof ONLINE_STATUSES[number];
 
-const STATUS_META: Record<OnlineStatus, { en: string; tr: string; color: string; }> = {
-    online: { en: "Online", tr: "Çevrimiçi", color: "#23a55a" },
-    idle: { en: "Idle", tr: "Boşta", color: "#f0b232" },
-    dnd: { en: "Do Not Disturb", tr: "Rahatsız Etmeyin", color: "#f23f43" },
-    invisible: { en: "Invisible", tr: "Görünmez", color: "#80848e" }
+interface StatusMeta {
+    en: string;
+    shortEn: string;
+    tr: string;
+    shortTr: string;
+    icon: string;
+    color: string;
+    glow: string;
+}
+
+const STATUS_META: Record<OnlineStatus, StatusMeta> = {
+    online: {
+        en: "Online",
+        shortEn: "Online",
+        tr: "Çevrimiçi",
+        shortTr: "Çevrimiçi",
+        icon: "🟢",
+        color: "#23a55a",
+        glow: "rgba(35, 165, 90, 0.75)"
+    },
+    idle: {
+        en: "Idle",
+        shortEn: "Idle",
+        tr: "Boşta",
+        shortTr: "Boşta",
+        icon: "🌙",
+        color: "#f0b232",
+        glow: "rgba(240, 178, 50, 0.75)"
+    },
+    dnd: {
+        en: "Do Not Disturb",
+        shortEn: "DND",
+        tr: "Rahatsız Etmeyin",
+        shortTr: "Rahatsız Etme",
+        icon: "⛔",
+        color: "#f23f43",
+        glow: "rgba(242, 63, 67, 0.75)"
+    },
+    invisible: {
+        en: "Invisible",
+        shortEn: "Invisible",
+        tr: "Görünmez",
+        shortTr: "Görünmez",
+        icon: "👻",
+        color: "#80848e",
+        glow: "rgba(128, 132, 142, 0.55)"
+    }
 };
 
 interface CustomStatusValue {
@@ -44,6 +94,12 @@ interface CustomStatusValue {
     emojiId?: string;
     emojiName?: string;
     expiresAtMs?: string;
+}
+
+interface LiveStatus {
+    status: OnlineStatus;
+    emoji: string;
+    text: string;
 }
 
 interface StatusPreset {
@@ -60,8 +116,8 @@ interface StatusPreset {
 const DEFAULT_PRESETS: readonly StatusPreset[] = [
     {
         id: "default-clear",
-        label: "Online — Clear Status",
-        labelTr: "Çevrimiçi — Durumu Temizle",
+        label: "Online · Clear Status",
+        labelTr: "Çevrimiçi · Durumu Temizle",
         status: "online",
         emoji: "",
         text: "",
@@ -116,9 +172,16 @@ const CustomStatusSetting = getUserSettingLazy<CustomStatusValue | undefined>("s
 let pluginRunning = false;
 let customPresets: StatusPreset[] = [];
 const stateListeners = new Set<() => void>();
+let pendingUpdate: Promise<void> = Promise.resolve();
 
 function notifyListeners() {
     for (const listener of stateListeners) listener();
+}
+
+function enqueueStatusUpdate<T>(task: () => Promise<T>): Promise<T> {
+    const next = pendingUpdate.then(task, task);
+    pendingUpdate = next.then(() => undefined, () => undefined);
+    return next;
 }
 
 function isOnlineStatus(value: unknown): value is OnlineStatus {
@@ -157,15 +220,35 @@ async function persistCustomPresets(next: StatusPreset[]): Promise<void> {
     notifyListeners();
 }
 
+function readCustomStatusFromProtoStore(): { emoji: string; text: string; } {
+    const statusGroup: unknown = UserSettingsProtoStore?.settings?.status;
+    if (typeof statusGroup !== "object" || statusGroup === null) {
+        return { emoji: "", text: "" };
+    }
+    const custom: unknown = (statusGroup as Record<string, unknown>).customStatus;
+    if (typeof custom !== "object" || custom === null) {
+        return { emoji: "", text: "" };
+    }
+    const record = custom as Record<string, unknown>;
+    return {
+        emoji: typeof record.emojiName === "string" ? record.emojiName.trim() : "",
+        text: typeof record.text === "string" ? record.text.trim() : ""
+    };
+}
+
 function getCurrentStatus(): OnlineStatus {
     try {
         const settingVal = StatusSetting?.getSetting();
         if (isOnlineStatus(settingVal)) return settingVal;
     } catch (err) {
-        logger.debug("Falling back to PresenceStore for current status.", err);
+        logger.debug("Falling back to stores for current status.", err);
     }
-    const me = UserStore.getCurrentUser()?.id;
-    const presence = me ? PresenceStore.getStatus(me) : "online";
+
+    const protoStatus = UserSettingsProtoStore?.settings?.status?.status?.value;
+    if (isOnlineStatus(protoStatus)) return protoStatus;
+
+    const me = UserStore?.getCurrentUser()?.id;
+    const presence = me ? PresenceStore?.getStatus(me) : undefined;
     return isOnlineStatus(presence) ? presence : "online";
 }
 
@@ -177,9 +260,49 @@ function getCurrentCustomStatus(): { emoji: string; text: string; } {
             text: typeof current?.text === "string" ? current.text.trim() : ""
         };
     } catch (err) {
-        logger.debug("Could not read current custom status.", err);
-        return { emoji: "", text: "" };
+        logger.debug("Falling back to proto store for custom status.", err);
+        return readCustomStatusFromProtoStore();
     }
+}
+
+function readLiveStatusKey(): string {
+    const status = getCurrentStatus();
+    const { emoji, text } = getCurrentCustomStatus();
+    return `${status}\0${emoji}\0${text}`;
+}
+
+function parseLiveStatusKey(key: string): LiveStatus {
+    const [rawStatus = "online", emoji = "", text = ""] = key.split("\0");
+    return {
+        status: isOnlineStatus(rawStatus) ? rawStatus : "online",
+        emoji,
+        text
+    };
+}
+
+function useLiveStatus(): LiveStatus {
+    const key = useStateFromStores<string>(
+        [UserSettingsProtoStore, PresenceStore, UserStore].filter(isTruthy),
+        readLiveStatusKey
+    );
+    return parseLiveStatusKey(key);
+}
+
+function useCustomPresets(): StatusPreset[] {
+    const [presets, setPresets] = useState<StatusPreset[]>(() => (pluginRunning ? [...customPresets] : []));
+
+    useEffect(() => {
+        const sync = () => {
+            setPresets(pluginRunning ? [...customPresets] : []);
+        };
+        stateListeners.add(sync);
+        sync();
+        return () => {
+            stateListeners.delete(sync);
+        };
+    }, []);
+
+    return presets;
 }
 
 function getPresetLabel(preset: StatusPreset, lang: EwogLanguage): string {
@@ -200,52 +323,220 @@ function formatPresetSummary(preset: StatusPreset, lang: EwogLanguage): string {
     return `${statusText} · ${body}`;
 }
 
-function isPresetActive(preset: StatusPreset, currentStatus: OnlineStatus, currentCustom: { emoji: string; text: string; }, lang: EwogLanguage): boolean {
-    if (preset.status !== currentStatus) return false;
+function isPresetActive(preset: StatusPreset, live: LiveStatus, lang: EwogLanguage): boolean {
+    if (preset.status !== live.status) return false;
     const presetEmoji = preset.emoji.trim();
     const textEn = preset.text.trim();
     const textTr = (preset.textTr ?? preset.text).trim();
     const activeText = getPresetText(preset, lang).trim();
-    const textMatches = currentCustom.text === activeText || currentCustom.text === textEn || currentCustom.text === textTr;
-    return currentCustom.emoji === presetEmoji && textMatches;
+    const textMatches = live.text === activeText || live.text === textEn || live.text === textTr;
+    return live.emoji === presetEmoji && textMatches;
 }
 
-async function applyPreset(preset: StatusPreset, lang: EwogLanguage): Promise<void> {
-    if (!StatusSetting || !CustomStatusSetting) {
-        showToast({
-            text: t("User status settings are not ready yet.", "Kullanıcı durum ayarları henüz hazır değil.", lang),
-            variant: "critical"
-        });
+async function patchStatusViaRest(status: OnlineStatus, custom?: { emoji: string; text: string; }): Promise<void> {
+    const body: Record<string, unknown> = { status };
+    if (custom !== undefined) {
+        const customText = custom.text.trim();
+        const customEmoji = custom.emoji.trim();
+        body.custom_status = (customText || customEmoji)
+            ? { text: customText || null, emoji_name: customEmoji || null }
+            : null;
+    }
+    await RestAPI.patch({
+        url: "/users/@me/settings",
+        body
+    });
+}
+
+async function updateStatusAndCustom(status: OnlineStatus, emoji: string, text: string): Promise<void> {
+    const customText = text.trim();
+    const customEmoji = emoji.trim();
+    const hasCustom = Boolean(customText || customEmoji);
+
+    let statusUpdated = false;
+    try {
+        if (StatusSetting && typeof StatusSetting.updateSetting === "function") {
+            await StatusSetting.updateSetting(status);
+            statusUpdated = true;
+        }
+    } catch (err) {
+        logger.debug("StatusSetting.updateSetting failed, falling back to RestAPI.", err);
+    }
+
+    if (!statusUpdated) {
+        await patchStatusViaRest(status, { emoji: customEmoji, text: customText });
         return;
     }
 
+    try {
+        if (CustomStatusSetting && typeof CustomStatusSetting.updateSetting === "function") {
+            if (!hasCustom) {
+                await CustomStatusSetting.updateSetting(undefined);
+            } else {
+                await CustomStatusSetting.updateSetting({
+                    text: customText,
+                    emojiId: "0",
+                    emojiName: customEmoji,
+                    expiresAtMs: "0"
+                });
+            }
+            return;
+        }
+    } catch (err) {
+        logger.debug("CustomStatusSetting.updateSetting failed, falling back to RestAPI.", err);
+    }
+
+    await patchStatusViaRest(status, { emoji: customEmoji, text: customText });
+}
+
+async function applyOnlineStatus(status: OnlineStatus, lang: EwogLanguage): Promise<void> {
+    await enqueueStatusUpdate(async () => {
+        try {
+            let updated = false;
+            try {
+                if (StatusSetting && typeof StatusSetting.updateSetting === "function") {
+                    await StatusSetting.updateSetting(status);
+                    updated = true;
+                }
+            } catch (err) {
+                logger.debug("StatusSetting.updateSetting failed, falling back to RestAPI.", err);
+            }
+
+            if (!updated) {
+                await patchStatusViaRest(status);
+            }
+
+            notifyListeners();
+            const label = t(STATUS_META[status].en, STATUS_META[status].tr, lang);
+            showToast({
+                text: t(`Status set to ${label}.`, `Durum ${label} olarak ayarlandı.`, lang),
+                variant: "success"
+            });
+        } catch (err) {
+            logger.warn("Failed to update online status.", err);
+            showToast({
+                text: t("Could not update your online status.", "Çevrimiçi durumun güncellenemedi.", lang),
+                variant: "critical"
+            });
+        }
+    });
+}
+
+async function clearCustomStatus(lang: EwogLanguage): Promise<void> {
+    await enqueueStatusUpdate(async () => {
+        try {
+            let cleared = false;
+            try {
+                if (CustomStatusSetting && typeof CustomStatusSetting.updateSetting === "function") {
+                    await CustomStatusSetting.updateSetting(undefined);
+                    cleared = true;
+                }
+            } catch (err) {
+                logger.debug("CustomStatusSetting.updateSetting failed, falling back to RestAPI.", err);
+            }
+
+            if (!cleared) {
+                await patchStatusViaRest(getCurrentStatus(), { emoji: "", text: "" });
+            }
+
+            notifyListeners();
+            showToast({
+                text: t("Custom status cleared.", "Özel durum temizlendi.", lang),
+                variant: "success"
+            });
+        } catch (err) {
+            logger.warn("Failed to clear custom status.", err);
+            showToast({
+                text: t("Could not clear your custom status.", "Özel durumun temizlenemedi.", lang),
+                variant: "critical"
+            });
+        }
+    });
+}
+
+async function applyPreset(preset: StatusPreset, lang: EwogLanguage): Promise<void> {
     const customText = getPresetText(preset, lang).trim();
     const emoji = preset.emoji.trim();
 
-    try {
-        await StatusSetting.updateSetting(preset.status);
-        if (!customText && !emoji) {
-            await CustomStatusSetting.updateSetting(undefined);
-        } else {
-            await CustomStatusSetting.updateSetting({
-                text: customText,
-                emojiId: "0",
-                emojiName: emoji,
-                expiresAtMs: "0"
+    await enqueueStatusUpdate(async () => {
+        try {
+            await updateStatusAndCustom(preset.status, emoji, customText);
+            notifyListeners();
+            const label = getPresetLabel(preset, lang);
+            showToast({
+                text: t(`Status set to ${label}.`, `Durum "${label}" olarak ayarlandı.`, lang),
+                variant: "success"
+            });
+        } catch (err) {
+            logger.warn("Failed to apply status preset.", err);
+            showToast({
+                text: t("Could not update your Discord status.", "Discord durumun güncellenemedi.", lang),
+                variant: "critical"
             });
         }
-        notifyListeners();
-        const label = getPresetLabel(preset, lang);
+    });
+}
+
+async function createCustomPreset(
+    input: { label: string; status: OnlineStatus; emoji: string; text: string; },
+    lang: EwogLanguage,
+    options?: { silentToast?: boolean; }
+): Promise<StatusPreset | null> {
+    const trimmedLabel = input.label.trim();
+    if (!trimmedLabel) {
         showToast({
-            text: t(`Status set to ${label}.`, `Durum "${label}" olarak ayarlandı.`, lang),
-            variant: "success"
-        });
-    } catch (err) {
-        logger.warn("Failed to apply status preset.", err);
-        showToast({
-            text: t("Could not update your Discord status.", "Discord durumun güncellenemedi.", lang),
+            text: t("Enter a name for the preset.", "Ön ayar için bir ad gir.", lang),
             variant: "critical"
         });
+        return null;
+    }
+
+    const created: StatusPreset = {
+        id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        label: trimmedLabel.slice(0, 48),
+        status: input.status,
+        emoji: input.emoji.trim().slice(0, 16),
+        text: input.text.trim().slice(0, 128)
+    };
+
+    try {
+        const existing = pluginRunning ? customPresets : await loadCustomPresets();
+        const next = [...existing, created];
+        await persistCustomPresets(next);
+        if (!options?.silentToast) {
+            showToast({
+                text: t(`Added preset "${created.label}".`, `"${created.label}" ön ayarı eklendi.`, lang),
+                variant: "success"
+            });
+        }
+        return created;
+    } catch (err) {
+        logger.warn("Failed to save custom status preset.", err);
+        showToast({
+            text: t("Could not save preset.", "Ön ayar kaydedilemedi.", lang),
+            variant: "critical"
+        });
+        return null;
+    }
+}
+
+async function deleteCustomPreset(presetId: string, lang: EwogLanguage): Promise<boolean> {
+    try {
+        const existing = pluginRunning ? customPresets : await loadCustomPresets();
+        const next = existing.filter(item => item.id !== presetId);
+        await persistCustomPresets(next);
+        showToast({
+            text: t("Custom preset deleted.", "Özel ön ayar silindi.", lang),
+            variant: "success"
+        });
+        return true;
+    } catch (err) {
+        logger.warn("Failed to delete custom status preset.", err);
+        showToast({
+            text: t("Could not delete preset.", "Ön ayar silinemedi.", lang),
+            variant: "critical"
+        });
+        return false;
     }
 }
 
@@ -257,152 +548,496 @@ async function saveCurrentStatusAsPreset(lang: EwogLanguage): Promise<StatusPres
         ? `${emoji ? `${emoji} ` : ""}${text}`.slice(0, 48)
         : (emoji ? `${emoji} ${statusLabel}` : statusLabel);
 
-    const created: StatusPreset = {
-        id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        label,
-        status,
-        emoji,
-        text
-    };
-
-    try {
-        const existing = pluginRunning ? customPresets : await loadCustomPresets();
-        const next = [...existing, created];
-        await persistCustomPresets(next);
+    const created = await createCustomPreset({ label, status, emoji, text }, lang, { silentToast: true });
+    if (created) {
         showToast({
             text: t(`Saved preset "${created.label}".`, `"${created.label}" ön ayarı kaydedildi.`, lang),
             variant: "success"
         });
-        return created;
-    } catch (err) {
-        logger.warn("Failed to save current status as preset.", err);
-        showToast({
-            text: t("Could not save the current status preset.", "Mevcut durum ön ayarı kaydedilemedi.", lang),
-            variant: "critical"
-        });
-        return null;
     }
+    return created;
 }
 
-function StatusGlyph({ width = 18, height = 18 }: { width?: number; height?: number; }) {
+function StatusPillIcon({ width = 18, height = 18 }: { width?: number; height?: number; }) {
     return (
         <svg width={width} height={height} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="2.5" y="6.5" width="19" height="11" rx="5.5" stroke="currentColor" strokeWidth="1.9" />
+            <circle cx="8.5" cy="12" r="2.75" fill="currentColor" />
+            <path d="M13.5 12h4" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+        </svg>
+    );
+}
+
+function ChevronDownIcon({ size = 12 }: { size?: number; }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path
-                fill="currentColor"
-                d="M12 2a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 2.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13Zm-.75 2.75a.75.75 0 0 1 1.5 0v3.94l2.47 1.48a.75.75 0 1 1-.77 1.29l-2.85-1.71a.75.75 0 0 1-.35-.64V7.25Z"
+                d="m6 9 6 6 6-6"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
             />
         </svg>
     );
 }
 
-function HeaderStatusIcon({ width = 18, height = 18 }: { width?: number; height?: number; }) {
-    const [, setTick] = useState(0);
-    const status = useStateFromStores([PresenceStore, UserStore], getCurrentStatus);
-
-    useEffect(() => {
-        const listener = () => setTick(n => n + 1);
-        stateListeners.add(listener);
-        return () => {
-            stateListeners.delete(listener);
-        };
-    }, []);
-
+function CloseIcon({ size = 14 }: { size?: number; }) {
     return (
-        <span className={cl("icon-wrap")}>
-            <StatusGlyph width={width} height={height} />
-            <span className={cl("dot")} style={{ backgroundColor: STATUS_META[status].color }} />
-        </span>
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
     );
 }
 
-function StatusPresetsMenu() {
+function CheckIcon({ size = 14 }: { size?: number; }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+                d="m5 12.5 4.2 4.2L19 7"
+                stroke="currentColor"
+                strokeWidth="2.3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+        </svg>
+    );
+}
+
+function PlusIcon({ size = 13 }: { size?: number; }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+        </svg>
+    );
+}
+
+function BookmarkSaveIcon({ size = 13 }: { size?: number; }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+                d="M6 4.75A1.75 1.75 0 0 1 7.75 3h8.5A1.75 1.75 0 0 1 18 4.75V20l-6-3.75L6 20V4.75Z"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinejoin="round"
+            />
+        </svg>
+    );
+}
+
+interface QuickStatusPopoverProps {
+    anchorRect: DOMRect | null;
+    onClose: () => void;
+}
+
+const QuickStatusPopover = ErrorBoundary.wrap(({ anchorRect, onClose }: QuickStatusPopoverProps) => {
     const lang = useEwogLanguage();
-    const [, setTick] = useState(0);
-    const currentStatus = useStateFromStores([PresenceStore, UserStore], getCurrentStatus);
-    const currentCustom = getCurrentCustomStatus();
+    const live = useLiveStatus();
+    const savedPresets = useCustomPresets();
+
+    const [showCreator, setShowCreator] = useState(false);
+    const [newLabel, setNewLabel] = useState("");
+    const [newStatus, setNewStatus] = useState<OnlineStatus>(live.status);
+    const [newEmoji, setNewEmoji] = useState("");
+    const [newText, setNewText] = useState("");
+    const [coords, setCoords] = useState<{ top: number; left: number; }>({ top: 44, left: VIEWPORT_MARGIN });
+    const panelRef = useRef<HTMLDivElement>(null);
+
+    const updatePosition = useCallback(() => {
+        const viewportW = window.innerWidth;
+        const viewportH = window.innerHeight;
+        const width = Math.min(PANEL_WIDTH, viewportW - VIEWPORT_MARGIN * 2);
+        const height = panelRef.current?.offsetHeight ?? 420;
+
+        let left = viewportW - width - VIEWPORT_MARGIN;
+        let top = 46;
+
+        if (anchorRect) {
+            left = anchorRect.right - width;
+            top = anchorRect.bottom + 8;
+        }
+
+        left = Math.max(VIEWPORT_MARGIN, Math.min(left, viewportW - width - VIEWPORT_MARGIN));
+        if (top + height > viewportH - VIEWPORT_MARGIN) {
+            top = Math.max(VIEWPORT_MARGIN, viewportH - height - VIEWPORT_MARGIN);
+        }
+
+        setCoords({ top, left });
+    }, [anchorRect]);
+
+    useLayoutEffect(() => {
+        updatePosition();
+    }, [updatePosition, showCreator, savedPresets.length]);
 
     useEffect(() => {
-        const listener = () => setTick(n => n + 1);
-        stateListeners.add(listener);
-        return () => {
-            stateListeners.delete(listener);
+        const onPointerDown = (event: MouseEvent) => {
+            const target = event.target as HTMLElement | null;
+            if (!target) return;
+            if (panelRef.current?.contains(target)) return;
+            if (target.closest(`.${cl("pill")}`)) return;
+            onClose();
         };
-    }, []);
 
-    const formatMenuLabel = (preset: StatusPreset) => {
-        const name = getPresetLabel(preset, lang);
-        const prefix = preset.emoji ? `${preset.emoji} ` : "";
-        return `${prefix}${name}`;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                onClose();
+            }
+        };
+
+        document.addEventListener("mousedown", onPointerDown, true);
+        window.addEventListener("keydown", onKeyDown, true);
+        window.addEventListener("resize", updatePosition);
+        return () => {
+            document.removeEventListener("mousedown", onPointerDown, true);
+            window.removeEventListener("keydown", onKeyDown, true);
+            window.removeEventListener("resize", updatePosition);
+        };
+    }, [onClose, updatePosition]);
+
+    const openCreator = () => {
+        if (!showCreator) {
+            setNewStatus(live.status);
+        }
+        setShowCreator(prev => !prev);
     };
 
-    return (
-        <Menu.Menu navId="vc-quickstatus-menu" onClose={ContextMenuApi.closeContextMenu}>
-            <Menu.MenuGroup label={t("Status Presets", "Durum Ön Ayarları", lang)}>
-                {DEFAULT_PRESETS.map(preset => (
-                    <Menu.MenuRadioItem
-                        key={preset.id}
-                        id={`vc-quickstatus-${preset.id}`}
-                        group="vc-quickstatus-group"
-                        label={formatMenuLabel(preset)}
-                        checked={isPresetActive(preset, currentStatus, currentCustom, lang)}
-                        action={() => {
-                            void applyPreset(preset, lang);
-                            ContextMenuApi.closeContextMenu();
-                        }}
+    const handleCreateAndApply = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        const created = await createCustomPreset(
+            {
+                label: newLabel,
+                status: newStatus,
+                emoji: newEmoji,
+                text: newText
+            },
+            lang,
+            { silentToast: true }
+        );
+        if (!created) return;
+
+        setNewLabel("");
+        setNewEmoji("");
+        setNewText("");
+        setShowCreator(false);
+        await applyPreset(created, lang);
+    };
+
+    const hasCustomStatus = Boolean(live.emoji || live.text);
+    const statusMeta = STATUS_META[live.status];
+    const panelStyle: CSSProperties = {
+        top: `${coords.top}px`,
+        left: `${coords.left}px`
+    };
+
+    const renderPresetCard = (preset: StatusPreset, removable: boolean) => {
+        const active = isPresetActive(preset, live, lang);
+        const meta = STATUS_META[preset.status];
+        const customText = getPresetText(preset, lang);
+        const detail = customText || t(meta.en, meta.tr, lang);
+
+        return (
+            <div
+                key={preset.id}
+                className={cl("preset-card", { active })}
+                style={{ "--qs-status-color": meta.color } as CSSProperties}
+            >
+                <button
+                    type="button"
+                    className={cl("preset-main")}
+                    onClick={() => void applyPreset(preset, lang)}
+                    aria-pressed={active}
+                >
+                    <span
+                        className={cl("preset-dot")}
+                        style={{ backgroundColor: meta.color, boxShadow: `0 0 7px ${meta.glow}` }}
+                        aria-hidden="true"
                     />
-                ))}
-            </Menu.MenuGroup>
+                    {preset.emoji ? (
+                        <span className={cl("preset-emoji")} aria-hidden="true">
+                            {preset.emoji}
+                        </span>
+                    ) : null}
+                    <span className={cl("preset-meta")}>
+                        <span className={cl("preset-name")}>{getPresetLabel(preset, lang)}</span>
+                        <span className={cl("preset-sub")}>{detail}</span>
+                    </span>
+                    {active ? (
+                        <span className={cl("preset-check")} aria-hidden="true">
+                            <CheckIcon size={14} />
+                        </span>
+                    ) : null}
+                </button>
+                {removable ? (
+                    <button
+                        type="button"
+                        className={cl("preset-delete")}
+                        onClick={event => {
+                            event.stopPropagation();
+                            void deleteCustomPreset(preset.id, lang);
+                        }}
+                        aria-label={t(`Delete ${preset.label}`, `${preset.label} ön ayarını sil`, lang)}
+                        title={t("Delete preset", "Ön ayarı sil", lang)}
+                    >
+                        <CloseIcon size={12} />
+                    </button>
+                ) : null}
+            </div>
+        );
+    };
 
-            {customPresets.length > 0 ? (
-                <Menu.MenuGroup label={t("Custom Presets", "Özel Ön Ayarlar", lang)}>
-                    {customPresets.map(preset => (
-                        <Menu.MenuRadioItem
-                            key={preset.id}
-                            id={`vc-quickstatus-${preset.id}`}
-                            group="vc-quickstatus-group"
-                            label={formatMenuLabel(preset)}
-                            checked={isPresetActive(preset, currentStatus, currentCustom, lang)}
-                            action={() => {
-                                void applyPreset(preset, lang);
-                                ContextMenuApi.closeContextMenu();
-                            }}
+    return ReactDOM.createPortal(
+        <div
+            ref={panelRef}
+            className={cl("popover")}
+            style={panelStyle}
+            role="dialog"
+            aria-label={t("Quick Status", "Hızlı Durum", lang)}
+        >
+            <div className={cl("popover-header")}>
+                <div className={cl("title-group")}>
+                    <span
+                        className={cl("header-dot")}
+                        style={{ backgroundColor: statusMeta.color, boxShadow: `0 0 8px ${statusMeta.glow}` }}
+                        aria-hidden="true"
+                    />
+                    <span className={cl("popover-title")}>{t("Quick Status", "Hızlı Durum", lang)}</span>
+                </div>
+                <button
+                    type="button"
+                    className={cl("icon-close")}
+                    onClick={onClose}
+                    aria-label={t("Close", "Kapat", lang)}
+                    title={t("Close (Esc)", "Kapat (Esc)", lang)}
+                >
+                    <CloseIcon size={14} />
+                </button>
+            </div>
+
+            <div className={cl("status-grid")} role="group" aria-label={t("Online Status", "Çevrimiçi Durumu", lang)}>
+                {ONLINE_STATUSES.map(statusKey => {
+                    const meta = STATUS_META[statusKey];
+                    const active = live.status === statusKey;
+                    const fullLabel = t(meta.en, meta.tr, lang);
+                    const shortLabel = t(meta.shortEn, meta.shortTr, lang);
+
+                    return (
+                        <button
+                            key={statusKey}
+                            type="button"
+                            className={cl("status-btn", { active })}
+                            style={{ "--qs-status-color": meta.color } as CSSProperties}
+                            onClick={() => void applyOnlineStatus(statusKey, lang)}
+                            aria-pressed={active}
+                            title={fullLabel}
+                        >
+                            <span className={cl("status-emoji")} aria-hidden="true">{meta.icon}</span>
+                            <span className={cl("status-name")}>{shortLabel}</span>
+                        </button>
+                    );
+                })}
+            </div>
+
+            <div className={cl("current-custom", { empty: !hasCustomStatus })}>
+                <div className={cl("current-custom-text")}>
+                    {hasCustomStatus ? (
+                        <>
+                            {live.emoji ? <span className={cl("current-emoji")}>{live.emoji}</span> : null}
+                            <span className={cl("current-value")}>
+                                {live.text || t("Custom emoji active", "Özel emoji aktif", lang)}
+                            </span>
+                        </>
+                    ) : (
+                        <span className={cl("current-empty")}>
+                            {t("No custom status set", "Özel durum ayarlı değil", lang)}
+                        </span>
+                    )}
+                </div>
+                {hasCustomStatus ? (
+                    <button
+                        type="button"
+                        className={cl("clear-custom-btn")}
+                        onClick={() => void clearCustomStatus(lang)}
+                    >
+                        {t("Clear", "Temizle", lang)}
+                    </button>
+                ) : null}
+            </div>
+
+            <div className={cl("popover-body")}>
+                {showCreator ? (
+                    <form className={cl("creator")} onSubmit={event => void handleCreateAndApply(event)}>
+                        <div className={cl("creator-title")}>
+                            {t("New Preset", "Yeni Ön Ayar", lang)}
+                        </div>
+                        <TextInput
+                            value={newLabel}
+                            onChange={setNewLabel}
+                            maxLength={48}
+                            autoFocus
+                            placeholder={t("Preset name (e.g. Studying)", "Ön ayar adı (örn. Ders çalışıyor)", lang)}
                         />
-                    ))}
-                </Menu.MenuGroup>
-            ) : null}
+                        <div className={cl("mini-status-row")} role="group" aria-label={t("Online Status", "Çevrimiçi Durumu", lang)}>
+                            {ONLINE_STATUSES.map(statusKey => {
+                                const meta = STATUS_META[statusKey];
+                                const selected = newStatus === statusKey;
+                                return (
+                                    <button
+                                        key={statusKey}
+                                        type="button"
+                                        className={cl("mini-status-pill", { active: selected })}
+                                        style={{ "--qs-status-color": meta.color } as CSSProperties}
+                                        onClick={() => setNewStatus(statusKey)}
+                                        aria-pressed={selected}
+                                        title={t(meta.en, meta.tr, lang)}
+                                    >
+                                        <span aria-hidden="true">{meta.icon}</span>
+                                        <span>{t(meta.shortEn, meta.shortTr, lang)}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <div className={cl("creator-custom-row")}>
+                            <div className={cl("creator-emoji-wrap")}>
+                                <TextInput
+                                    value={newEmoji}
+                                    onChange={setNewEmoji}
+                                    maxLength={16}
+                                    placeholder="📚"
+                                    aria-label={t("Emoji", "Emoji", lang)}
+                                />
+                            </div>
+                            <div className={cl("creator-text-wrap")}>
+                                <TextInput
+                                    value={newText}
+                                    onChange={setNewText}
+                                    maxLength={128}
+                                    placeholder={t("Custom status text", "Özel durum metni", lang)}
+                                    aria-label={t("Custom status text", "Özel durum metni", lang)}
+                                />
+                            </div>
+                        </div>
+                        <div className={cl("creator-actions")}>
+                            <Button
+                                type="button"
+                                size="small"
+                                variant="secondary"
+                                onClick={() => setShowCreator(false)}
+                            >
+                                {t("Cancel", "İptal", lang)}
+                            </Button>
+                            <Button type="submit" size="small" variant="primary">
+                                {t("Save & Apply", "Kaydet ve Uygula", lang)}
+                            </Button>
+                        </div>
+                    </form>
+                ) : null}
 
-            <Menu.MenuSeparator />
-            <Menu.MenuItem
-                id="vc-quickstatus-save-current"
-                label={t("Save current status as preset", "Mevcut durumu ön ayar olarak kaydet", lang)}
-                action={() => {
-                    void saveCurrentStatusAsPreset(lang);
-                    ContextMenuApi.closeContextMenu();
-                }}
-            />
-        </Menu.Menu>
+                <div className={cl("group")}>
+                    <div className={cl("group-label")}>
+                        {t("Presets", "Ön Ayarlar", lang)}
+                    </div>
+                    <div className={cl("preset-list")}>
+                        {DEFAULT_PRESETS.map(preset => renderPresetCard(preset, false))}
+                    </div>
+                </div>
+
+                {savedPresets.length > 0 ? (
+                    <div className={cl("group")}>
+                        <div className={cl("group-label")}>
+                            {t("Custom Presets", "Özel Ön Ayarlar", lang)}
+                        </div>
+                        <div className={cl("preset-list")}>
+                            {savedPresets.map(preset => renderPresetCard(preset, true))}
+                        </div>
+                    </div>
+                ) : null}
+            </div>
+
+            <div className={cl("popover-footer")}>
+                <button
+                    type="button"
+                    className={cl("footer-btn", "footer-primary", { active: showCreator })}
+                    onClick={openCreator}
+                >
+                    <PlusIcon size={13} />
+                    <span>{t("New Preset", "Yeni Ön Ayar", lang)}</span>
+                </button>
+                <button
+                    type="button"
+                    className={cl("footer-btn")}
+                    onClick={() => void saveCurrentStatusAsPreset(lang)}
+                >
+                    <BookmarkSaveIcon size={13} />
+                    <span>{t("Save Current Status", "Mevcut Durumu Kaydet", lang)}</span>
+                </button>
+            </div>
+        </div>,
+        document.body
     );
-}
-
-function openPresetsMenu(e: MouseEvent<HTMLDivElement>) {
-    e.preventDefault();
-    e.stopPropagation();
-    ContextMenuApi.openContextMenu(e, () => <StatusPresetsMenu />);
-}
+}, { noop: true });
 
 function QuickStatusHeaderButtonInner() {
     const lang = useEwogLanguage();
-    const status = useStateFromStores([PresenceStore, UserStore], getCurrentStatus);
-    const statusLabel = t(STATUS_META[status].en, STATUS_META[status].tr, lang);
+    const live = useLiveStatus();
+    const [open, setOpen] = useState(false);
+    const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
+    const buttonRef = useRef<HTMLButtonElement>(null);
+
+    const meta = STATUS_META[live.status];
+    const fullStatusName = t(meta.en, meta.tr, lang);
+    const shortStatusName = t(meta.shortEn, meta.shortTr, lang);
+    const customSummary = [live.emoji, live.text].filter(Boolean).join(" ");
+    const pillLabel = customSummary || shortStatusName;
+
+    const tooltip = open
+        ? null
+        : customSummary
+            ? `${fullStatusName} · ${customSummary}`
+            : t(`Quick Status · ${fullStatusName}`, `Hızlı Durum · ${fullStatusName}`, lang);
+
+    const handleToggle = useCallback((event: ReactMouseEvent<HTMLButtonElement>) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const rect = buttonRef.current?.getBoundingClientRect() ?? event.currentTarget.getBoundingClientRect();
+        setAnchorRect(rect);
+        setOpen(prev => !prev);
+    }, []);
+
+    const handleClose = useCallback(() => {
+        setOpen(false);
+    }, []);
 
     return (
-        <HeaderBarButton
-            icon={HeaderStatusIcon}
-            tooltip={t(`Quick Status · ${statusLabel}`, `Hızlı Durum · ${statusLabel}`, lang)}
-            aria-label={t(`Quick Status Presets: ${statusLabel}`, `Hızlı Durum Ön Ayarları: ${statusLabel}`, lang)}
-            onClick={openPresetsMenu}
-            onContextMenu={openPresetsMenu}
-        />
+        <>
+            <Tooltip text={tooltip ?? ""} position="bottom" shouldShow={tooltip != null}>
+                {tooltipProps => (
+                    <button
+                        {...tooltipProps}
+                        ref={buttonRef}
+                        type="button"
+                        className={cl("pill", { open })}
+                        onClick={handleToggle}
+                        onContextMenu={handleToggle}
+                        aria-expanded={open}
+                        aria-haspopup="dialog"
+                        aria-label={t(`Quick Status: ${pillLabel}`, `Hızlı Durum: ${pillLabel}`, lang)}
+                    >
+                        <span
+                            className={cl("pill-dot")}
+                            style={{ backgroundColor: meta.color, boxShadow: `0 0 7px ${meta.glow}` }}
+                            aria-hidden="true"
+                        />
+                        <span className={cl("pill-label")}>{pillLabel}</span>
+                        <span className={cl("pill-chevron", { open })} aria-hidden="true">
+                            <ChevronDownIcon size={11} />
+                        </span>
+                    </button>
+                )}
+            </Tooltip>
+            {open ? <QuickStatusPopover anchorRect={anchorRect} onClose={handleClose} /> : null}
+        </>
     );
 }
 
@@ -410,7 +1045,8 @@ const QuickStatusHeaderButton = ErrorBoundary.wrap(QuickStatusHeaderButtonInner,
 
 function SettingsPanelInner() {
     const lang = useEwogLanguage();
-    const [savedPresets, setSavedPresets] = useState<StatusPreset[]>(() => (pluginRunning ? customPresets : []));
+    const live = useLiveStatus();
+    const [savedPresets, setSavedPresets] = useState<StatusPreset[]>(() => (pluginRunning ? [...customPresets] : []));
     const [label, setLabel] = useState("");
     const [status, setStatus] = useState<OnlineStatus>("online");
     const [emoji, setEmoji] = useState("");
@@ -443,58 +1079,18 @@ function SettingsPanelInner() {
     }));
 
     async function handleAddPreset() {
-        const trimmedLabel = label.trim();
-        if (!trimmedLabel) {
-            showToast({
-                text: t("Enter a name for the preset.", "Ön ayar için bir ad gir.", lang),
-                variant: "critical"
-            });
-            return;
-        }
-
-        const nextPreset: StatusPreset = {
-            id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            label: trimmedLabel.slice(0, 48),
-            status,
-            emoji: emoji.trim().slice(0, 16),
-            text: text.trim().slice(0, 128)
-        };
-
-        try {
-            const nextList = [...savedPresets, nextPreset];
-            await persistCustomPresets(nextList);
-            setSavedPresets(nextList);
-            setLabel("");
-            setEmoji("");
-            setText("");
-            showToast({
-                text: t(`Added preset "${nextPreset.label}".`, `"${nextPreset.label}" ön ayarı eklendi.`, lang),
-                variant: "success"
-            });
-        } catch (err) {
-            logger.warn("Failed to add custom status preset.", err);
-            showToast({
-                text: t("Could not save preset.", "Ön ayar kaydedilemedi.", lang),
-                variant: "critical"
-            });
-        }
+        const created = await createCustomPreset({ label, status, emoji, text }, lang);
+        if (!created) return;
+        setSavedPresets(prev => (prev.some(item => item.id === created.id) ? prev : [...prev, created]));
+        setLabel("");
+        setEmoji("");
+        setText("");
     }
 
     async function handleDeletePreset(presetId: string) {
-        const nextList = savedPresets.filter(item => item.id !== presetId);
-        try {
-            await persistCustomPresets(nextList);
-            setSavedPresets(nextList);
-            showToast({
-                text: t("Custom preset deleted.", "Özel ön ayar silindi.", lang),
-                variant: "success"
-            });
-        } catch (err) {
-            logger.warn("Failed to delete custom status preset.", err);
-            showToast({
-                text: t("Could not delete preset.", "Ön ayar silinemedi.", lang),
-                variant: "critical"
-            });
+        const ok = await deleteCustomPreset(presetId, lang);
+        if (ok) {
+            setSavedPresets(prev => prev.filter(item => item.id !== presetId));
         }
     }
 
@@ -514,7 +1110,7 @@ function SettingsPanelInner() {
                             {t("Built-in Presets", "Yerleşik Ön Ayarlar", lang)}
                         </div>
                         <div className={cl("hint")}>
-                            {t("Click the clock icon in the top header bar to switch in one click.", "Tek tıkla geçiş yapmak için üst çubuktaki saat simgesine tıkla.", lang)}
+                            {t("Click the status pill in the top header bar to switch statuses or create presets in one click.", "Tek tıkla durum değiştirmek veya ön ayar oluşturmak için üst çubuktaki durum kapsülüne tıkla.", lang)}
                         </div>
                     </div>
                     <Button size="small" variant="secondary" onClick={() => void handleSaveCurrent()}>
@@ -523,25 +1119,32 @@ function SettingsPanelInner() {
                 </div>
 
                 <div className={cl("list")}>
-                    {DEFAULT_PRESETS.map(preset => (
-                        <div key={preset.id} className={cl("row")}>
-                            <div className={cl("row-info")}>
-                                <span
-                                    className={cl("badge-dot")}
-                                    style={{ backgroundColor: STATUS_META[preset.status].color }}
-                                />
-                                <div className={cl("row-text")}>
-                                    <span className={cl("row-label")}>{getPresetLabel(preset, lang)}</span>
-                                    <span className={cl("row-detail")}>{formatPresetSummary(preset, lang)}</span>
+                    {DEFAULT_PRESETS.map(preset => {
+                        const active = isPresetActive(preset, live, lang);
+                        return (
+                            <div key={preset.id} className={cl("row", { active })}>
+                                <div className={cl("row-info")}>
+                                    <span
+                                        className={cl("badge-dot")}
+                                        style={{ backgroundColor: STATUS_META[preset.status].color }}
+                                    />
+                                    <div className={cl("row-text")}>
+                                        <span className={cl("row-label")}>{getPresetLabel(preset, lang)}</span>
+                                        <span className={cl("row-detail")}>{formatPresetSummary(preset, lang)}</span>
+                                    </div>
+                                </div>
+                                <div className={cl("row-actions")}>
+                                    <Button
+                                        size="small"
+                                        variant={active ? "primary" : "secondary"}
+                                        onClick={() => void applyPreset(preset, lang)}
+                                    >
+                                        {active ? t("Active", "Aktif", lang) : t("Apply", "Uygula", lang)}
+                                    </Button>
                                 </div>
                             </div>
-                            <div className={cl("row-actions")}>
-                                <Button size="small" variant="secondary" onClick={() => void applyPreset(preset, lang)}>
-                                    {t("Apply", "Uygula", lang)}
-                                </Button>
-                            </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             </div>
 
@@ -552,32 +1155,39 @@ function SettingsPanelInner() {
 
                 {savedPresets.length > 0 ? (
                     <div className={cl("list")}>
-                        {savedPresets.map(preset => (
-                            <div key={preset.id} className={cl("row")}>
-                                <div className={cl("row-info")}>
-                                    <span
-                                        className={cl("badge-dot")}
-                                        style={{ backgroundColor: STATUS_META[preset.status].color }}
-                                    />
-                                    <div className={cl("row-text")}>
-                                        <span className={cl("row-label")}>{preset.label}</span>
-                                        <span className={cl("row-detail")}>{formatPresetSummary(preset, lang)}</span>
+                        {savedPresets.map(preset => {
+                            const active = isPresetActive(preset, live, lang);
+                            return (
+                                <div key={preset.id} className={cl("row", { active })}>
+                                    <div className={cl("row-info")}>
+                                        <span
+                                            className={cl("badge-dot")}
+                                            style={{ backgroundColor: STATUS_META[preset.status].color }}
+                                        />
+                                        <div className={cl("row-text")}>
+                                            <span className={cl("row-label")}>{preset.label}</span>
+                                            <span className={cl("row-detail")}>{formatPresetSummary(preset, lang)}</span>
+                                        </div>
+                                    </div>
+                                    <div className={cl("row-actions")}>
+                                        <Button
+                                            size="small"
+                                            variant={active ? "primary" : "secondary"}
+                                            onClick={() => void applyPreset(preset, lang)}
+                                        >
+                                            {active ? t("Active", "Aktif", lang) : t("Apply", "Uygula", lang)}
+                                        </Button>
+                                        <Button size="small" variant="dangerSecondary" onClick={() => void handleDeletePreset(preset.id)}>
+                                            {t("Delete", "Sil", lang)}
+                                        </Button>
                                     </div>
                                 </div>
-                                <div className={cl("row-actions")}>
-                                    <Button size="small" variant="secondary" onClick={() => void applyPreset(preset, lang)}>
-                                        {t("Apply", "Uygula", lang)}
-                                    </Button>
-                                    <Button size="small" variant="dangerSecondary" onClick={() => void handleDeletePreset(preset.id)}>
-                                        {t("Delete", "Sil", lang)}
-                                    </Button>
-                                </div>
-                            </div>
-                        ))}
+                            );
+                        })}
                     </div>
                 ) : (
                     <div className={cl("hint")}>
-                        {t("No custom presets yet. Create one below or save your current Discord status.", "Henüz özel ön ayar yok. Aşağıdan oluşturabilir veya mevcut Discord durumunu kaydedebilirsin.", lang)}
+                        {t("No custom presets yet. Create one below or right from the header bar popover.", "Henüz özel ön ayar yok. Aşağıdan veya üst çubuktaki açılır karttan hemen oluşturabilirsin.", lang)}
                     </div>
                 )}
 
@@ -636,7 +1246,7 @@ const SettingsPanel = ErrorBoundary.wrap(SettingsPanelInner, { noop: true });
 
 export default definePlugin({
     name: "QuickStatusPresets",
-    description: "Adds a header bar menu to switch between customizable Discord online and custom status presets in one click.",
+    description: "Adds a live status pill and quick switcher popover in the header bar to change Discord online and custom status presets in one click.",
     authors: [EwogDevs.OWog],
     tags: ["Customisation", "Shortcuts", "Utility"],
     dependencies: ["HeaderBarAPI", "UserSettingsAPI"],
@@ -644,8 +1254,9 @@ export default definePlugin({
     settingsAboutComponent: SettingsPanel,
 
     headerBarButton: {
-        icon: StatusGlyph,
-        render: () => <QuickStatusHeaderButton />
+        icon: StatusPillIcon,
+        render: () => <QuickStatusHeaderButton />,
+        priority: 10
     },
 
     async start() {

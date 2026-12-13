@@ -140,49 +140,108 @@ function AccountSecurityInner() {
     const privacyLockOn = isPluginEnabled("PrivacyLock");
     const streamPrivacyOn = isPluginEnabled("StreamPrivacy");
 
-    const snapshot = useStateFromStores(
-        [
-            UserStore,
-            UserProfileStore,
-            RelationshipStore,
-            GuildStore,
-            PermissionStore,
-            ChannelStore,
-            ConnectedAccountsStore,
-            AuthorizedAppsStore,
-            AuthSessionsStore,
-            VoiceStateStore,
-            PresenceStore,
-            LocaleStore
-        ],
+    const accountStores = useMemo(() => [
+        UserStore,
+        UserProfileStore,
+        RelationshipStore,
+        GuildStore,
+        PermissionStore,
+        ChannelStore,
+        ConnectedAccountsStore,
+        AuthorizedAppsStore,
+        AuthSessionsStore,
+        VoiceStateStore,
+        PresenceStore,
+        LocaleStore
+    ].filter(Boolean), []);
+
+    const storeFingerprint = useStateFromStores(
+        accountStores,
         () => {
-            const me = UserStore.getCurrentUser();
+            try {
+                const me = UserStore?.getCurrentUser?.();
+                if (!me) return "none";
+                const profile = UserProfileStore?.getUserProfile?.(me.id);
+                const voice = VoiceStateStore?.getVoiceStateForUser?.(me.id);
+                return [
+                    me.id,
+                    me.username,
+                    me.globalName ?? "",
+                    me.avatar ?? "",
+                    me.banner ?? "",
+                    me.email ?? "",
+                    me.phone ?? "",
+                    me.verified ? "1" : "0",
+                    me.mfaEnabled ? "1" : "0",
+                    String(me.premiumType ?? 0),
+                    String(me.publicFlags ?? 0),
+                    String(me.flags ?? 0),
+                    String(profile?.badges?.length ?? 0),
+                    String(RelationshipStore?.getVersion?.() ?? 0),
+                    String(GuildStore?.getGuildCount?.() ?? 0),
+                    String(ConnectedAccountsStore?.getAccounts?.()?.length ?? 0),
+                    String(AuthorizedAppsStore?.getNewestTokens?.()?.length ?? 0),
+                    String(AuthSessionsStore?.getSessions?.()?.length ?? 0),
+                    voice?.channelId ?? "",
+                    PresenceStore?.getStatus?.(me.id) ?? "",
+                    LocaleStore?.locale ?? ""
+                ].join("|");
+            } catch {
+                return "err";
+            }
+        },
+        []
+    );
+
+    const snapshot = useMemo(() => {
+        try {
+            const me = UserStore?.getCurrentUser?.();
             if (!me) return null;
 
-            const profile = UserProfileStore.getUserProfile(me.id);
-            const guilds = GuildStore.getGuildsArray();
+            const profile = UserProfileStore?.getUserProfile?.(me.id);
+            const guilds = GuildStore?.getGuildsArray?.() ?? [];
             let ownedGuilds = 0;
             let adminGuilds = 0;
             for (const g of guilds) {
                 if (g.ownerId === me.id) ownedGuilds++;
-                if (PermissionStore.can(PermissionsBits.ADMINISTRATOR, g)) adminGuilds++;
+                try {
+                    if (PermissionsBits?.ADMINISTRATOR !== undefined && PermissionStore?.can?.(PermissionsBits.ADMINISTRATOR, g)) {
+                        adminGuilds++;
+                    }
+                } catch { /* ignore */ }
             }
 
-            const privateChannels = ChannelStore.getSortedPrivateChannels();
             let dmCount = 0;
             let groupDmCount = 0;
-            for (const ch of privateChannels) {
-                if (ch.type === 3) groupDmCount++;
-                else dmCount++;
-            }
+            try {
+                const privateChannels = ChannelStore?.getSortedPrivateChannels?.() ?? [];
+                for (const ch of privateChannels) {
+                    if (ch.type === 3) groupDmCount++;
+                    else dmCount++;
+                }
+            } catch { /* ignore */ }
 
-            const voiceState = VoiceStateStore.getVoiceStateForUser(me.id);
-            const voiceChannel = voiceState?.channelId ? ChannelStore.getChannel(voiceState.channelId) : undefined;
-            const voiceGuild = voiceChannel?.guild_id ? GuildStore.getGuild(voiceChannel.guild_id) : undefined;
+            const voiceState = VoiceStateStore?.getVoiceStateForUser?.(me.id);
+            const voiceChannel = voiceState?.channelId ? ChannelStore?.getChannel?.(voiceState.channelId) : undefined;
+            const voiceGuild = voiceChannel?.guild_id ? GuildStore?.getGuild?.(voiceChannel.guild_id) : undefined;
 
-            const connectedAccounts = ConnectedAccountsStore?.getAccounts?.() ?? profile?.connectedAccounts ?? [];
-            const authorizedApps = AuthorizedAppsStore?.getNewestTokens?.() ?? [];
-            const activeSessions = AuthSessionsStore?.getSessions?.() ?? [];
+            let connectedAccounts = profile?.connectedAccounts ?? [];
+            try {
+                const fromStore = ConnectedAccountsStore?.getAccounts?.();
+                if (Array.isArray(fromStore) && fromStore.length > 0) connectedAccounts = fromStore;
+            } catch { /* ignore */ }
+
+            let authorizedApps: ReturnType<typeof AuthorizedAppsStore.getNewestTokens> = [];
+            try {
+                const fromStore = AuthorizedAppsStore?.getNewestTokens?.();
+                if (Array.isArray(fromStore)) authorizedApps = fromStore;
+            } catch { /* ignore */ }
+
+            let activeSessions: ReturnType<typeof AuthSessionsStore.getSessions> = [];
+            try {
+                const fromStore = AuthSessionsStore?.getSessions?.();
+                if (Array.isArray(fromStore)) activeSessions = fromStore;
+            } catch { /* ignore */ }
 
             let createdAtMs = 0;
             try {
@@ -199,15 +258,15 @@ function AccountSecurityInner() {
                 me,
                 profile,
                 createdAtMs,
-                avatarUrl: me.getAvatarURL(undefined, 256, true),
+                avatarUrl: me.getAvatarURL?.(undefined, 256, true) ?? "",
                 bannerUrl,
-                status: PresenceStore.getStatus(me.id) ?? "online",
+                status: PresenceStore?.getStatus?.(me.id) ?? "online",
                 locale: LocaleStore?.locale ?? "en-US",
-                friendCount: RelationshipStore.getFriendCount(),
-                pendingIncoming: RelationshipStore.getPendingCount(),
-                pendingOutgoing: RelationshipStore.getOutgoingCount(),
-                blockedCount: RelationshipStore.getBlockedIDs().length,
-                ignoredCount: RelationshipStore.getIgnoredIDs().length,
+                friendCount: RelationshipStore?.getFriendCount?.() ?? 0,
+                pendingIncoming: RelationshipStore?.getPendingCount?.() ?? 0,
+                pendingOutgoing: RelationshipStore?.getOutgoingCount?.() ?? 0,
+                blockedCount: RelationshipStore?.getBlockedIDs?.()?.length ?? 0,
+                ignoredCount: RelationshipStore?.getIgnoredIDs?.()?.length ?? 0,
                 guildCount: guilds.length,
                 ownedGuilds,
                 adminGuilds,
@@ -220,9 +279,10 @@ function AccountSecurityInner() {
                 authorizedApps,
                 activeSessions
             };
-        },
-        []
-    );
+        } catch {
+            return null;
+        }
+    }, [storeFingerprint]);
 
     const decodedBadges = useMemo(() => {
         if (!snapshot) return [];

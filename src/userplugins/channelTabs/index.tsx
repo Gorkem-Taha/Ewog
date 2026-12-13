@@ -36,11 +36,11 @@ function syncCssLayout(topOffset?: number) {
 
 function measureHeaderBar(el: HTMLElement | null) {
     if (!el) {
-        syncCssLayout(IS_WEB ? 0 : 32);
+        syncCssLayout(0);
         return;
     }
     const rect = el.getBoundingClientRect();
-    const bottom = rect.height >= 16 && rect.height <= 72 ? Math.round(rect.bottom) : (IS_WEB ? 0 : 32);
+    const bottom = rect.height >= 16 && rect.height <= 44 ? Math.round(rect.bottom) : 0;
     syncCssLayout(bottom);
 }
 
@@ -98,7 +98,7 @@ export default definePlugin({
     tags: ["Organisation", "Shortcuts", "Utility"],
     authors: [EwogDevs.OWog],
     dependencies: ["SurfaceClassesAPI"],
-    enabledByDefault: true,
+    enabledByDefault: false,
     settings,
 
     flux: {
@@ -116,7 +116,7 @@ export default definePlugin({
     },
 
     start() {
-        syncCssLayout(IS_WEB ? 0 : 32);
+        syncCssLayout(0);
 
         cleanups.push(
             addSurfacePropsProvider("headerBar", () => ({

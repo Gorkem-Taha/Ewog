@@ -35,7 +35,7 @@ export const settings = definePluginSettings({
     compactMode: {
         type: OptionType.BOOLEAN,
         description: "Use a slimmer, more compact channel tab bar height.",
-        default: false
+        default: true
     }
 });
 
