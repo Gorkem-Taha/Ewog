@@ -1,6 +1,10 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -101,5 +105,36 @@ func TestEnableThemeInSettings(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), "OWog.css") {
 		t.Fatalf("expected OWog.css in settings.json: %s", string(raw))
+	}
+}
+
+func TestExtractVerifiedBundleFiles(t *testing.T) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create("desktop/patcher.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("console.log('ewog');")); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	zipBytes := buf.Bytes()
+	sum := sha256.Sum256(zipBytes)
+	validHash := hex.EncodeToString(sum[:])
+
+	files, err := extractVerifiedBundleFiles(zipBytes, validHash)
+	if err != nil {
+		t.Fatalf("expected valid bundle extraction, got: %v", err)
+	}
+	if string(files["desktop/patcher.js"]) != "console.log('ewog');" {
+		t.Fatalf("unexpected extracted content: %q", string(files["desktop/patcher.js"]))
+	}
+
+	if _, err := extractVerifiedBundleFiles(zipBytes, strings.Repeat("0", 64)); err == nil {
+		t.Fatalf("expected SHA-256 mismatch error for tampered bundle")
 	}
 }

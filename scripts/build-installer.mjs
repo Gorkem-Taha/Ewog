@@ -1,5 +1,6 @@
 import { execFileSync } from "child_process";
 import { createHash } from "crypto";
+import { zipSync } from "fflate";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "fs";
 import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
@@ -10,7 +11,8 @@ const payloadDesktopDir = join(installerDir, "payload", "desktop");
 const payloadThemesDir = join(installerDir, "payload", "themes");
 const distDesktopDir = join(root, "dist", "desktop");
 const outDir = join(root, "dist", "installer");
-const updateAssetsDir = join(outDir, "update-assets");
+const bundleName = "ewog-update-bundle.zip";
+const bundlePath = join(outDir, bundleName);
 
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const version = process.env.EWOG_RELEASE_VERSION || `v${pkg.version}`;
@@ -25,19 +27,24 @@ for (const file of requiredDesktopFiles) {
 }
 
 rmSync(join(installerDir, "payload"), { recursive: true, force: true });
-rmSync(updateAssetsDir, { recursive: true, force: true });
+rmSync(join(outDir, "update-assets"), { recursive: true, force: true });
+rmSync(bundlePath, { force: true });
 mkdirSync(payloadDesktopDir, { recursive: true });
 mkdirSync(payloadThemesDir, { recursive: true });
 mkdirSync(outDir, { recursive: true });
-mkdirSync(updateAssetsDir, { recursive: true });
 
-function sha256File(filePath) {
-    return createHash("sha256").update(readFileSync(filePath)).digest("hex").toLowerCase();
+function sha256Buffer(buf) {
+    return createHash("sha256").update(buf).digest("hex").toLowerCase();
 }
 
+const bundleEntries = {};
 const manifest = {
     version,
     generatedAt: new Date().toISOString(),
+    bundle: {
+        asset: bundleName,
+        sha256: ""
+    },
     files: {
         desktop: {},
         themes: {}
@@ -46,11 +53,13 @@ const manifest = {
 
 for (const file of requiredDesktopFiles) {
     const src = join(distDesktopDir, file);
+    const data = readFileSync(src);
     copyFileSync(src, join(payloadDesktopDir, file));
-    copyFileSync(src, join(updateAssetsDir, file));
+    const entryPath = `desktop/${file}`;
+    bundleEntries[entryPath] = new Uint8Array(data);
     manifest.files.desktop[file] = {
-        asset: file,
-        sha256: sha256File(src)
+        asset: entryPath,
+        sha256: sha256Buffer(data)
     };
 }
 
@@ -65,11 +74,13 @@ if (themeDir) {
     for (const file of ["OWog.css", "ewog-home.png"]) {
         const src = join(themeDir, file);
         if (existsSync(src)) {
+            const data = readFileSync(src);
             copyFileSync(src, join(payloadThemesDir, file));
-            copyFileSync(src, join(updateAssetsDir, file));
+            const entryPath = `themes/${file}`;
+            bundleEntries[entryPath] = new Uint8Array(data);
             manifest.files.themes[file] = {
-                asset: file,
-                sha256: sha256File(src)
+                asset: entryPath,
+                sha256: sha256Buffer(data)
             };
         }
     }
@@ -78,8 +89,14 @@ if (themeDir) {
     console.warn("Warning: DC-TEMA not found; building installer without bundled OWog.css.");
 }
 
+const zipped = Buffer.from(zipSync(bundleEntries, { level: 9 }));
+writeFileSync(bundlePath, zipped);
+manifest.bundle.sha256 = sha256Buffer(zipped);
+
 const manifestPath = join(outDir, "ewog-update-manifest.json");
 writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+const bundleKb = (zipped.length / 1024).toFixed(1);
+console.log(`Generated update bundle -> ${bundlePath} (${bundleKb} KB, sha256: ${manifest.bundle.sha256.slice(0, 16)}...)`);
 console.log(`Generated update manifest -> ${manifestPath} (${Object.keys(manifest.files.desktop).length} desktop, ${Object.keys(manifest.files.themes).length} theme files)`);
 
 const targets = [

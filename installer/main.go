@@ -1,7 +1,9 @@
 package main
 
 import (
+	"archive/zip"
 	"bufio"
+	"bytes"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -1013,11 +1015,63 @@ type manifestFileEntry struct {
 }
 
 type updateManifest struct {
-	Version string `json:"version"`
+	Version string             `json:"version"`
+	Bundle  *manifestFileEntry `json:"bundle,omitempty"`
 	Files   struct {
 		Desktop map[string]manifestFileEntry `json:"desktop"`
 		Themes  map[string]manifestFileEntry `json:"themes"`
 	} `json:"files"`
+}
+
+const (
+	maxBundleEntries        = 32
+	maxBundleExtractedBytes = 35 * 1024 * 1024
+)
+
+func extractVerifiedBundleFiles(bundleBytes []byte, expectedBundleSHA string) (map[string][]byte, error) {
+	sum := sha256.Sum256(bundleBytes)
+	actualBundleSHA := strings.ToLower(hex.EncodeToString(sum[:]))
+	if actualBundleSHA != strings.ToLower(strings.TrimSpace(expectedBundleSHA)) {
+		return nil, errors.New("güncelleme paketi için SHA-256 doğrulaması başarısız")
+	}
+
+	zr, err := zip.NewReader(bytes.NewReader(bundleBytes), int64(len(bundleBytes)))
+	if err != nil {
+		return nil, fmt.Errorf("güncelleme paketi açılamadı: %w", err)
+	}
+	if len(zr.File) > maxBundleEntries {
+		return nil, errors.New("güncelleme paketi izin verilen dosya sayısını aşıyor")
+	}
+
+	extracted := make(map[string][]byte, len(zr.File))
+	var totalBytes int64
+	for _, f := range zr.File {
+		name := f.Name
+		if name == "" || strings.Contains(name, "..") || strings.HasPrefix(name, "/") || strings.Contains(name, `\`) {
+			return nil, fmt.Errorf("arşivde güvensiz dosya yolu: %s", name)
+		}
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return nil, fmt.Errorf("%s arşivden okunamadı: %w", name, err)
+		}
+		data, readErr := io.ReadAll(io.LimitReader(rc, 25*1024*1024+1))
+		_ = rc.Close()
+		if readErr != nil {
+			return nil, fmt.Errorf("%s arşivden okunamadı: %w", name, readErr)
+		}
+		if int64(len(data)) > 25*1024*1024 {
+			return nil, fmt.Errorf("%s dosya boyut sınırını aşıyor", name)
+		}
+		totalBytes += int64(len(data))
+		if totalBytes > maxBundleExtractedBytes {
+			return nil, errors.New("güncelleme paketi toplam boyut sınırını aşıyor")
+		}
+		extracted[name] = data
+	}
+	return extracted, nil
 }
 
 func isAllowedDownloadURL(u string) bool {
@@ -1121,18 +1175,48 @@ func downloadLatestReleaseUpdate(repo, dataDir string) (string, int, error) {
 	desktopDir := filepath.Join(dataDir, "dist")
 	themesDir := filepath.Join(dataDir, "themes")
 
-	downloadGroup := func(destDir string, entries map[string]manifestFileEntry) error {
+	var bundleFiles map[string][]byte
+	if manifest.Bundle != nil && manifest.Bundle.Asset != "" {
+		bundleAsset, exists := assetMap[manifest.Bundle.Asset]
+		if !exists {
+			return "", 0, fmt.Errorf("eksik güncelleme paketi: %s", manifest.Bundle.Asset)
+		}
+		bundleBuf, err := httpGetLimited(client, bundleAsset.BrowserDownloadURL, 25*1024*1024)
+		if err != nil {
+			return "", 0, fmt.Errorf("güncelleme paketi indirilemedi: %w", err)
+		}
+		bundleFiles, err = extractVerifiedBundleFiles(bundleBuf, manifest.Bundle.SHA256)
+		if err != nil {
+			return "", 0, err
+		}
+	}
+
+	downloadGroup := func(kind, destDir string, entries map[string]manifestFileEntry) error {
 		for fileName, entry := range entries {
 			if !isSafeAssetFilename(fileName) {
 				return fmt.Errorf("güvensiz dosya adı: %s", fileName)
 			}
-			asset, exists := assetMap[entry.Asset]
-			if !exists {
-				return fmt.Errorf("eksik sürüm dosyası: %s", entry.Asset)
-			}
-			buf, err := httpGetLimited(client, asset.BrowserDownloadURL, 25*1024*1024)
-			if err != nil {
-				return fmt.Errorf("%s indirilemedi: %w", fileName, err)
+			var buf []byte
+			if bundleFiles != nil {
+				var ok bool
+				if buf, ok = bundleFiles[entry.Asset]; !ok {
+					if buf, ok = bundleFiles[kind+"/"+fileName]; !ok {
+						buf, ok = bundleFiles[fileName]
+					}
+				}
+				if !ok {
+					return fmt.Errorf("güncelleme paketinde eksik dosya: %s", fileName)
+				}
+			} else {
+				asset, exists := assetMap[entry.Asset]
+				if !exists {
+					return fmt.Errorf("eksik sürüm dosyası: %s", entry.Asset)
+				}
+				var err error
+				buf, err = httpGetLimited(client, asset.BrowserDownloadURL, 25*1024*1024)
+				if err != nil {
+					return fmt.Errorf("%s indirilemedi: %w", fileName, err)
+				}
 			}
 			sum := sha256.Sum256(buf)
 			actual := strings.ToLower(hex.EncodeToString(sum[:]))
@@ -1144,10 +1228,10 @@ func downloadLatestReleaseUpdate(repo, dataDir string) (string, int, error) {
 		return nil
 	}
 
-	if err := downloadGroup(desktopDir, manifest.Files.Desktop); err != nil {
+	if err := downloadGroup("desktop", desktopDir, manifest.Files.Desktop); err != nil {
 		return "", 0, err
 	}
-	if err := downloadGroup(themesDir, manifest.Files.Themes); err != nil {
+	if err := downloadGroup("themes", themesDir, manifest.Files.Themes); err != nil {
 		return "", 0, err
 	}
 	if len(verified) == 0 {

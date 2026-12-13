@@ -1,6 +1,7 @@
 import { DATA_DIR, THEMES_DIR } from "@main/utils/constants";
 import { createHash, randomUUID } from "crypto";
 import { app, type IpcMainInvokeEvent, safeStorage, shell } from "electron";
+import { unzipSync } from "fflate";
 import { mkdir, readFile, rename, stat, unlink, writeFile } from "fs/promises";
 import { homedir } from "os";
 import { basename, join, resolve } from "path";
@@ -21,6 +22,8 @@ const DESKTOP_FILE_REGEX = /^[A-Za-z0-9._-]+$/;
 const THEME_FILE_REGEX = /^[A-Za-z0-9._ -]+$/;
 const MANIFEST_ASSET_NAME = "ewog-update-manifest.json";
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
+const MAX_BUNDLE_EXTRACTED_BYTES = 35 * 1024 * 1024;
+const MAX_BUNDLE_ENTRIES = 32;
 const MAX_MANIFEST_BYTES = 1024 * 1024;
 const MAX_REDIRECTS = 5;
 const CHECK_TIMEOUT_MS = 8000;
@@ -52,6 +55,7 @@ interface ManifestFileEntry {
 
 interface UpdateManifest {
     version?: string;
+    bundle?: ManifestFileEntry;
     files?: {
         desktop?: Record<string, ManifestFileEntry>;
         themes?: Record<string, ManifestFileEntry>;
@@ -656,14 +660,14 @@ export async function applyUpdate(
             return { ok: false, error: "Update manifest is missing the expected file list." };
         }
 
-        interface PlannedDownload {
+        interface PlannedFile {
             kind: "desktop" | "themes";
             fileName: string;
-            asset: GitHubReleaseAsset;
+            assetRef: string;
             expectedSha256: string;
         }
 
-        const plan: PlannedDownload[] = [];
+        const plan: PlannedFile[] = [];
         const groups: Array<{ kind: "desktop" | "themes"; entries: Record<string, ManifestFileEntry> | undefined; }> = [
             { kind: "desktop", entries: manifest.files.desktop },
             { kind: "themes", entries: manifest.files.themes }
@@ -689,15 +693,10 @@ export async function applyUpdate(
                     return { ok: false, error: `Manifest entry for "${fileName}" is invalid or missing SHA-256.` };
                 }
 
-                const asset = assetByName.get(entry.asset);
-                if (!asset) {
-                    return { ok: false, error: `Missing release asset: "${entry.asset}".` };
-                }
-
                 plan.push({
                     kind: group.kind,
                     fileName,
-                    asset,
+                    assetRef: entry.asset,
                     expectedSha256: entry.sha256.toLowerCase()
                 });
             }
@@ -709,20 +708,100 @@ export async function applyUpdate(
 
         // Download and strictly verify SHA-256 of EVERY file BEFORE touching disk
         const verifiedFiles: Array<{ kind: "desktop" | "themes"; fileName: string; buffer: Buffer; }> = [];
-        for (const item of plan) {
-            const buffer = await downloadAssetBuffer(item.asset, cleanToken, MAX_FILE_BYTES);
-            const actualSha256 = sha256Hex(buffer);
-            if (actualSha256 !== item.expectedSha256) {
+
+        if (manifest.bundle && typeof manifest.bundle === "object") {
+            if (
+                typeof manifest.bundle.asset !== "string" ||
+                typeof manifest.bundle.sha256 !== "string" ||
+                !SHA256_REGEX.test(manifest.bundle.sha256)
+            ) {
+                return { ok: false, error: "Update manifest bundle entry is invalid or missing SHA-256." };
+            }
+            const bundleAsset = assetByName.get(manifest.bundle.asset);
+            if (!bundleAsset) {
+                return { ok: false, error: `Missing release bundle asset: "${manifest.bundle.asset}".` };
+            }
+
+            const bundleBuffer = await downloadAssetBuffer(bundleAsset, cleanToken, MAX_FILE_BYTES);
+            const actualBundleSha = sha256Hex(bundleBuffer);
+            if (actualBundleSha !== manifest.bundle.sha256.toLowerCase()) {
                 return {
                     ok: false,
-                    error: `Security verification failed (SHA-256 mismatch): "${item.fileName}". No files were modified.`
+                    error: "Security verification failed (SHA-256 mismatch) on update bundle. No files were modified."
                 };
             }
-            verifiedFiles.push({
-                kind: item.kind,
-                fileName: item.fileName,
-                buffer
-            });
+
+            let entryCount = 0;
+            let totalExtracted = 0;
+            let extracted: Record<string, Uint8Array>;
+            try {
+                extracted = unzipSync(new Uint8Array(bundleBuffer), {
+                    filter(file) {
+                        if (
+                            !file.name ||
+                            file.name.includes("..") ||
+                            file.name.startsWith("/") ||
+                            file.name.includes("\\")
+                        ) {
+                            throw new Error(`Unsafe archive entry path: ${file.name}`);
+                        }
+                        entryCount++;
+                        if (entryCount > MAX_BUNDLE_ENTRIES) {
+                            throw new Error("Update bundle exceeds maximum entry count.");
+                        }
+                        totalExtracted += file.originalSize;
+                        if (file.originalSize > MAX_FILE_BYTES || totalExtracted > MAX_BUNDLE_EXTRACTED_BYTES) {
+                            throw new Error("Update bundle exceeds maximum extracted size limit.");
+                        }
+                        return true;
+                    }
+                });
+            } catch (zipErr) {
+                return {
+                    ok: false,
+                    error: zipErr instanceof Error ? zipErr.message : "Failed to extract update bundle."
+                };
+            }
+
+            for (const item of plan) {
+                const rawBytes = extracted[item.assetRef] ?? extracted[`${item.kind}/${item.fileName}`] ?? extracted[item.fileName];
+                if (!rawBytes) {
+                    return { ok: false, error: `Missing file "${item.fileName}" inside update bundle.` };
+                }
+                const buffer = Buffer.from(rawBytes);
+                const actualSha256 = sha256Hex(buffer);
+                if (actualSha256 !== item.expectedSha256) {
+                    return {
+                        ok: false,
+                        error: `Security verification failed (SHA-256 mismatch): "${item.fileName}". No files were modified.`
+                    };
+                }
+                verifiedFiles.push({
+                    kind: item.kind,
+                    fileName: item.fileName,
+                    buffer
+                });
+            }
+        } else {
+            for (const item of plan) {
+                const asset = assetByName.get(item.assetRef);
+                if (!asset) {
+                    return { ok: false, error: `Missing release asset: "${item.assetRef}".` };
+                }
+                const buffer = await downloadAssetBuffer(asset, cleanToken, MAX_FILE_BYTES);
+                const actualSha256 = sha256Hex(buffer);
+                if (actualSha256 !== item.expectedSha256) {
+                    return {
+                        ok: false,
+                        error: `Security verification failed (SHA-256 mismatch): "${item.fileName}". No files were modified.`
+                    };
+                }
+                verifiedFiles.push({
+                    kind: item.kind,
+                    fileName: item.fileName,
+                    buffer
+                });
+            }
         }
 
         const desktopDir = join(DATA_DIR, "dist");
