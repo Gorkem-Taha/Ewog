@@ -5,19 +5,27 @@ import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { TrashIcon } from "@components/Icons";
 import type { ModalAction, RenderModalProps } from "@ewog/discord-types";
+import { ActivityHistoryView } from "@userplugins/activityHistory";
+import { AffinityRadarView } from "@userplugins/affinityRadar";
 import { CacheView } from "@userplugins/cacheInspector.desktop";
+import { ChatAnalyticsView } from "@userplugins/chatAnalytics";
 import DailyView from "@userplugins/dailySummary/DailyView";
 import { dayKey, formatVoice, fullDay, useDaily } from "@userplugins/dailySummary/store";
+import { WrappedView } from "@userplugins/dataPackageWrapped";
 import { AutomationsView } from "@userplugins/ewogAutomations";
 import { FriendsManagerView } from "@userplugins/friendsManager";
 import { MediaAlbumView, saveUrlToAlbum } from "@userplugins/mediaAlbum.desktop";
 import { BookmarksView } from "@userplugins/messageBookmarks";
 import { ModCenterView } from "@userplugins/modCommandCenter";
+import { NitroBoostTrackerView } from "@userplugins/nitroBoostTracker";
 import { PerfView } from "@userplugins/performanceMonitor/PerfView";
 import { isHiddenTarget, useConcealKey } from "@userplugins/privacyLock/state";
 import { CapturesView } from "@userplugins/screenRecorder.desktop";
+import { ServerChangelogView } from "@userplugins/serverChangelog";
+import { ServerPulseView } from "@userplugins/serverPulse";
 import { openUserIntelModal } from "@userplugins/userIntel";
 import { VoiceLogView } from "@userplugins/voiceActivityLog/VoiceLogView";
+import { VoiceSessionStatsView } from "@userplugins/voiceSessionStats";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openUserProfile } from "@utils/discord";
 import { findComponentByCodeLazy } from "@webpack";
@@ -73,11 +81,30 @@ const SPECIAL_VIEWS = {
         Component: MediaAlbumView
     },
     captures: { ...VIEW_META.captures, Component: CapturesView },
-    daily: { ...VIEW_META.daily, Component: DailyView }
+    daily: { ...VIEW_META.daily, Component: DailyView },
+    affinityRadar: { ...VIEW_META.affinityRadar, Component: AffinityRadarView },
+    dataPackageWrapped: { ...VIEW_META.dataPackageWrapped, Component: WrappedView },
+    serverPulse: { ...VIEW_META.serverPulse, Component: ServerPulseView },
+    chatAnalytics: { ...VIEW_META.chatAnalytics, Component: ChatAnalyticsView },
+    serverChangelog: { ...VIEW_META.serverChangelog, Component: ServerChangelogView },
+    voiceSessionStats: { ...VIEW_META.voiceSessionStats, Component: VoiceSessionStatsView },
+    nitroBoostTracker: { ...VIEW_META.nitroBoostTracker, Component: NitroBoostTrackerView },
+    activityHistory: { ...VIEW_META.activityHistory, Component: ActivityHistoryView }
 };
 
 type SpecialView = keyof typeof SPECIAL_VIEWS;
 type View = Category | "all" | SpecialView;
+
+const DATA_LAB_VIEWS: ReadonlySet<SpecialView> = new Set<SpecialView>([
+    "affinityRadar",
+    "dataPackageWrapped",
+    "serverPulse",
+    "chatAnalytics",
+    "serverChangelog",
+    "voiceSessionStats",
+    "nitroBoostTracker",
+    "activityHistory"
+]);
 
 const SPECIAL_KEYS = Object.keys(SPECIAL_VIEWS) as SpecialView[];
 const SPECIAL_SETTING_PATHS = SPECIAL_KEYS.map(view => `plugins.${SPECIAL_VIEWS[view].plugin}.enabled` as const);
@@ -715,11 +742,22 @@ function InboxPage() {
         return initial ?? "all";
     });
     const [date, setDate] = useState("");
+    const [collapsedSections, setCollapsedSections] = useState<{ views: boolean; dataLab: boolean; reports: boolean; }>({
+        views: false,
+        dataLab: false,
+        reports: false
+    });
     const { notify } = reportsSettings.use(NOTIFY_MASTER_KEY);
     const reports = useVisibleReports();
     useSettings(SPECIAL_SETTING_PATHS);
     const specials = SPECIAL_KEYS.filter(v => (!IS_WEB || (v !== "mediaAlbums" && v !== "captures" && v !== "storageCache")) && (SPECIAL_VIEWS[v].plugin === "ReportsHub" || isPluginEnabled(SPECIAL_VIEWS[v].plugin)));
+    const coreSpecials = specials.filter(v => !DATA_LAB_VIEWS.has(v));
+    const dataLabSpecials = specials.filter(v => DATA_LAB_VIEWS.has(v));
     const Special = isSpecial(view) && specials.includes(view) ? SPECIAL_VIEWS[view].Component : null;
+
+    const toggleSection = (key: "views" | "dataLab" | "reports") => {
+        setCollapsedSections(prev => ({ ...prev, [key]: !prev[key] }));
+    };
 
     useEffect(() => {
         const onSelect = (event: Event) => {
@@ -773,10 +811,47 @@ function InboxPage() {
                     </div>
                 </div>
                 <div className={cl("chats")}>
-                    {specials.length ? <div className={cl("section-label")}>{t("Views", "Görünümler", lang)}</div> : null}
-                    {specials.map(v => <SpecialItem key={v} view={v} selected={view === v} onSelect={() => setView(v)} />)}
-                    <div className={cl("section-label")}>{t("Reports", "Raporlar", lang)}</div>
-                    {(["all", ...CATEGORY_KEYS] as const).map(v => (
+                    {coreSpecials.length ? (
+                        <>
+                            <button
+                                type="button"
+                                className={cl("section-toggle")}
+                                onClick={() => toggleSection("views")}
+                                aria-expanded={!collapsedSections.views}
+                            >
+                                <span className={cl("section-chevron")}>{collapsedSections.views ? "▸" : "▾"}</span>
+                                <span>{t("Views", "Görünümler", lang)}</span>
+                                <span className={cl("section-count")}>{coreSpecials.length}</span>
+                            </button>
+                            {!collapsedSections.views && coreSpecials.map(v => <SpecialItem key={v} view={v} selected={view === v} onSelect={() => setView(v)} />)}
+                        </>
+                    ) : null}
+                    {dataLabSpecials.length ? (
+                        <>
+                            <button
+                                type="button"
+                                className={cl("section-toggle", "section-toggle-lab")}
+                                onClick={() => toggleSection("dataLab")}
+                                aria-expanded={!collapsedSections.dataLab}
+                            >
+                                <span className={cl("section-chevron")}>{collapsedSections.dataLab ? "▸" : "▾"}</span>
+                                <span>{t("Discord Data Lab", "Discord Veri Laboratuvarı", lang)}</span>
+                                <span className={cl("section-count", "section-count-lab")}>{dataLabSpecials.length}</span>
+                            </button>
+                            {!collapsedSections.dataLab && dataLabSpecials.map(v => <SpecialItem key={v} view={v} selected={view === v} onSelect={() => setView(v)} />)}
+                        </>
+                    ) : null}
+                    <button
+                        type="button"
+                        className={cl("section-toggle")}
+                        onClick={() => toggleSection("reports")}
+                        aria-expanded={!collapsedSections.reports}
+                    >
+                        <span className={cl("section-chevron")}>{collapsedSections.reports ? "▸" : "▾"}</span>
+                        <span>{t("Reports", "Raporlar", lang)}</span>
+                        <span className={cl("section-count")}>{CATEGORY_KEYS.length + 1}</span>
+                    </button>
+                    {!collapsedSections.reports && (["all", ...CATEGORY_KEYS] as const).map(v => (
                         <ChatItem
                             key={v}
                             view={v}

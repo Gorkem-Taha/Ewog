@@ -1047,5 +1047,37 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
     CacheInspector: {
         name: "Depolama ve Önbellek Denetleyicisi",
         description: "IndexedDB eklenti depolamasını ve yerel disk klasörlerini (ekran kayıtları, albümler, duvar kağıtları, Chromium önbelleği) ReportsHub içinde görsel grafikler ve tek tıkla güvenli temizlikle inceler."
+    },
+    AffinityRadar: {
+        name: "Yakınlık ve İlişki Radarı",
+        description: "Discord'un iç etkileşim algoritmasından (DM, ses, sunucu ve genel puanlar) en yakın 25 kişiyi, en aktif sunucu/kanalları, ekli olmayan yüksek etkileşimli kişileri ve pasif arkadaşları gösterir."
+    },
+    DataPackageWrapped: {
+        name: "Discord Veri Paketi (Wrapped)",
+        description: "Discord'dan indirdiğin resmi package.zip dosyasını veya açılmış klasörü %100 yerel olarak tarayıp tüm zamanların en çok mesajlaşılan kişilerini, 24 saat/hafta ısı haritalarını, kelimeleri ve emojileri çıkarır."
+    },
+    ServerPulse: {
+        name: "Sunucu Nabzı ve Oyun Lobisi",
+        description: "Sunuculardaki canlı çevrimiçi/platform/boost dağılımını, en çok oynanan oyunları ve tüm arkadaşların + ortak sunucu üyeleri arasında şu an kimin hangi oyunu oynadığını tek ekranda gösterir."
+    },
+    ChatAnalytics: {
+        name: "Sohbet ve DM Analitiği",
+        description: "Seçilen herhangi bir DM veya kanalın mesaj geçmişini yerel olarak tarayıp yazışma oranı, ortalama cevap süresi, 24 saat ısı haritası, en sık emojiler ve en uzun seriyi çıkarır."
+    },
+    ServerChangelog: {
+        name: "Sessiz Sunucu Değişiklik Günlüğü",
+        description: "Üye olduğun sunuculardaki eklenen/silinen/değişen kanalları, rolleri, özel emojileri/çıkartmaları (önizleme ve indirme ile) ve sunucu ikon/afiş değişimlerini yerel olarak kaydeder."
+    },
+    VoiceSessionStats: {
+        name: "Ses Konuşma Süresi Analitiği",
+        description: "Sesli kanallarda her katılımcının gerçek konuşma süresini, konuşma sayısını, susturma süresini ve sessiz izleyicileri canlı olarak ölçer ve çağrı geçmişini kaydeder."
+    },
+    NitroBoostTracker: {
+        name: "Nitro, Boost ve Hediye Panosu",
+        description: "Aktif Nitro aboneliğini, tüm sunucu takviyelerini, sonraki boost rozetine kalan gün sayacını, takviye taşıma bekleme süresini, hediye envanterini ve harcama özetini gösterir."
+    },
+    ActivityHistory: {
+        name: "Oyun ve Spotify Geçmişi",
+        description: "Senin ve arkadaşlarının oynadığı oyunları ve dinlediği Spotify sanatçılarını yerel olarak kaydedip haftalık/aylık oyun süresi grafikleri ve arkadaşlarla müzik zevki uyumu (%) çıkarır."
     }
 };
