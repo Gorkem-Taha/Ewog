@@ -313,14 +313,25 @@ function computeDelayMs(): number {
     return Math.max(0, Math.round((delay + Math.random() * jitter) * 1000));
 }
 
-function scheduleFollowMove(targetId: string, channelId: string | null) {
-    clearPendingTimer();
+function scheduleFollowMove(targetId: string, channelId: string | null, minDelayMs = 0, currentMyChannel?: string | null) {
     if (!pluginRunning) return;
+
+    const existing = useVoiceFollowStore.getState();
+    if (
+        channelId !== null &&
+        pendingTimer !== undefined &&
+        existing.pendingAction === "join" &&
+        existing.pendingChannelId === channelId
+    ) {
+        return;
+    }
+
+    clearPendingTimer();
 
     const myId = UserStore?.getCurrentUser?.()?.id;
     if (!myId || targetId === myId) return;
 
-    const myChannelId = getMyVoiceChannelId();
+    const myChannelId = currentMyChannel !== undefined ? currentMyChannel : getMyVoiceChannelId();
 
     if (channelId !== null) {
         if (myChannelId === channelId) return;
@@ -359,7 +370,7 @@ function scheduleFollowMove(targetId: string, channelId: string | null) {
 
         if (!pruneAndCheckRateLimit(Date.now())) return;
 
-        const totalDelayMs = computeDelayMs();
+        const totalDelayMs = Math.max(minDelayMs, computeDelayMs());
 
         const executeJoin = () => {
             patchFollowStore({
@@ -420,7 +431,7 @@ function scheduleFollowMove(targetId: string, channelId: string | null) {
     if (!settings.plain.disconnectOnLeave) return;
     if (!myChannelId) return;
 
-    const totalDelayMs = computeDelayMs();
+    const totalDelayMs = Math.max(minDelayMs, computeDelayMs());
 
     const executeDisconnect = () => {
         patchFollowStore({
@@ -1376,15 +1387,30 @@ export default definePlugin({
             const targetId = useVoiceFollowStore.getState().targetUserId;
             if (!targetId) return;
 
+            const myId = UserStore?.getCurrentUser?.()?.id;
+
             for (let i = 0; i < voiceStates.length; i++) {
                 const state = voiceStates[i];
-                if (state.userId !== targetId) continue;
+                if (state.userId === targetId) {
+                    const nextChannelId = state.channelId ?? null;
+                    if (nextChannelId === lastTargetChannelId) continue;
 
-                const nextChannelId = state.channelId ?? null;
-                if (nextChannelId === lastTargetChannelId) continue;
+                    lastTargetChannelId = nextChannelId;
+                    scheduleFollowMove(targetId, nextChannelId);
+                    continue;
+                }
 
-                lastTargetChannelId = nextChannelId;
-                scheduleFollowMove(targetId, nextChannelId);
+                if (myId && state.userId === myId) {
+                    const myNextChannel = state.channelId ?? null;
+                    lastMyChannelId = myNextChannel;
+                    if (Date.now() < programmaticDisconnectUntil) continue;
+                    if (myNextChannel === null && settings.plain.stopOnManualDisconnect) continue;
+
+                    const targetChannelId = VoiceStateStore.getVoiceStateForUser(targetId)?.channelId ?? null;
+                    if (targetChannelId !== null && myNextChannel !== targetChannelId) {
+                        scheduleFollowMove(targetId, targetChannelId, 350, myNextChannel);
+                    }
+                }
             }
         },
 
@@ -1395,12 +1421,19 @@ export default definePlugin({
             const wasInVoice = (currentVoiceChannelId ?? lastMyChannelId) !== null;
             lastMyChannelId = nextChannelId;
 
-            if (nextChannelId !== null || !wasInVoice) return;
+            const targetId = useVoiceFollowStore.getState().targetUserId;
+            if (!targetId) return;
             if (Date.now() < programmaticDisconnectUntil) return;
-            if (!settings.plain.stopOnManualDisconnect) return;
-            if (!useVoiceFollowStore.getState().targetUserId) return;
 
-            stopFollowing("manual-disconnect");
+            if (nextChannelId === null && wasInVoice && settings.plain.stopOnManualDisconnect) {
+                stopFollowing("manual-disconnect");
+                return;
+            }
+
+            const targetChannelId = VoiceStateStore.getVoiceStateForUser(targetId)?.channelId ?? null;
+            if (targetChannelId !== null && nextChannelId !== targetChannelId) {
+                scheduleFollowMove(targetId, targetChannelId, 350, nextChannelId);
+            }
         }
     },
 
