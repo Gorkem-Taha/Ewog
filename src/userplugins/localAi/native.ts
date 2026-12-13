@@ -1,0 +1,434 @@
+import type { IpcMainInvokeEvent } from "electron";
+
+export type LocalAiProvider = "ollama" | "lmstudio" | "openai-compat";
+
+export interface LocalAiChatMessage {
+    role: "user" | "assistant";
+    content: string;
+}
+
+export interface LocalAiRequest {
+    provider: LocalAiProvider;
+    endpointUrl: string;
+    model: string;
+    apiKey?: string;
+    systemPrompt: string;
+    messages: LocalAiChatMessage[];
+}
+
+export type LocalAiResponse =
+    | { ok: true; text: string; model: string; durationMs: number; }
+    | { ok: false; error: string; };
+
+export type LocalAiModelsResponse =
+    | { ok: true; models: string[]; }
+    | { ok: false; error: string; };
+
+const MAX_PROMPT_CHARS = 24_000;
+const MAX_MODEL_LENGTH = 160;
+const MAX_API_KEY_LENGTH = 512;
+const MAX_MESSAGES = 24;
+const CHAT_TIMEOUT_MS = 45_000;
+const MODELS_TIMEOUT_MS = 10_000;
+const MAX_RESPONSE_BYTES = 512 * 1024;
+const MAX_ERROR_PREVIEW = 220;
+
+const VALID_PROVIDERS: ReadonlySet<string> = new Set(["ollama", "lmstudio", "openai-compat"]);
+
+function isValidProvider(value: unknown): value is LocalAiProvider {
+    return typeof value === "string" && VALID_PROVIDERS.has(value);
+}
+
+function normalizeBaseUrl(rawUrl: unknown): string | null {
+    if (typeof rawUrl !== "string") return null;
+    const trimmed = rawUrl.trim();
+    if (!trimmed || trimmed.length > 512) return null;
+
+    let parsed: URL;
+    try {
+        parsed = new URL(trimmed);
+    } catch {
+        return null;
+    }
+
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.toString().replace(/\/+$/, "");
+}
+
+function normalizeOllamaBase(base: string): string {
+    return base.replace(/\/api(?:\/(?:chat|tags|generate))?$/i, "");
+}
+
+function normalizeOpenAiBase(base: string): string {
+    return base.replace(/\/v1(?:\/(?:chat\/completions|models))?$/i, "");
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function sanitizeErrorSnippet(text: string): string {
+    return text.replace(/\s+/g, " ").trim().slice(0, MAX_ERROR_PREVIEW);
+}
+
+function extractServerError(rawBody: string): string | null {
+    const trimmed = rawBody.trim();
+    if (!trimmed) return null;
+
+    try {
+        const parsed: unknown = JSON.parse(trimmed);
+        if (isRecord(parsed)) {
+            if (typeof parsed.error === "string" && parsed.error.trim()) {
+                return sanitizeErrorSnippet(parsed.error);
+            }
+            if (isRecord(parsed.error) && typeof parsed.error.message === "string" && parsed.error.message.trim()) {
+                return sanitizeErrorSnippet(parsed.error.message);
+            }
+            if (typeof parsed.message === "string" && parsed.message.trim()) {
+                return sanitizeErrorSnippet(parsed.message);
+            }
+        }
+    } catch {
+        return null;
+    }
+
+    return null;
+}
+
+function formatConnectionError(provider: LocalAiProvider, base: string, isTimeout: boolean, timeoutSeconds: number): string {
+    if (isTimeout) {
+        return `The request timed out after ${timeoutSeconds} seconds. Try a smaller model or fewer messages.`;
+    }
+    if (provider === "ollama") {
+        return `Could not connect to ${base}. Make sure Ollama is running (ollama serve).`;
+    }
+    if (provider === "lmstudio") {
+        return `Could not connect to ${base}. Make sure the LM Studio local server is running.`;
+    }
+    return `Could not connect to ${base}. Check your endpoint URL and network connection.`;
+}
+
+function formatHttpError(status: number, provider: LocalAiProvider, model: string, rawBody: string): string {
+    if (status === 401 || status === 403) {
+        return `Authentication failed (HTTP ${status}). Check your API key in LocalAI settings.`;
+    }
+
+    const detail = extractServerError(rawBody);
+    if (status === 404 && provider === "ollama" && model) {
+        if (detail) {
+            return `${detail} (run "ollama pull ${model}" if the model is not installed).`;
+        }
+        return `Model "${model}" was not found on Ollama. Run "ollama pull ${model}" or pick an installed model in settings.`;
+    }
+
+    if (detail) {
+        return `AI server returned HTTP ${status}: ${detail}`;
+    }
+    return `AI server returned HTTP ${status}.`;
+}
+
+async function readLimitedText(response: Response): Promise<{ ok: true; text: string; } | { ok: false; error: string; }> {
+    const contentLengthHeader = response.headers.get("content-length");
+    if (contentLengthHeader) {
+        const declaredLength = Number.parseInt(contentLengthHeader, 10);
+        if (Number.isFinite(declaredLength) && declaredLength > MAX_RESPONSE_BYTES) {
+            return { ok: false, error: "AI response exceeded the 512 KB size limit." };
+        }
+    }
+
+    if (!response.body) {
+        const text = await response.text();
+        if (Buffer.byteLength(text, "utf8") > MAX_RESPONSE_BYTES) {
+            return { ok: false, error: "AI response exceeded the 512 KB size limit." };
+        }
+        return { ok: true, text };
+    }
+
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!value) continue;
+
+            totalBytes += value.byteLength;
+            if (totalBytes > MAX_RESPONSE_BYTES) {
+                await reader.cancel();
+                return { ok: false, error: "AI response exceeded the 512 KB size limit." };
+            }
+            chunks.push(value);
+        }
+    } finally {
+        reader.releaseLock();
+    }
+
+    return { ok: true, text: Buffer.concat(chunks).toString("utf8") };
+}
+
+function isAbortError(error: unknown): boolean {
+    return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
+}
+
+function extractChatText(provider: LocalAiProvider, payload: unknown, fallbackModel: string): { text: string; model: string; } | null {
+    if (!isRecord(payload)) return null;
+
+    const reportedModel = typeof payload.model === "string" && payload.model.trim()
+        ? payload.model.trim()
+        : fallbackModel;
+
+    if (provider === "ollama") {
+        if (isRecord(payload.message) && typeof payload.message.content === "string") {
+            const text = payload.message.content.trim();
+            if (text) return { text, model: reportedModel };
+        }
+        if (typeof payload.response === "string" && payload.response.trim()) {
+            return { text: payload.response.trim(), model: reportedModel };
+        }
+        return null;
+    }
+
+    if (Array.isArray(payload.choices) && payload.choices.length > 0) {
+        const firstChoice = payload.choices[0];
+        if (isRecord(firstChoice)) {
+            if (isRecord(firstChoice.message) && typeof firstChoice.message.content === "string") {
+                const text = firstChoice.message.content.trim();
+                if (text) return { text, model: reportedModel };
+            }
+            if (typeof firstChoice.text === "string" && firstChoice.text.trim()) {
+                return { text: firstChoice.text.trim(), model: reportedModel };
+            }
+        }
+    }
+
+    return null;
+}
+
+function extractModelIds(provider: LocalAiProvider, payload: unknown): string[] {
+    if (!isRecord(payload)) return [];
+
+    const names = new Set<string>();
+    if (provider === "ollama") {
+        if (Array.isArray(payload.models)) {
+            for (const entry of payload.models) {
+                if (isRecord(entry) && typeof entry.name === "string" && entry.name.trim()) {
+                    names.add(entry.name.trim());
+                } else if (isRecord(entry) && typeof entry.model === "string" && entry.model.trim()) {
+                    names.add(entry.model.trim());
+                }
+            }
+        }
+    } else if (Array.isArray(payload.data)) {
+        for (const entry of payload.data) {
+            if (isRecord(entry) && typeof entry.id === "string" && entry.id.trim()) {
+                names.add(entry.id.trim());
+            }
+        }
+    }
+
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+}
+
+export async function chatComplete(
+    _event: IpcMainInvokeEvent,
+    req: LocalAiRequest
+): Promise<LocalAiResponse> {
+    if (!isRecord(req)) {
+        return { ok: false, error: "Invalid AI request payload." };
+    }
+
+    const { provider, endpointUrl, model, apiKey, systemPrompt, messages } = req;
+
+    if (!isValidProvider(provider)) {
+        return { ok: false, error: "Unsupported AI provider selected." };
+    }
+
+    const base = normalizeBaseUrl(endpointUrl);
+    if (!base) {
+        return { ok: false, error: "Endpoint URL must start with http:// or https://." };
+    }
+
+    if (typeof model !== "string" || !model.trim() || model.trim().length > MAX_MODEL_LENGTH) {
+        return { ok: false, error: "Please configure a valid AI model name in LocalAI settings." };
+    }
+    const cleanModel = model.trim();
+
+    if (apiKey !== undefined && (typeof apiKey !== "string" || apiKey.length > MAX_API_KEY_LENGTH)) {
+        return { ok: false, error: "API key is invalid." };
+    }
+    const cleanApiKey = typeof apiKey === "string" ? apiKey.trim() : "";
+
+    if (typeof systemPrompt !== "string") {
+        return { ok: false, error: "System prompt must be a string." };
+    }
+    const cleanSystem = systemPrompt.trim();
+
+    if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_MESSAGES) {
+        return { ok: false, error: "AI request must include at least one message." };
+    }
+
+    const wireMessages: Array<{ role: "system" | "user" | "assistant"; content: string; }> = [];
+    let totalChars = cleanSystem.length;
+
+    if (cleanSystem) {
+        wireMessages.push({ role: "system", content: cleanSystem });
+    }
+
+    for (const msg of messages) {
+        if (!isRecord(msg) || (msg.role !== "user" && msg.role !== "assistant") || typeof msg.content !== "string") {
+            return { ok: false, error: "Invalid conversation message format." };
+        }
+        const content = msg.content.trim();
+        if (!content) continue;
+        totalChars += content.length;
+        if (totalChars > MAX_PROMPT_CHARS) {
+            return { ok: false, error: `Prompt exceeds the ${MAX_PROMPT_CHARS} character safety limit.` };
+        }
+        wireMessages.push({ role: msg.role, content });
+    }
+
+    if (wireMessages.every(msg => msg.role === "system")) {
+        return { ok: false, error: "There is no prompt text to send to the AI." };
+    }
+
+    const endpoint = provider === "ollama"
+        ? `${normalizeOllamaBase(base)}/api/chat`
+        : `${normalizeOpenAiBase(base)}/v1/chat/completions`;
+
+    const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Accept: "application/json"
+    };
+    if (cleanApiKey) {
+        headers.Authorization = `Bearer ${cleanApiKey}`;
+    }
+
+    const body = provider === "ollama"
+        ? JSON.stringify({
+            model: cleanModel,
+            stream: false,
+            messages: wireMessages
+        })
+        : JSON.stringify({
+            model: cleanModel,
+            messages: wireMessages,
+            temperature: 0.3
+        });
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
+    const startedAt = Date.now();
+
+    try {
+        const response = await fetch(endpoint, {
+            method: "POST",
+            headers,
+            body,
+            signal: controller.signal
+        });
+
+        const rawResult = await readLimitedText(response);
+        if (!rawResult.ok) return rawResult;
+
+        if (!response.ok) {
+            return { ok: false, error: formatHttpError(response.status, provider, cleanModel, rawResult.text) };
+        }
+
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(rawResult.text);
+        } catch {
+            return { ok: false, error: "Could not parse the JSON response from the AI server." };
+        }
+
+        const extracted = extractChatText(provider, parsed, cleanModel);
+        if (!extracted) {
+            return { ok: false, error: "The AI server returned an empty response." };
+        }
+
+        return {
+            ok: true,
+            text: extracted.text,
+            model: extracted.model,
+            durationMs: Math.max(1, Date.now() - startedAt)
+        };
+    } catch (error) {
+        return {
+            ok: false,
+            error: formatConnectionError(provider, base, isAbortError(error), Math.round(CHAT_TIMEOUT_MS / 1000))
+        };
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+export async function listLocalModels(
+    _event: IpcMainInvokeEvent,
+    endpointUrl: string,
+    provider: string,
+    apiKey?: string
+): Promise<LocalAiModelsResponse> {
+    if (!isValidProvider(provider)) {
+        return { ok: false, error: "Unsupported AI provider selected." };
+    }
+
+    const base = normalizeBaseUrl(endpointUrl);
+    if (!base) {
+        return { ok: false, error: "Endpoint URL must start with http:// or https://." };
+    }
+
+    if (apiKey !== undefined && (typeof apiKey !== "string" || apiKey.length > MAX_API_KEY_LENGTH)) {
+        return { ok: false, error: "API key is invalid." };
+    }
+    const cleanApiKey = typeof apiKey === "string" ? apiKey.trim() : "";
+
+    const endpoint = provider === "ollama"
+        ? `${normalizeOllamaBase(base)}/api/tags`
+        : `${normalizeOpenAiBase(base)}/v1/models`;
+
+    const headers: Record<string, string> = {
+        Accept: "application/json"
+    };
+    if (cleanApiKey) {
+        headers.Authorization = `Bearer ${cleanApiKey}`;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), MODELS_TIMEOUT_MS);
+
+    try {
+        const response = await fetch(endpoint, {
+            method: "GET",
+            headers,
+            signal: controller.signal
+        });
+
+        const rawResult = await readLimitedText(response);
+        if (!rawResult.ok) return rawResult;
+
+        if (!response.ok) {
+            return { ok: false, error: formatHttpError(response.status, provider, "", rawResult.text) };
+        }
+
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(rawResult.text);
+        } catch {
+            return { ok: false, error: "Could not parse the model list returned by the server." };
+        }
+
+        return {
+            ok: true,
+            models: extractModelIds(provider, parsed)
+        };
+    } catch (error) {
+        return {
+            ok: false,
+            error: formatConnectionError(provider, base, isAbortError(error), Math.round(MODELS_TIMEOUT_MS / 1000))
+        };
+    } finally {
+        clearTimeout(timer);
+    }
+}

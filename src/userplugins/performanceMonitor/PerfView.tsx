@@ -561,6 +561,54 @@ const RESOURCE_PROFILES: Record<string, BilingualResourceProfile> = {
             "Yalnızca ReportsHub içinde açıldığında sayfalanmış arkadaş panosunu çizer; arka planda yük bırakmaz."
         ]
     },
+    VoiceNetLab: {
+        tier: 1,
+        tags: ["CPU"],
+        reason: [
+            "Polls WebRTC getStats() once per second strictly while the diagnostics popover is open.",
+            "WebRTC getStats() verisini yalnızca tanı penceresi açıkken saniyede bir okur."
+        ]
+    },
+    EwogAutomations: {
+        tier: 1,
+        tags: ["CPU", "Disk"],
+        reason: [
+            "Evaluates local event triggers and a lightweight 30s clock check only for enabled rules.",
+            "Yalnızca etkin kurallar için olay tetikleyicilerini ve hafif bir 30 sn saat kontrolünü çalıştırır."
+        ]
+    },
+    LocalAI: {
+        tier: 1,
+        tags: ["Network/IPC"],
+        reason: [
+            "Sends requests to your local Ollama/LM Studio or API strictly on demand when clicked.",
+            "Yalnızca sen tıkladığında yerel Ollama/LM Studio sunucuna veya API'ye istek gönderir."
+        ]
+    },
+    ModCommandCenter: {
+        tier: 1,
+        tags: ["CPU", "Network/IPC"],
+        reason: [
+            "Fetches audit logs and runs member risk scans only when opened; lightweight join watcher for moderated servers.",
+            "Denetim kaydı ve risk taramasını yalnızca açıldığında çalıştırır; yönetilen sunucular için hafif giriş izleyici kullanır."
+        ]
+    },
+    VoiceAudioDSP: {
+        tier: 2,
+        tags: ["CPU"],
+        reason: [
+            "Runs a lightweight Web Audio limiter and 3-band EQ strictly while connected to a voice channel.",
+            "Yalnızca bir ses kanalına bağlıyken hafif Web Audio sınırlayıcı ve 3 bantlı EQ çalıştırır."
+        ]
+    },
+    CacheInspector: {
+        tier: 1,
+        tags: ["Disk"],
+        reason: [
+            "Scans IndexedDB and disk cache folders strictly on demand inside ReportsHub; zero background overhead.",
+            "IndexedDB ve disk önbelleğini yalnızca ReportsHub içinde açıldığında tarar; arka planda yük bırakmaz."
+        ]
+    },
     LiteMode: {
         tier: 1,
         tags: ["GPU", "CPU"],

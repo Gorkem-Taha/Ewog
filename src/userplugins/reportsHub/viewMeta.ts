@@ -35,6 +35,33 @@ export const VIEW_META = {
         preview: "Sort friends by age, mutual servers, voice & VIP rules",
         previewTr: "Arkadaşlık süresi, ortak sunucular, ses ve VIP yönetimi"
     },
+    modCenter: {
+        plugin: "ModCommandCenter",
+        name: "Mod Command Center",
+        nameTr: "Moderasyon merkezi",
+        icon: "⚖️",
+        color: "#ef4444",
+        preview: "Audit log, fake/alt scanner & role permissions matrix",
+        previewTr: "Denetim kaydı, sahte hesap tarayıcı ve rol yetkileri"
+    },
+    automations: {
+        plugin: "EwogAutomations",
+        name: "Automations",
+        nameTr: "Otomasyonlar",
+        icon: "⚙️",
+        color: "#ec4899",
+        preview: "Visual If-This-Then-That rules for Ewog plugins",
+        previewTr: "Oyun, ses ve saat kurallarıyla otomatik işlemler"
+    },
+    storageCache: {
+        plugin: "CacheInspector",
+        name: "Storage & Cache",
+        nameTr: "Depolama ve önbellek",
+        icon: "💾",
+        color: "#14b8a6",
+        preview: "IndexedDB plugin storage & local disk cache cleaner",
+        previewTr: "Eklenti veritabanı boyutu ve önbellek temizliği"
+    },
     searchAndUsers: {
         plugin: "ReportsHub",
         name: "Search & User Lookup",

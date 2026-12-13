@@ -5,11 +5,14 @@ import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { TrashIcon } from "@components/Icons";
 import type { ModalAction, RenderModalProps } from "@ewog/discord-types";
+import { CacheView } from "@userplugins/cacheInspector.desktop";
 import DailyView from "@userplugins/dailySummary/DailyView";
 import { dayKey, formatVoice, fullDay, useDaily } from "@userplugins/dailySummary/store";
+import { AutomationsView } from "@userplugins/ewogAutomations";
 import { FriendsManagerView } from "@userplugins/friendsManager";
 import { MediaAlbumView, saveUrlToAlbum } from "@userplugins/mediaAlbum.desktop";
 import { BookmarksView } from "@userplugins/messageBookmarks";
+import { ModCenterView } from "@userplugins/modCommandCenter";
 import { PerfView } from "@userplugins/performanceMonitor/PerfView";
 import { isHiddenTarget, useConcealKey } from "@userplugins/privacyLock/state";
 import { CapturesView } from "@userplugins/screenRecorder.desktop";
@@ -52,6 +55,9 @@ const SPECIAL_VIEWS = {
     notificationSettings: { ...VIEW_META.notificationSettings, Component: NotificationSettingsView },
     watchlistHub: { ...VIEW_META.watchlistHub, Component: WatchlistHubView },
     friendsManager: { ...VIEW_META.friendsManager, Component: FriendsManagerPane },
+    modCenter: { ...VIEW_META.modCenter, Component: ModCenterView },
+    automations: { ...VIEW_META.automations, Component: AutomationsView },
+    storageCache: { ...VIEW_META.storageCache, Component: CacheView },
     searchAndUsers: { ...VIEW_META.searchAndUsers, Component: SearchAndUserView },
     bookmarks: { ...VIEW_META.bookmarks, Component: BookmarksView },
     voiceLog: { ...VIEW_META.voiceLog, Component: VoiceLogView },
@@ -712,7 +718,7 @@ function InboxPage() {
     const { notify } = reportsSettings.use(NOTIFY_MASTER_KEY);
     const reports = useVisibleReports();
     useSettings(SPECIAL_SETTING_PATHS);
-    const specials = SPECIAL_KEYS.filter(v => (!IS_WEB || (v !== "mediaAlbums" && v !== "captures")) && (SPECIAL_VIEWS[v].plugin === "ReportsHub" || isPluginEnabled(SPECIAL_VIEWS[v].plugin)));
+    const specials = SPECIAL_KEYS.filter(v => (!IS_WEB || (v !== "mediaAlbums" && v !== "captures" && v !== "storageCache")) && (SPECIAL_VIEWS[v].plugin === "ReportsHub" || isPluginEnabled(SPECIAL_VIEWS[v].plugin)));
     const Special = isSpecial(view) && specials.includes(view) ? SPECIAL_VIEWS[view].Component : null;
 
     useEffect(() => {

@@ -1,0 +1,746 @@
+.vc-modcenter-page {
+    --modcenter-accent: #ef4444;
+
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    color: var(--einbox-text, var(--ewog-text, #f0f2f6));
+}
+
+.vc-modcenter-guild-select-wrap {
+    width: 240px;
+    max-width: 44vw;
+}
+
+.vc-modcenter-scroll {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 20px 28px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+.vc-modcenter-overview {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--modcenter-accent) 12%, var(--einbox-bubble, rgba(255, 255, 255, 0.04))),
+        var(--einbox-bubble, rgba(255, 255, 255, 0.03))
+    );
+}
+
+.vc-modcenter-overview-identity {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+}
+
+.vc-modcenter-guild-icon-btn {
+    flex-shrink: 0;
+    width: 54px;
+    height: 54px;
+    border-radius: 14px;
+    overflow: hidden;
+    cursor: pointer;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.vc-modcenter-guild-icon-btn:hover {
+    transform: scale(1.04);
+    border-color: color-mix(in srgb, var(--modcenter-accent) 70%, transparent);
+}
+
+.vc-modcenter-guild-icon {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.vc-modcenter-guild-acronym {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 54px;
+    height: 54px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--modcenter-accent) 24%, rgba(255, 255, 255, 0.08));
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--einbox-text, #f0f2f6);
+}
+
+.vc-modcenter-overview-title-col {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.vc-modcenter-overview-name-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.vc-modcenter-guild-name {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: var(--einbox-text, #f0f2f6);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-modcenter-overview-sub {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.vc-modcenter-id-copy {
+    font-family: var(--font-code);
+    font-size: 12px;
+    color: var(--einbox-muted, #949ba4);
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.05);
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.vc-modcenter-id-copy:hover {
+    color: var(--einbox-text, #f0f2f6);
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.vc-modcenter-overview-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+}
+
+.vc-modcenter-metric-box {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: rgba(0, 0, 0, 0.18);
+}
+
+.vc-modcenter-metric-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--einbox-muted, #949ba4);
+}
+
+.vc-modcenter-metric-val {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--einbox-text, #f0f2f6);
+}
+
+.vc-modcenter-metric-val-sm {
+    font-size: 13.5px;
+    font-weight: 700;
+}
+
+.vc-modcenter-metric-sub {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--einbox-muted, #949ba4);
+}
+
+.vc-modcenter-val-online {
+    color: #4ade80;
+}
+
+.vc-modcenter-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.06);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--einbox-muted, #949ba4);
+}
+
+.vc-modcenter-badge-mod {
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.42);
+    background: rgba(239, 68, 68, 0.16);
+}
+
+.vc-modcenter-badge-warn {
+    color: #fcd34d;
+    border-color: rgba(245, 158, 11, 0.4);
+    background: rgba(245, 158, 11, 0.14);
+}
+
+.vc-modcenter-badge-danger {
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.45);
+    background: rgba(239, 68, 68, 0.16);
+}
+
+.vc-modcenter-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.vc-modcenter-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 11px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: var(--einbox-bubble, rgba(255, 255, 255, 0.04));
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--einbox-muted, #949ba4);
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.vc-modcenter-tab:hover {
+    color: var(--einbox-text, #f0f2f6);
+    background: var(--einbox-hover, rgba(255, 255, 255, 0.08));
+}
+
+.vc-modcenter-tab-active {
+    color: #fff;
+    border-color: color-mix(in srgb, var(--modcenter-accent) 68%, transparent);
+    background: color-mix(in srgb, var(--modcenter-accent) 24%, rgba(255, 255, 255, 0.05));
+}
+
+.vc-modcenter-tab-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--einbox-text, #f0f2f6);
+}
+
+.vc-modcenter-tab-count-danger {
+    background: rgba(239, 68, 68, 0.32);
+    color: #fecaca;
+}
+
+.vc-modcenter-tab-count-warn {
+    background: rgba(245, 158, 11, 0.28);
+    color: #fde68a;
+}
+
+.vc-modcenter-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.vc-modcenter-disclosure {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(59, 130, 246, 0.28);
+    background: rgba(59, 130, 246, 0.1);
+    font-size: 12px;
+    line-height: 1.45;
+    color: #bfdbfe;
+}
+
+.vc-modcenter-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: var(--einbox-bubble, rgba(255, 255, 255, 0.04));
+}
+
+.vc-modcenter-controls-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.vc-modcenter-search-wrap {
+    flex: 1 1 260px;
+    min-width: 200px;
+}
+
+.vc-modcenter-sort-wrap {
+    flex: 0 0 220px;
+}
+
+.vc-modcenter-action-btns {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.vc-modcenter-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.vc-modcenter-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: rgba(255, 255, 255, 0.04);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--einbox-muted, #949ba4);
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.vc-modcenter-chip:hover {
+    color: var(--einbox-text, #f0f2f6);
+    background: var(--einbox-hover, rgba(255, 255, 255, 0.08));
+}
+
+.vc-modcenter-chip-active {
+    color: #fff;
+    border-color: color-mix(in srgb, var(--modcenter-accent) 68%, transparent);
+    background: color-mix(in srgb, var(--modcenter-accent) 26%, rgba(255, 255, 255, 0.06));
+}
+
+.vc-modcenter-card-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.vc-modcenter-member-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: var(--einbox-bubble, rgba(255, 255, 255, 0.04));
+    transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.vc-modcenter-member-card:hover {
+    border-color: rgba(255, 255, 255, 0.16);
+    background: var(--einbox-hover, rgba(255, 255, 255, 0.06));
+}
+
+.vc-modcenter-avatar-btn {
+    flex-shrink: 0;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    overflow: hidden;
+    cursor: pointer;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.vc-modcenter-avatar {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.vc-modcenter-member-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.vc-modcenter-member-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.vc-modcenter-member-names {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+}
+
+.vc-modcenter-member-display {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--einbox-text, #f0f2f6);
+}
+
+.vc-modcenter-member-handle {
+    font-size: 12px;
+    color: var(--einbox-muted, #949ba4);
+}
+
+.vc-modcenter-risk-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+}
+
+.vc-modcenter-risk-high {
+    color: #fecaca;
+    background: rgba(239, 68, 68, 0.24);
+    border: 1px solid rgba(239, 68, 68, 0.55);
+}
+
+.vc-modcenter-risk-medium {
+    color: #fde68a;
+    background: rgba(245, 158, 11, 0.22);
+    border: 1px solid rgba(245, 158, 11, 0.5);
+}
+
+.vc-modcenter-risk-low {
+    color: #bbf7d0;
+    background: rgba(34, 197, 94, 0.18);
+    border: 1px solid rgba(34, 197, 94, 0.42);
+}
+
+.vc-modcenter-member-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--einbox-muted, #949ba4);
+}
+
+.vc-modcenter-reasons-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 2px;
+}
+
+.vc-modcenter-reason-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.05);
+    font-size: 11.5px;
+    color: var(--einbox-text, #f0f2f6);
+}
+
+.vc-modcenter-reason-pts {
+    font-weight: 800;
+    color: #fca5a5;
+}
+
+.vc-modcenter-reason-clean {
+    font-size: 11.5px;
+    color: #86efac;
+}
+
+.vc-modcenter-member-actions {
+    display: flex;
+    flex-shrink: 0;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.vc-modcenter-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 8px 0 4px;
+}
+
+.vc-modcenter-page-indicator {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--einbox-muted, #949ba4);
+}
+
+.vc-modcenter-perm-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(239, 68, 68, 0.42);
+    background: rgba(239, 68, 68, 0.12);
+    color: #fecaca;
+}
+
+.vc-modcenter-perm-banner p {
+    margin: 4px 0 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--einbox-text, #f0f2f6);
+}
+
+.vc-modcenter-perm-icon {
+    font-size: 20px;
+    line-height: 1;
+}
+
+.vc-modcenter-audit-card {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: var(--einbox-bubble, rgba(255, 255, 255, 0.04));
+}
+
+.vc-modcenter-audit-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.vc-modcenter-audit-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.vc-modcenter-audit-danger {
+    color: #fecaca;
+    background: rgba(239, 68, 68, 0.24);
+    border: 1px solid rgba(239, 68, 68, 0.48);
+}
+
+.vc-modcenter-audit-warn {
+    color: #fde68a;
+    background: rgba(245, 158, 11, 0.22);
+    border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.vc-modcenter-audit-info {
+    color: #bfdbfe;
+    background: rgba(59, 130, 246, 0.2);
+    border: 1px solid rgba(59, 130, 246, 0.42);
+}
+
+.vc-modcenter-audit-success {
+    color: #bbf7d0;
+    background: rgba(34, 197, 94, 0.18);
+    border: 1px solid rgba(34, 197, 94, 0.42);
+}
+
+.vc-modcenter-audit-actors {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.vc-modcenter-actor-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px 2px 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--einbox-text, #f0f2f6);
+    cursor: pointer;
+}
+
+.vc-modcenter-mini-avatar {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.vc-modcenter-audit-arrow {
+    color: var(--einbox-muted, #949ba4);
+    font-weight: 700;
+}
+
+.vc-modcenter-audit-time {
+    margin-left: auto;
+    font-size: 11.5px;
+    color: var(--einbox-muted, #949ba4);
+}
+
+.vc-modcenter-audit-summary {
+    font-size: 13px;
+    color: var(--einbox-text, #f0f2f6);
+}
+
+.vc-modcenter-audit-reason {
+    font-size: 12px;
+    color: var(--einbox-muted, #949ba4);
+    padding: 6px 9px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.18);
+}
+
+.vc-modcenter-switch-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.vc-modcenter-switch-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--einbox-text, #f0f2f6);
+}
+
+.vc-modcenter-role-summary-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.vc-modcenter-role-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: var(--einbox-bubble, rgba(255, 255, 255, 0.04));
+}
+
+.vc-modcenter-role-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.vc-modcenter-role-name-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.vc-modcenter-role-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.12);
+}
+
+.vc-modcenter-role-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--einbox-text, #f0f2f6);
+}
+
+.vc-modcenter-role-members {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--einbox-muted, #949ba4);
+}
+
+.vc-modcenter-perms-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.vc-modcenter-perm-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 7px;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.vc-modcenter-perm-critical {
+    color: #fecaca;
+    background: rgba(220, 38, 38, 0.3);
+    border: 1px solid rgba(239, 68, 68, 0.65);
+}
+
+.vc-modcenter-perm-high {
+    color: #fed7aa;
+    background: rgba(234, 88, 12, 0.25);
+    border: 1px solid rgba(249, 115, 22, 0.55);
+}
+
+.vc-modcenter-perm-medium {
+    color: #fde68a;
+    background: rgba(217, 119, 6, 0.22);
+    border: 1px solid rgba(245, 158, 11, 0.48);
+}
+
+.vc-modcenter-perm-caution {
+    color: #fef08a;
+    background: rgba(202, 138, 4, 0.18);
+    border: 1px solid rgba(234, 179, 8, 0.42);
+}
+
+.vc-modcenter-empty {
+    padding: 32px 16px;
+    text-align: center;
+    font-size: 13.5px;
+    color: var(--einbox-muted, #949ba4);
+    border-radius: 12px;
+    border: 1px dashed var(--einbox-line, rgba(255, 255, 255, 0.12));
+    background: rgba(255, 255, 255, 0.02);
+}

@@ -1,0 +1,567 @@
+.vc-eautomations-page {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    color: var(--einbox-text, var(--ewog-text, #f0f2f6));
+}
+
+.vc-eautomations-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 18px;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 20px 28px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+.vc-eautomations-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.vc-eautomations-section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.vc-eautomations-section-head-left {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.vc-eautomations-section-title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--einbox-text, var(--ewog-text, #f0f2f6));
+}
+
+.vc-eautomations-section-hint {
+    font-size: 12px;
+    color: var(--einbox-muted, var(--ewog-muted, #949ba4));
+}
+
+.vc-eautomations-templates-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+}
+
+.vc-eautomations-template-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 13px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: var(--einbox-bubble, rgba(29, 32, 42, 0.84));
+    transition: border-color 0.16s ease, transform 0.16s ease;
+}
+
+.vc-eautomations-template-card:hover {
+    border-color: rgba(236, 72, 153, 0.42);
+    transform: translateY(-1px);
+}
+
+.vc-eautomations-template-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.vc-eautomations-template-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: rgba(236, 72, 153, 0.14);
+    border: 1px solid rgba(236, 72, 153, 0.28);
+    font-size: 17px;
+    flex-shrink: 0;
+}
+
+.vc-eautomations-template-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.vc-eautomations-template-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--einbox-text, var(--ewog-text, #f0f2f6));
+}
+
+.vc-eautomations-template-desc {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--einbox-muted, var(--ewog-muted, #949ba4));
+}
+
+.vc-eautomations-template-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.vc-eautomations-added-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    color: #4ade80;
+    background: rgba(35, 165, 90, 0.16);
+    border: 1px solid rgba(35, 165, 90, 0.34);
+}
+
+.vc-eautomations-editor-card {
+    padding: 16px;
+    border-radius: 14px;
+    border: 1px solid rgba(236, 72, 153, 0.42);
+    background: var(--einbox-bubble, rgba(29, 32, 42, 0.92));
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+}
+
+.vc-eautomations-editor-card form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.vc-eautomations-editor-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.vc-eautomations-editor-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--einbox-text, var(--ewog-text, #f0f2f6));
+}
+
+.vc-eautomations-field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.vc-eautomations-field-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--einbox-muted, var(--ewog-muted, #949ba4));
+}
+
+.vc-eautomations-builder-block {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 11px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: rgba(0, 0, 0, 0.18);
+}
+
+.vc-eautomations-block-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.vc-eautomations-block-badge {
+    align-self: flex-start;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    padding: 3px 9px;
+    border-radius: 999px;
+}
+
+.vc-eautomations-badge-if {
+    color: #f9a8d4;
+    background: rgba(236, 72, 153, 0.18);
+    border: 1px solid rgba(236, 72, 153, 0.42);
+}
+
+.vc-eautomations-badge-then {
+    color: #93c5fd;
+    background: rgba(59, 130, 246, 0.18);
+    border: 1px solid rgba(59, 130, 246, 0.42);
+}
+
+.vc-eautomations-trigger-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.vc-eautomations-actions-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.vc-eautomations-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px;
+    border-radius: 9px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.07));
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.vc-eautomations-action-index {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #93c5fd;
+    background: rgba(59, 130, 246, 0.16);
+    flex-shrink: 0;
+}
+
+.vc-eautomations-action-params {
+    display: flex;
+    flex: 1;
+    min-width: 200px;
+    align-items: center;
+    gap: 8px;
+}
+
+.vc-eautomations-inline-pair {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.vc-eautomations-emoji-input {
+    width: 68px;
+    flex-shrink: 0;
+}
+
+.vc-eautomations-title-input {
+    width: 170px;
+    flex-shrink: 0;
+}
+
+.vc-eautomations-grow-input {
+    flex: 1;
+    min-width: 160px;
+}
+
+.vc-eautomations-select,
+.vc-eautomations-time-input {
+    height: 38px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.12));
+    background: var(--background-tertiary, #1e1f22);
+    color: var(--einbox-text, var(--ewog-text, #f0f2f6));
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+}
+
+.vc-eautomations-select:focus,
+.vc-eautomations-time-input:focus {
+    border-color: #ec4899;
+}
+
+.vc-eautomations-time-input {
+    min-width: 120px;
+    font-variant-numeric: tabular-nums;
+}
+
+.vc-eautomations-editor-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.vc-eautomations-empty-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 18px;
+    border-radius: 12px;
+    border: 1px dashed var(--einbox-line, rgba(255, 255, 255, 0.14));
+    background: var(--einbox-bubble, rgba(29, 32, 42, 0.52));
+}
+
+.vc-eautomations-empty-card strong {
+    font-size: 14px;
+    color: var(--einbox-text, var(--ewog-text, #f0f2f6));
+}
+
+.vc-eautomations-empty-card p {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--einbox-muted, var(--ewog-muted, #949ba4));
+}
+
+.vc-eautomations-rules-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.vc-eautomations-rule-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 15px;
+    border-radius: 12px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
+    background: var(--einbox-bubble, rgba(29, 32, 42, 0.84));
+    transition: border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.vc-eautomations-rule-card:hover {
+    border-color: rgba(236, 72, 153, 0.34);
+}
+
+.vc-eautomations-rule-disabled {
+    opacity: 0.68;
+}
+
+.vc-eautomations-rule-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.vc-eautomations-rule-identity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.vc-eautomations-rule-name {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--einbox-text, var(--ewog-text, #f0f2f6));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-eautomations-status-tag {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+.vc-eautomations-status-on {
+    color: #4ade80;
+    background: rgba(35, 165, 90, 0.16);
+}
+
+.vc-eautomations-status-off {
+    color: var(--einbox-muted, var(--ewog-muted, #949ba4));
+    background: rgba(255, 255, 255, 0.07);
+}
+
+.vc-eautomations-rule-buttons {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.vc-eautomations-pill-chain {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.vc-eautomations-compact-chain {
+    gap: 5px;
+}
+
+.vc-eautomations-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-eautomations-pill-trigger {
+    color: #fbcfe8;
+    background: rgba(236, 72, 153, 0.18);
+    border: 1px solid rgba(236, 72, 153, 0.36);
+}
+
+.vc-eautomations-pill-action {
+    color: #dbeafe;
+    background: rgba(59, 130, 246, 0.16);
+    border: 1px solid rgba(59, 130, 246, 0.32);
+}
+
+.vc-eautomations-chain-arrow {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--einbox-muted, var(--ewog-muted, #949ba4));
+}
+
+.vc-eautomations-rule-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 11.5px;
+    color: var(--einbox-muted, var(--ewog-muted, #949ba4));
+}
+
+.vc-eautomations-meta-dot {
+    opacity: 0.6;
+}
+
+.vc-eautomations-log-empty {
+    padding: 14px 16px;
+    border-radius: 11px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.07));
+    background: var(--einbox-bubble, rgba(29, 32, 42, 0.52));
+    font-size: 12.5px;
+    color: var(--einbox-muted, var(--ewog-muted, #949ba4));
+}
+
+.vc-eautomations-log-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.vc-eautomations-log-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.06));
+    background: var(--einbox-bubble, rgba(29, 32, 42, 0.72));
+}
+
+.vc-eautomations-log-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    flex-shrink: 0;
+}
+
+.vc-eautomations-dot-ok {
+    background: #23a55a;
+}
+
+.vc-eautomations-dot-fail {
+    background: #f23f43;
+}
+
+.vc-eautomations-log-icon {
+    font-size: 15px;
+    flex-shrink: 0;
+}
+
+.vc-eautomations-log-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.vc-eautomations-log-title-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.vc-eautomations-log-rule-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--einbox-text, var(--ewog-text, #f0f2f6));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-eautomations-test-badge,
+.vc-eautomations-error-badge {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 999px;
+    letter-spacing: 0.04em;
+}
+
+.vc-eautomations-test-badge {
+    color: #fde68a;
+    background: rgba(240, 178, 50, 0.2);
+}
+
+.vc-eautomations-error-badge {
+    color: #fecaca;
+    background: rgba(242, 63, 67, 0.22);
+}
+
+.vc-eautomations-log-detail {
+    font-size: 12px;
+    color: var(--einbox-muted, var(--ewog-muted, #949ba4));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-eautomations-log-time {
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--einbox-muted, var(--ewog-muted, #949ba4));
+    flex-shrink: 0;
+}

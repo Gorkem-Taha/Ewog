@@ -908,5 +908,103 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
     FriendsManager: {
         name: "Arkadaş Yöneticisi",
         description: "ReportsHub içine arkadaşlık süresi, ortak sunucular, canlı ses durumu, bekleyen/engellenen sekmeleri ve tek tıkla İzleme Listesi/VIP kontrolleri sunan aranabilir, sıralanabilir bir Arkadaş Yöneticisi panosu ekler."
+    },
+    VoiceNetLab: {
+        name: "Ses Ağ Laboratuvarı",
+        description: "Canlı RTT ping grafiği, paket kaybı, jitter, bit hızı, aktif kodekler, FPS ve bağlantı kalitesi değerlendirmesi sunan gerçek zamanlı WebRTC ses ve yayın tanı laboratuvarı."
+    },
+    EwogAutomations: {
+        name: "Ewog Otomasyonları",
+        description: "Ewog eklentilerini birbirine bağlayan görsel yerel Eğer-Bu-Olsa-Bunu-Yap otomasyon motoru (Oyun Modu kombosu, Gece Sessiz Modu, Ses tetikleyicileri ve İzleme Listesi uyarıları)."
+    },
+    LocalAI: {
+        name: "Yerel Yapay Zeka (LocalAI)",
+        description: "Kendi yerel Ollama / LM Studio sunucun veya isteğe bağlı OpenAI uyumlu API anahtarınla çalışan gizlilik odaklı sohbet özetleyici ve mesaj asistanı.",
+        settings: {
+            provider: {
+                description: "Yapay zeka istekleri için kullanılacak yerel sunucu veya OpenAI uyumlu API sağlayıcısı.",
+                options: {
+                    ollama: "Ollama (Yerel — http://127.0.0.1:11434)",
+                    lmstudio: "LM Studio (Yerel — http://127.0.0.1:1234)",
+                    "openai-compat": "Özel OpenAI Uyumlu API"
+                }
+            },
+            endpointUrl: { description: "Ollama, LM Studio veya özel OpenAI uyumlu API için temel adres (http:// veya https://)." },
+            model: { description: "Sunucudan istenecek model adı (ör. llama3.2, qwen2.5, gemma3 veya gpt-4o-mini)." },
+            apiKey: { description: "İsteğe bağlı API anahtarı; doluysa Authorization Bearer başlığı olarak gönderilir." },
+            summaryMessageCount: { description: "Özetlenecek son kanal mesajı sayısı." },
+            responseLanguage: {
+                description: "LocalAI'ın özet ve yanıtları yazarken kullanacağı dil.",
+                options: {
+                    "auto-ewog": "Ewog Dilini Takip Et (EN / TR)",
+                    tr: "Türkçe",
+                    en: "İngilizce"
+                }
+            }
+        }
+    },
+    ModCommandCenter: {
+        name: "Moderasyon Komuta Merkezi",
+        description: "Raporlar Merkezi içinde canlı Denetim Kaydı görüntüleyici, Sahte/Yan Hesap risk tarayıcı, baskın uyarıları ve Rol & Tehlikeli Yetki matrisi sunar.",
+        settings: {
+            watchSuspiciousJoins: {
+                description: "Yönettiğin sunuculara katılan yüksek riskli yeni hesapları Raporlar Merkezi'ne kaydet."
+            },
+            newAccountThresholdDays: {
+                description: "Bu gün sayısından daha yeni hesaplar yeni açılmış hesap olarak işaretlenir."
+            },
+            raidJoinBurstCount: {
+                description: "60 saniye içinde Raporlar Merkezi'nde Baskın Uyarısı tetikleyecek yeni hesap katılım sayısı."
+            }
+        }
+    },
+    VoiceAudioDSP: {
+        name: "Ses İşleme (DSP)",
+        description: "Ani bağırmaları engelleyip kısık sesleri netleştiren gerçek zamanlı ses sınırlayıcı, seviye dengeleyici ve 3 bantlı ekolayzır sunar.",
+        settings: {
+            active: {
+                name: "Gerçek Zamanlı DSP",
+                description: "Gerçek zamanlı ses işleme (sınırlayıcı ve EQ) motorunu etkinleştir."
+            },
+            preset: {
+                name: "Hazır Profil",
+                description: "Ses dinamikleri ve 3 bantlı EQ için hazır profil seç.",
+                options: {
+                    balanced: "Dengeli Normalleştirici",
+                    "anti-scream": "Çığlık Engelleyici",
+                    clarity: "Konuşma Netliği",
+                    warm: "Sıcak / Podcast",
+                    custom: "Özel"
+                }
+            },
+            limiterThreshold: {
+                name: "Sınırlayıcı Eşiği",
+                description: "Yüksek ses tepe noktalarının sınırlanmaya başlayacağı dB eşiği."
+            },
+            limiterRatio: {
+                name: "Sıkıştırma Oranı",
+                description: "Eşik değerini aşan seslere uygulanacak sıkıştırma oranı."
+            },
+            bassDb: {
+                name: "Bas (120 Hz)",
+                description: "120 Hz alçak raf ekolayzır kazancı (dB)."
+            },
+            midDb: {
+                name: "Orta / Netlik (1.8 kHz)",
+                description: "1800 Hz konuşma netliği tepe ekolayzır kazancı (dB)."
+            },
+            trebleDb: {
+                name: "Tiz (6.5 kHz)",
+                description: "6500 Hz yüksek raf ekolayzır kazancı (dB)."
+            },
+            makeupGain: {
+                name: "Çıkış Kazancı",
+                description: "Sınırlama sonrası çıkış kazanç çarpanı (güvenlik için en fazla 1.8×)."
+            }
+        }
+    },
+    CacheInspector: {
+        name: "Depolama ve Önbellek Denetleyicisi",
+        description: "IndexedDB eklenti depolamasını ve yerel disk klasörlerini (ekran kayıtları, albümler, duvar kağıtları, Chromium önbelleği) ReportsHub içinde görsel grafikler ve tek tıkla güvenli temizlikle inceler."
     }
 };
