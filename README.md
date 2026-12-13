@@ -205,7 +205,7 @@ Ewog does not collect telemetry and has no server of its own. Reports, logs, and
 
 | Service | When | What is sent |
 | --- | --- | --- |
-| GitHub | At startup and when you check for updates | A request for release information. You can turn off the `AutoUpdater` check, but the built-in updater still checks at startup. |
+| GitHub | At startup and when you check for updates | A request for release information. You can turn off the `AutoUpdater` check, but the separate core updater inherited from Vencord/Equicord still checks at startup. |
 | ClearVision (GitHub Pages) and Imgur | When the bundled OWog theme is enabled, which the installer does by default | Requests for stylesheets and the background image |
 | LRCLIB | When the lyrics panel is open | Track title, artist, album, and duration |
 | Google Translate | When you translate a message or draft | The text being translated |
@@ -303,7 +303,7 @@ Discord odakta değilken arka plan videoları, Aurora efekti ve animasyonlar dur
 
 Ewog telemetri toplamaz ve kendine ait bir sunucusu yoktur. Raporlar ve istatistikler bilgisayarında kalır. Bazı özellikler ilgili servislere istek gönderir:
 
-- Güncelleme denetimi açılışta GitHub'a bağlanır. `AutoUpdater` denetimi kapatılabilir, ancak yerleşik güncelleyici açılışta yine denetim yapar.
+- Güncelleme denetimi açılışta GitHub'a bağlanır. `AutoUpdater` denetimi kapatılabilir, ancak Vencord/Equicord'dan gelen ayrı çekirdek güncelleyici açılışta yine denetim yapar.
 - Kurulumla etkinleşen OWog teması, stil dosyalarını ClearVision'dan (GitHub Pages), arka plan görselini Imgur'dan yükler.
 - Şarkı sözü paneli açıkken parça bilgileri LRCLIB'e gönderilir.
 - Çeviri düğmesine bastığında ilgili metin Google Translate'e gönderilir.
