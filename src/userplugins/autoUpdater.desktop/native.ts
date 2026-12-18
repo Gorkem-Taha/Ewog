@@ -786,7 +786,10 @@ export async function applyUpdate(
             for (const item of plan) {
                 const asset = assetByName.get(item.assetRef);
                 if (!asset) {
-                    return { ok: false, error: `Missing release asset: "${item.assetRef}".` };
+                    return {
+                        ok: false,
+                        error: `Missing release asset: "${item.assetRef}". Please run the latest Ewog installer once to upgrade the updater.`
+                    };
                 }
                 const buffer = await downloadAssetBuffer(asset, cleanToken, MAX_FILE_BYTES);
                 const actualSha256 = sha256Hex(buffer);

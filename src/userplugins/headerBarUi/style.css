@@ -11,18 +11,32 @@
         inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
-/* Keep top bar server/DM title cleanly left-aligned inside flex flow so it never collides with right-side Ewog buttons */
+/* Keep top bar cleanly flex-aligned so title, Ewog buttons, and Windows min/max/close controls never shift on fullscreen exit or resize */
+[data-eustbar-bar="true"] {
+    display: flex !important;
+    align-items: center !important;
+    flex-wrap: nowrap !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+}
+
 [data-eustbar-bar="true"] > [class*="leading_"] {
     flex: 0 0 auto !important;
+    display: flex !important;
+    align-items: center !important;
 }
 
 [data-eustbar-bar="true"] > [class*="title_"] {
     position: static !important;
     inset: auto !important;
-    flex: 1 1 auto !important;
-    min-width: 0 !important;
+    transform: none !important;
+    flex: 1 1 72px !important;
+    min-width: 48px !important;
     justify-content: flex-start !important;
-    padding-inline: 10px 12px !important;
+    padding-inline: 8px 10px !important;
     overflow: hidden !important;
 }
 
@@ -40,9 +54,37 @@
 }
 
 [data-eustbar-bar="true"] > [class*="trailing_"] {
-    flex: 0 0 auto !important;
+    position: static !important;
+    inset: auto !important;
+    transform: none !important;
+    display: flex !important;
+    align-items: center !important;
+    flex: 0 1 auto !important;
+    min-width: 0 !important;
+    max-width: calc(100% - 96px) !important;
     margin-inline-start: auto !important;
-    gap: 8px !important;
+    gap: 4px !important;
+    overflow: hidden !important;
+}
+
+[data-eustbar-bar="true"] [class*="winButtons_"],
+[data-eustbar-bar="true"] [class*="winButton_"] {
+    flex: 0 0 auto !important;
+    flex-shrink: 0 !important;
+    position: relative !important;
+    z-index: 2 !important;
+}
+
+.vc-headerbar-buttons-rail {
+    -webkit-app-region: no-drag;
+}
+
+.vc-headerbar-buttons-rail::-webkit-scrollbar {
+    display: none;
+}
+
+.vc-headerbar-btn-wrap {
+    -webkit-app-region: no-drag;
 }
 
 /* Live compact Voice Status & Ping Pill in HeaderBar */

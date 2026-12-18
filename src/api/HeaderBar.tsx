@@ -3,8 +3,8 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import { Logger } from "@utils/Logger";
 import { classes } from "@utils/misc";
 import { findComponentByCodeLazy, findCssClassesLazy } from "@webpack";
-import { Clickable, ContextMenuApi, Menu, showToast, Tooltip, useEffect, useState } from "@webpack/common";
-import type { ComponentType, JSX, MouseEvent, MouseEventHandler, ReactNode } from "react";
+import { Clickable, ContextMenuApi, Menu, showToast, Tooltip, useEffect, useRef, useState } from "@webpack/common";
+import type { ComponentType, JSX, MouseEvent, MouseEventHandler, ReactNode, WheelEvent } from "react";
 
 import { Settings, useSettings } from "./Settings";
 
@@ -298,6 +298,7 @@ function openButtonContextMenu(e: MouseEvent<HTMLSpanElement>, id: string, isCha
 
 function HeaderBarButtons() {
     const [, forceUpdate] = useState(0);
+    const railRef = useRef<HTMLDivElement | null>(null);
     const { uiElements } = useSettings(HEADER_BAR_SETTINGS_KEYS);
     const buttonSettings = uiElements?.headerBarButtons;
     const buttonOrder = uiElements?.headerBarOrder;
@@ -308,21 +309,72 @@ function HeaderBarButtons() {
         return () => { headerBarListeners.delete(listener); };
     }, []);
 
-    return sortOrderedButtons(
+    // Re-sync scroll offset when toggling fullscreen or resizing the window (prevents Windows exit-fullscreen drift)
+    useEffect(() => {
+        const syncRail = () => {
+            const rail = railRef.current;
+            if (!rail) return;
+            if (rail.scrollWidth <= rail.clientWidth + 1) {
+                rail.scrollLeft = 0;
+            } else if (rail.scrollLeft > rail.scrollWidth - rail.clientWidth) {
+                rail.scrollLeft = Math.max(0, rail.scrollWidth - rail.clientWidth);
+            }
+        };
+        window.addEventListener("resize", syncRail, { passive: true });
+        document.addEventListener("fullscreenchange", syncRail);
+        return () => {
+            window.removeEventListener("resize", syncRail);
+            document.removeEventListener("fullscreenchange", syncRail);
+        };
+    }, []);
+
+    const handleWheel = (e: WheelEvent<HTMLDivElement>) => {
+        const rail = railRef.current;
+        if (!rail || rail.scrollWidth <= rail.clientWidth) return;
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            rail.scrollLeft += e.deltaY;
+            e.preventDefault();
+        }
+    };
+
+    const sorted = sortOrderedButtons(
         Array.from(headerBarButtons).filter(([id]) => buttonSettings?.[id]?.enabled !== false),
         buttonOrder
-    ).map(([id, { render: Button }]) => (
-        <span
-            key={id}
-            className="vc-headerbar-btn-wrap"
-            style={{ display: "contents" }}
-            onContextMenu={e => openButtonContextMenu(e, id, false)}
+    );
+
+    if (sorted.length === 0) return null;
+
+    return (
+        <div
+            ref={railRef}
+            className="vc-headerbar-buttons-rail"
+            onWheel={handleWheel}
+            style={{
+                display: "inline-flex",
+                alignItems: "center",
+                flex: "0 1 auto",
+                minWidth: 0,
+                maxWidth: "100%",
+                gap: 4,
+                overflowX: "auto",
+                overflowY: "hidden",
+                scrollbarWidth: "none"
+            }}
         >
-            <ErrorBoundary noop onError={e => logger.error(`Failed to render header bar button: ${id}`, e.error)}>
-                <Button />
-            </ErrorBoundary>
-        </span>
-    ));
+            {sorted.map(([id, { render: Button }]) => (
+                <span
+                    key={id}
+                    className="vc-headerbar-btn-wrap"
+                    style={{ display: "inline-flex", alignItems: "center", flexShrink: 0 }}
+                    onContextMenu={e => openButtonContextMenu(e, id, false)}
+                >
+                    <ErrorBoundary noop onError={e => logger.error(`Failed to render header bar button: ${id}`, e.error)}>
+                        <Button />
+                    </ErrorBoundary>
+                </span>
+            ))}
+        </div>
+    );
 }
 
 function ChannelToolbarButtons() {

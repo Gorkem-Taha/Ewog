@@ -1053,5 +1053,19 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
     ActivityHistory: {
         name: "Oyun ve Spotify Geçmişi",
         description: "Senin ve arkadaşlarının oynadığı oyunları ve dinlediği Spotify sanatçılarını yerel olarak kaydedip haftalık/aylık oyun süresi grafikleri ve arkadaşlarla müzik zevki uyumu (%) çıkarır."
+    },
+    QuickKeybinds: {
+        name: "Hızlı Kısayol Atama",
+        description: "Kendini susturma, sağırlaştırma, kamera açma/kapama, sesten çıkma, Bas-Konuş, Krisp gürültü engelleme, Yayın Gizliliği ve Ewog panelleri için özel global veya uygulama içi kısayollar atar.",
+        settings: {
+            enableGlobalShortcuts: {
+                name: "Global Kısayolları Etkinleştir",
+                description: "Kısayolların oyundayken veya Discord simge durumundayken bile çalışması için işletim sistemine kaydet."
+            },
+            showFeedbackToast: {
+                name: "Kısayol Bildirimlerini Göster",
+                description: "Bir kısayol tetiklendiğinde (susturma, sağırlaştırma, kamera vb.) kısa durum bildirimi göster."
+            }
+        }
     }
 };

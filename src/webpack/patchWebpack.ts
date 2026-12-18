@@ -479,21 +479,17 @@ function runFactoryWithWrap(patchedFactory: PatchedModuleFactory, moduleId: Prop
  * @returns The patched module factory
  */
 function patchFactory(moduleId: PropertyKey, originalFactory: AnyModuleFactory): PatchedModuleFactory {
-    const originalFactoryCode = String(originalFactory);
-    const isArrowFunction = originalFactoryCode.startsWith("(");
+    const buildNumber = patches.length ? getBuildNumber() : -1;
+    const shouldCheckBuildNumber = buildNumber !== -1;
 
-    // 0, prefix to turn it into an expression: 0,function(){} would be invalid syntax without the 0,
-    let patchedCode = "0," + (!isArrowFunction ? "function" : "") + originalFactoryCode.slice(originalFactoryCode.indexOf("("));
-    let patchedSource = patchedCode;
+    let originalFactoryCode: string | undefined;
+    let patchedCode = "";
+    let patchedSource = "";
     let patchedFactory = originalFactory;
-
-    const patchedBy = new Set<string>();
+    let patchedBy: Set<string> | undefined;
 
     for (let i = 0; i < patches.length; i++) {
         const patch = patches[i];
-
-        const buildNumber = getBuildNumber();
-        const shouldCheckBuildNumber = buildNumber !== -1;
 
         if (
             shouldCheckBuildNumber &&
@@ -503,12 +499,23 @@ function patchFactory(moduleId: PropertyKey, originalFactory: AnyModuleFactory):
             continue;
         }
 
-        const moduleMatches = typeof patch.find === "string"
-            ? originalFactoryCode.includes(patch.find)
-            : (patch.find.global && (patch.find.lastIndex = 0), patch.find.test(originalFactoryCode));
+        originalFactoryCode ??= String(originalFactory);
+        const { find } = patch;
+        if (typeof find !== "string" && find.global) find.lastIndex = 0;
+        const moduleMatches = typeof find === "string"
+            ? originalFactoryCode.includes(find)
+            : find.test(originalFactoryCode);
 
         if (!moduleMatches) {
             continue;
+        }
+
+        if (!patchedBy) {
+            patchedBy = new Set();
+            const isArrowFunction = originalFactoryCode.startsWith("(");
+            // 0, prefix to turn it into an expression: 0,function(){} would be invalid syntax without the 0,
+            patchedCode = "0," + (!isArrowFunction ? "function" : "") + originalFactoryCode.slice(originalFactoryCode.indexOf("("));
+            patchedSource = patchedCode;
         }
 
         // Save the result from the previous patch so we can restore it in case a patch group fails.
@@ -645,7 +652,7 @@ function patchFactory(moduleId: PropertyKey, originalFactory: AnyModuleFactory):
 
     patchedFactory[SYM_ORIGINAL_FACTORY] = originalFactory;
 
-    if (IS_DEV && patchedFactory !== originalFactory) {
+    if (IS_DEV && patchedFactory !== originalFactory && patchedBy) {
         originalFactory[SYM_PATCHED_SOURCE] = patchedSource;
         originalFactory[SYM_PATCHED_BY] = patchedBy;
     }

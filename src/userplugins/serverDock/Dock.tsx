@@ -1169,10 +1169,26 @@ function DockInner() {
         });
     }, [magnify, iconSize, draggingKey]);
 
-    useEffect(() => () => {
-        cancelAnimationFrame(rafRef.current);
-        clearTimeout(hideTimer.current);
-    }, []);
+    useEffect(() => {
+        const handleViewportChange = () => {
+            resetMagnify();
+            setHoveredKey(null);
+            setHoveredLabel(null);
+            setOpenFolder(null);
+            const scroller = scrollRef.current;
+            if (scroller && scroller.scrollWidth <= scroller.clientWidth + 1) {
+                scroller.scrollLeft = 0;
+            }
+        };
+        window.addEventListener("resize", handleViewportChange, { passive: true });
+        document.addEventListener("fullscreenchange", handleViewportChange);
+        return () => {
+            window.removeEventListener("resize", handleViewportChange);
+            document.removeEventListener("fullscreenchange", handleViewportChange);
+            cancelAnimationFrame(rafRef.current);
+            clearTimeout(hideTimer.current);
+        };
+    }, [resetMagnify]);
 
     const registerItem = (key: string) => (el: HTMLButtonElement | null) => {
         if (el) itemEls.current.set(key, el);

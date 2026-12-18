@@ -101,8 +101,12 @@ function setBroadcast(active: boolean) {
     }
 }
 
-function toggle() {
+export function toggleStreamPrivacy() {
     setBroadcast(!useBroadcast.getState().active);
+}
+
+function toggle() {
+    toggleStreamPrivacy();
 }
 
 function keyboard(event: KeyboardEvent) {

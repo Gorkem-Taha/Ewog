@@ -42,7 +42,9 @@ async function fetchUpdate() {
     if (hash === gitHash)
         return false;
 
-    const asset = data.assets.find(a => a.name === ASAR_FILE);
+    const asset = data.assets?.find(a => a.name === ASAR_FILE);
+    if (!asset?.browser_download_url)
+        return false;
     PendingUpdate = asset.browser_download_url;
 
     return true;
