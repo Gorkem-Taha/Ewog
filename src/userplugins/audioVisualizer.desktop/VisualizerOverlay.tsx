@@ -7,14 +7,20 @@ import { audioSpectrumBus, BAND_COUNT, resetAudioSpectrumBus } from "./bus";
 import type { NativeAudioFrame } from "./native";
 
 export type CaptureMode = "auto" | "system" | "rhythmic";
-export type VisualStyle = "wave" | "bars" | "ambient";
-export type ColorMode = "theme" | "aurora" | "rainbow";
+export type VisualStyle = "wave" | "pixel" | "bars" | "pulse" | "ambient";
+export type ColorMode = "theme" | "custom" | "aurora" | "cyber" | "ember" | "matrix" | "rainbow";
+
+export const DEFAULT_CUSTOM_PRIMARY = "#a855f7";
+export const DEFAULT_CUSTOM_SECONDARY = "#38bdf8";
 
 export interface VisualizerConfig {
     active: boolean;
     captureMode: CaptureMode;
     visualStyle: VisualStyle;
     colorMode: ColorMode;
+    customColorPrimary: string;
+    customColorSecondary: string;
+    sizeScale: number;
     sensitivity: number;
     intensity: number;
     showEdgeGlow: boolean;
@@ -26,7 +32,7 @@ export interface VisualizerConfig {
 
 type Rgb = readonly [number, number, number];
 
-interface ThemePaletteRgb {
+interface PaletteTriad {
     primary: Rgb;
     secondary: Rgb;
     tertiary: Rgb;
@@ -42,10 +48,22 @@ interface RectBox {
     radius: number;
 }
 
+interface SparkParticle {
+    active: boolean;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    life: number;
+    maxLife: number;
+    size: number;
+    colorT: number;
+}
+
 interface LayoutCache {
     dock: RectBox | null;
     player: RectBox | null;
-    theme: ThemePaletteRgb;
+    theme: PaletteTriad;
     musicPlaying: boolean;
     lastRectAt: number;
     lastMusicAt: number;
@@ -56,12 +74,34 @@ const MAX_DPR = 1.25;
 const RECT_REFRESH_MS = 1500;
 const MUSIC_CHECK_MS = 450;
 const SILENCE_EPSILON = 0.008;
+const MAX_SPARKS = 24;
+
 const DEFAULT_ACCENT: Rgb = [146, 20, 196]; // #9214c4
-const AURORA_STOPS: readonly Rgb[] = [
-    [139, 92, 246], // #8b5cf6
-    [56, 189, 248], // #38bdf8
-    [236, 72, 153] // #ec4899
-];
+const DEFAULT_CUSTOM_PRIMARY_RGB: Rgb = [168, 85, 247]; // #a855f7
+const DEFAULT_CUSTOM_SECONDARY_RGB: Rgb = [56, 189, 248]; // #38bdf8
+
+const PRESET_PALETTES: Readonly<Record<"aurora" | "cyber" | "ember" | "matrix", readonly [Rgb, Rgb, Rgb]>> = {
+    aurora: [
+        [139, 92, 246], // #8b5cf6
+        [56, 189, 248], // #38bdf8
+        [236, 72, 153] // #ec4899
+    ],
+    cyber: [
+        [244, 63, 94], // #f43f5e
+        [168, 85, 247], // #a855f7
+        [6, 182, 212] // #06b6d4
+    ],
+    ember: [
+        [245, 158, 11], // #f59e0b
+        [249, 115, 22], // #f97316
+        [239, 68, 68] // #ef4444
+    ],
+    matrix: [
+        [74, 222, 128], // #4ade80
+        [16, 185, 129], // #10b981
+        [20, 184, 166] // #14b8a6
+    ]
+};
 
 const WIN_FFT_SIZE = 512;
 const WIN_BIN_COUNT = WIN_FFT_SIZE >> 1; // 256
@@ -82,6 +122,19 @@ function getNative(): PluginNative<typeof import("./native")> | undefined {
         : undefined;
 }
 
+export function normalizeHexColor(raw: unknown, fallback: string): string {
+    if (typeof raw !== "string") return fallback;
+    const trimmed = raw.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toLowerCase();
+    if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+        const r = trimmed[1];
+        const g = trimmed[2];
+        const b = trimmed[3];
+        return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+    }
+    return fallback;
+}
+
 function clamp01(value: number): number {
     if (value <= 0) return 0;
     if (value >= 1) return 1;
@@ -90,6 +143,22 @@ function clamp01(value: number): number {
 
 function lerp(a: number, b: number, t: number): number {
     return a + (b - a) * t;
+}
+
+function mixRgb(a: Rgb, b: Rgb, t: number): Rgb {
+    return [
+        Math.round(lerp(a[0], b[0], t)),
+        Math.round(lerp(a[1], b[1], t)),
+        Math.round(lerp(a[2], b[2], t))
+    ];
+}
+
+function brightenRgb(rgb: Rgb, factor: number): Rgb {
+    return [
+        Math.min(255, Math.round(rgb[0] + (255 - rgb[0]) * factor)),
+        Math.min(255, Math.round(rgb[1] + (255 - rgb[1]) * factor)),
+        Math.min(255, Math.round(rgb[2] + (255 - rgb[2]) * factor))
+    ];
 }
 
 function detectRunningGame(): boolean {
@@ -205,7 +274,7 @@ function parseCssColor(raw: string): Rgb | null {
     return null;
 }
 
-function buildThemePalette(primary: Rgb): ThemePaletteRgb {
+function buildThemePalette(primary: Rgb): PaletteTriad {
     const [h, s, l] = rgbToHsl(primary);
     const sat = Math.max(0.55, Math.min(0.95, s || 0.75));
     const lit = Math.max(0.46, Math.min(0.66, l));
@@ -216,7 +285,14 @@ function buildThemePalette(primary: Rgb): ThemePaletteRgb {
     };
 }
 
-function readThemePalette(): ThemePaletteRgb {
+function buildCustomPalette(primaryHex: string, secondaryHex: string): PaletteTriad {
+    const primary = parseCssColor(primaryHex) ?? DEFAULT_CUSTOM_PRIMARY_RGB;
+    const tertiary = parseCssColor(secondaryHex) ?? DEFAULT_CUSTOM_SECONDARY_RGB;
+    const secondary = mixRgb(primary, tertiary, 0.5);
+    return { primary, secondary, tertiary };
+}
+
+function readThemePalette(): PaletteTriad {
     try {
         const style = getComputedStyle(document.documentElement);
         const accent =
@@ -266,7 +342,22 @@ function queryVisibleRect(selector: string, fallbackRadius: number): RectBox | n
     };
 }
 
-function sampleColor(t: number, mode: ColorMode, theme: ThemePaletteRgb, phase: number): Rgb {
+function sampleTriad(t: number, stops: readonly [Rgb, Rgb, Rgb], phase: number, drift = 0.08): Rgb {
+    const shifted = (clamp01(t) + Math.sin(phase * 0.42) * drift + 1) % 1;
+    const scaled = shifted * 2;
+    if (scaled < 1) {
+        return mixRgb(stops[0], stops[1], scaled);
+    }
+    return mixRgb(stops[1], stops[2], scaled - 1);
+}
+
+function sampleColor(
+    t: number,
+    mode: ColorMode,
+    theme: PaletteTriad,
+    custom: PaletteTriad,
+    phase: number
+): Rgb {
     const u = clamp01(t);
 
     if (mode === "rainbow") {
@@ -274,34 +365,23 @@ function sampleColor(t: number, mode: ColorMode, theme: ThemePaletteRgb, phase: 
         return hslToRgb(hue, 0.88, 0.6);
     }
 
-    if (mode === "aurora") {
-        const shifted = (u + Math.sin(phase * 0.45) * 0.12 + 1) % 1;
-        const scaled = shifted * 2;
-        const a = scaled < 1 ? AURORA_STOPS[0] : AURORA_STOPS[1];
-        const b = scaled < 1 ? AURORA_STOPS[1] : AURORA_STOPS[2];
-        const f = scaled < 1 ? scaled : scaled - 1;
-        return [
-            Math.round(lerp(a[0], b[0], f)),
-            Math.round(lerp(a[1], b[1], f)),
-            Math.round(lerp(a[2], b[2], f))
-        ];
+    if (mode === "aurora" || mode === "cyber" || mode === "ember" || mode === "matrix") {
+        return sampleTriad(u, PRESET_PALETTES[mode], phase, 0.1);
+    }
+
+    if (mode === "custom") {
+        const shifted = clamp01(u + Math.sin(phase * 0.35) * 0.05);
+        if (shifted < 0.5) {
+            return mixRgb(custom.primary, custom.secondary, shifted * 2);
+        }
+        return mixRgb(custom.secondary, custom.tertiary, (shifted - 0.5) * 2);
     }
 
     // Theme mode: blend primary -> secondary -> tertiary
     if (u < 0.5) {
-        const f = u * 2;
-        return [
-            Math.round(lerp(theme.primary[0], theme.secondary[0], f)),
-            Math.round(lerp(theme.primary[1], theme.secondary[1], f)),
-            Math.round(lerp(theme.primary[2], theme.secondary[2], f))
-        ];
+        return mixRgb(theme.primary, theme.secondary, u * 2);
     }
-    const f = (u - 0.5) * 2;
-    return [
-        Math.round(lerp(theme.secondary[0], theme.tertiary[0], f)),
-        Math.round(lerp(theme.secondary[1], theme.tertiary[1], f)),
-        Math.round(lerp(theme.secondary[2], theme.tertiary[2], f))
-    ];
+    return mixRgb(theme.secondary, theme.tertiary, (u - 0.5) * 2);
 }
 
 function rgba(rgb: Rgb, alpha: number): string {
@@ -340,7 +420,6 @@ function fillRhythmicTarget(out: Float32Array, timeSec: number, playing: boolean
         return;
     }
 
-    // Organic ~122 BPM multi-harmonic groove with kick, snare, bassline, and shimmer
     const beatPos = (timeSec * 2.04) % 1;
     const halfBeatPos = (timeSec * 4.08) % 1;
     const kick = Math.exp(-beatPos * 7.5);
@@ -374,69 +453,203 @@ function applySoftKneeSensitivity(raw: number, sensitivity: number): number {
     return clamp01(0.84 + 0.16 * Math.tanh((scaled - 0.84) / 0.36));
 }
 
+function createSparkPool(): SparkParticle[] {
+    const pool: SparkParticle[] = [];
+    for (let i = 0; i < MAX_SPARKS; i++) {
+        pool.push({
+            active: false,
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            life: 0,
+            maxLife: 1,
+            size: 2,
+            colorT: 0.5
+        });
+    }
+    return pool;
+}
+
+function spawnSpark(
+    pool: SparkParticle[],
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    size: number,
+    colorT: number,
+    maxLife: number
+) {
+    for (let i = 0; i < pool.length; i++) {
+        const p = pool[i];
+        if (!p.active) {
+            p.active = true;
+            p.x = x;
+            p.y = y;
+            p.vx = vx;
+            p.vy = vy;
+            p.life = 0;
+            p.maxLife = maxLife;
+            p.size = size;
+            p.colorT = colorT;
+            return;
+        }
+    }
+}
+
+function updateAndDrawSparks(
+    ctx: CanvasRenderingContext2D,
+    pool: SparkParticle[],
+    vw: number,
+    vh: number,
+    dock: RectBox | null,
+    showEdgeGlow: boolean,
+    showDockWaves: boolean,
+    bass: number,
+    bassDelta: number,
+    colorMode: ColorMode,
+    theme: PaletteTriad,
+    custom: PaletteTriad,
+    phase: number,
+    alphaScale: number,
+    sizeScale: number
+) {
+    // Emit subtle micro-sparks on bass hits without cluttering the screen
+    if (bassDelta > 0.045 || (bass > 0.42 && Math.random() < 0.28)) {
+        const speedMul = 0.65 + sizeScale * 0.45;
+        if (showEdgeGlow) {
+            const fromRight = Math.random() > 0.5;
+            const sy = vh * (0.14 + Math.random() * 0.72);
+            const vx = (fromRight ? -1 : 1) * (0.45 + Math.random() * 0.9) * speedMul;
+            const vy = (Math.random() - 0.5) * 0.55;
+            spawnSpark(
+                pool,
+                fromRight ? vw - 3 : 3,
+                sy,
+                vx,
+                vy,
+                (1.5 + Math.random() * 1.4) * Math.min(1.3, sizeScale),
+                1 - sy / Math.max(1, vh),
+                20 + Math.random() * 16
+            );
+        }
+
+        if (showDockWaves && dock && Math.random() < 0.65) {
+            const sx = dock.left + 12 + Math.random() * Math.max(12, dock.width - 24);
+            spawnSpark(
+                pool,
+                sx,
+                dock.top - 1,
+                (Math.random() - 0.5) * 0.45,
+                -(0.45 + Math.random() * 0.75) * speedMul,
+                (1.4 + Math.random() * 1.2) * Math.min(1.25, sizeScale),
+                Math.abs((sx - dock.left) / Math.max(1, dock.width) * 2 - 1),
+                16 + Math.random() * 14
+            );
+        }
+    }
+
+    for (let i = 0; i < pool.length; i++) {
+        const p = pool[i];
+        if (!p.active) continue;
+
+        p.life += 1;
+        if (p.life >= p.maxLife) {
+            p.active = false;
+            continue;
+        }
+
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vx *= 0.95;
+        p.vy *= 0.95;
+
+        const progress = p.life / p.maxLife;
+        const fade = Math.sin(progress * Math.PI);
+        const col = sampleColor(p.colorT, colorMode, theme, custom, phase);
+        const coreCol = brightenRgb(col, 0.45);
+        const a = clamp01(fade * 0.85 * alphaScale);
+
+        ctx.fillStyle = rgba(col, a * 0.42);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = rgba(coreCol, a);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
 function drawEdgeGlow(
     ctx: CanvasRenderingContext2D,
     vw: number,
     vh: number,
     bars: Float32Array,
+    peaks: Float32Array,
     bass: number,
     mid: number,
     treble: number,
     energy: number,
     style: VisualStyle,
     colorMode: ColorMode,
-    theme: ThemePaletteRgb,
+    theme: PaletteTriad,
+    custom: PaletteTriad,
     phase: number,
-    alphaScale: number
+    alphaScale: number,
+    sizeScale: number
 ) {
-    const cBass = sampleColor(0.12, colorMode, theme, phase);
-    const cMid = sampleColor(0.5, colorMode, theme, phase);
-    const cTreble = sampleColor(0.88, colorMode, theme, phase);
+    const cBass = sampleColor(0.12, colorMode, theme, custom, phase);
+    const cMid = sampleColor(0.5, colorMode, theme, custom, phase);
+    const cTreble = sampleColor(0.88, colorMode, theme, custom, phase);
 
-    // 1. AmbiLight 4-border soft edge gradients (present in all styles, richest in ambient)
-    const ambientBoost = style === "ambient" ? 1.28 : style === "wave" ? 0.92 : 0.65;
-    const sideDepth = (32 + bass * 88 + energy * 24) * ambientBoost;
-    const tbDepth = (24 + (bass * 0.6 + treble * 0.4) * 66) * ambientBoost;
-    const baseAlpha = clamp01((0.12 + bass * 0.32 + energy * 0.12) * alphaScale * ambientBoost);
+    // 1. Sleek, low-profile AmbiLight border wash (much tighter so it never crowds content)
+    const isAmbient = style === "ambient";
+    const washMul = isAmbient ? 1.0 : style === "pulse" ? 0.55 : 0.44;
+    const sideDepth = (isAmbient ? 16 + bass * 38 + energy * 12 : 7 + bass * 18 + energy * 7) * sizeScale;
+    const tbDepth = (isAmbient ? 13 + (bass * 0.6 + treble * 0.4) * 28 : 5 + (bass * 0.5 + treble * 0.5) * 14) * sizeScale;
+    const baseAlpha = clamp01((0.1 + bass * 0.28 + energy * 0.1) * alphaScale * washMul);
 
-    // Left edge glow
+    // Left edge wash
     const leftGrad = ctx.createLinearGradient(0, 0, sideDepth, 0);
     leftGrad.addColorStop(0, rgba(cBass, baseAlpha));
-    leftGrad.addColorStop(0.42, rgba(cMid, baseAlpha * 0.34));
+    leftGrad.addColorStop(0.45, rgba(cMid, baseAlpha * 0.32));
     leftGrad.addColorStop(1, rgba(cBass, 0));
     ctx.fillStyle = leftGrad;
     ctx.fillRect(0, 0, sideDepth, vh);
 
-    // Right edge glow
+    // Right edge wash
     const rightGrad = ctx.createLinearGradient(vw, 0, vw - sideDepth, 0);
     rightGrad.addColorStop(0, rgba(cTreble, baseAlpha));
-    rightGrad.addColorStop(0.42, rgba(cMid, baseAlpha * 0.34));
+    rightGrad.addColorStop(0.45, rgba(cMid, baseAlpha * 0.32));
     rightGrad.addColorStop(1, rgba(cTreble, 0));
     ctx.fillStyle = rightGrad;
     ctx.fillRect(vw - sideDepth, 0, sideDepth, vh);
 
-    // Top edge glow
-    const topAlpha = clamp01((0.08 + treble * 0.26 + mid * 0.12) * alphaScale * ambientBoost);
+    // Top edge wash
+    const topAlpha = clamp01((0.07 + treble * 0.22 + mid * 0.1) * alphaScale * washMul);
     const topGrad = ctx.createLinearGradient(0, 0, 0, tbDepth);
     topGrad.addColorStop(0, rgba(cTreble, topAlpha));
-    topGrad.addColorStop(0.48, rgba(cMid, topAlpha * 0.28));
+    topGrad.addColorStop(0.48, rgba(cMid, topAlpha * 0.26));
     topGrad.addColorStop(1, rgba(cTreble, 0));
     ctx.fillStyle = topGrad;
     ctx.fillRect(0, 0, vw, tbDepth);
 
-    // Bottom edge glow
-    const botAlpha = clamp01((0.1 + bass * 0.3 + mid * 0.1) * alphaScale * ambientBoost);
+    // Bottom edge wash
+    const botAlpha = clamp01((0.09 + bass * 0.26 + mid * 0.08) * alphaScale * washMul);
     const botGrad = ctx.createLinearGradient(0, vh, 0, vh - tbDepth);
     botGrad.addColorStop(0, rgba(cBass, botAlpha));
-    botGrad.addColorStop(0.45, rgba(cMid, botAlpha * 0.3));
+    botGrad.addColorStop(0.45, rgba(cMid, botAlpha * 0.28));
     botGrad.addColorStop(1, rgba(cBass, 0));
     ctx.fillStyle = botGrad;
     ctx.fillRect(0, vh - tbDepth, vw, tbDepth);
 
-    if (style === "ambient") {
-        // Subtle corner bass blooms for AmbiLight depth
-        const cornerRadius = Math.min(vw, vh) * (0.22 + bass * 0.14);
-        const cornerAlpha = clamp01((0.14 + bass * 0.26) * alphaScale);
+    if (isAmbient) {
+        // Refined compact corner bass blooms
+        const cornerRadius = Math.min(vw, vh) * (0.11 + bass * 0.075) * sizeScale;
+        const cornerAlpha = clamp01((0.12 + bass * 0.24) * alphaScale);
         const corners: ReadonlyArray<[number, number, Rgb]> = [
             [0, vh, cBass],
             [vw, vh, cMid],
@@ -458,10 +671,51 @@ function drawEdgeGlow(
         return;
     }
 
+    if (style === "pulse") {
+        // Ultra-sleek neon breathing border trace along all 4 window edges
+        const thickness = (1.4 + bass * 2.1 + energy * 0.8) * Math.max(0.75, Math.min(1.5, sizeScale));
+        const glowAlpha = clamp01((0.42 + bass * 0.48) * alphaScale);
+
+        const vertGrad = ctx.createLinearGradient(0, 0, 0, vh);
+        vertGrad.addColorStop(0, rgba(cTreble, glowAlpha * 0.78));
+        vertGrad.addColorStop(0.5, rgba(cMid, glowAlpha));
+        vertGrad.addColorStop(1, rgba(cBass, glowAlpha));
+
+        const horizGrad = ctx.createLinearGradient(0, 0, vw, 0);
+        horizGrad.addColorStop(0, rgba(cBass, glowAlpha * 0.82));
+        horizGrad.addColorStop(0.5, rgba(cMid, glowAlpha));
+        horizGrad.addColorStop(1, rgba(cTreble, glowAlpha * 0.82));
+
+        // Left & right glowing strips
+        ctx.fillStyle = vertGrad;
+        ctx.fillRect(0, 0, thickness, vh);
+        ctx.fillRect(vw - thickness, 0, thickness, vh);
+
+        // Top & bottom glowing strips
+        ctx.fillStyle = horizGrad;
+        ctx.fillRect(0, 0, vw, thickness * 0.85);
+        ctx.fillRect(0, vh - thickness, vw, thickness);
+
+        // Subtle traveling energy nodes along left & right edges
+        const travelY = ((phase * 0.24) % 1) * vh;
+        const nodeLen = (48 + bass * 56) * sizeScale;
+        const drawNode = (x: number, y: number, col: Rgb) => {
+            const nGrad = ctx.createLinearGradient(x, y - nodeLen, x, y + nodeLen);
+            nGrad.addColorStop(0, rgba(col, 0));
+            nGrad.addColorStop(0.5, rgba(brightenRgb(col, 0.35), clamp01(0.9 * alphaScale)));
+            nGrad.addColorStop(1, rgba(col, 0));
+            ctx.fillStyle = nGrad;
+            ctx.fillRect(x, y - nodeLen, thickness * 1.45, nodeLen * 2);
+        };
+        drawNode(0, travelY, cBass);
+        drawNode(vw - thickness * 1.45, vh - travelY, cTreble);
+        return;
+    }
+
     if (style === "wave") {
-        // Smooth bezier frequency wave ribbons along left & right edges
-        const maxReach = Math.min(54, Math.max(20, vw * 0.038)) * (0.55 + alphaScale * 0.55);
-        const padY = vh * 0.06;
+        // Compact sleek bezier frequency wave ribbons along left & right edges
+        const maxReach = Math.min(28, Math.max(10, vw * 0.019)) * sizeScale * (0.65 + alphaScale * 0.4);
+        const padY = vh * 0.08;
         const usableH = vh - padY * 2;
         const stepY = usableH / (BAND_COUNT - 1);
 
@@ -470,14 +724,14 @@ function drawEdgeGlow(
             const dir = isRight ? -1 : 1;
 
             const fillGrad = ctx.createLinearGradient(edgeX, padY, edgeX, vh - padY);
-            fillGrad.addColorStop(0, rgba(cTreble, 0.34 * alphaScale));
-            fillGrad.addColorStop(0.5, rgba(cMid, 0.42 * alphaScale));
-            fillGrad.addColorStop(1, rgba(cBass, 0.48 * alphaScale));
+            fillGrad.addColorStop(0, rgba(cTreble, 0.26 * alphaScale));
+            fillGrad.addColorStop(0.5, rgba(cMid, 0.34 * alphaScale));
+            fillGrad.addColorStop(1, rgba(cBass, 0.4 * alphaScale));
 
             const strokeGrad = ctx.createLinearGradient(edgeX, padY, edgeX, vh - padY);
-            strokeGrad.addColorStop(0, rgba(cTreble, 0.85 * alphaScale));
-            strokeGrad.addColorStop(0.5, rgba(cMid, 0.9 * alphaScale));
-            strokeGrad.addColorStop(1, rgba(cBass, 0.95 * alphaScale));
+            strokeGrad.addColorStop(0, rgba(brightenRgb(cTreble, 0.2), 0.82 * alphaScale));
+            strokeGrad.addColorStop(0.5, rgba(brightenRgb(cMid, 0.2), 0.9 * alphaScale));
+            strokeGrad.addColorStop(1, rgba(brightenRgb(cBass, 0.2), 0.94 * alphaScale));
 
             ctx.beginPath();
             ctx.moveTo(edgeX, padY);
@@ -485,11 +739,10 @@ function drawEdgeGlow(
             let prevX = edgeX;
             let prevY = padY;
             for (let i = 0; i < BAND_COUNT; i++) {
-                // Low frequencies near bottom, high frequencies near top
                 const bandIdx = BAND_COUNT - 1 - i;
                 const y = padY + i * stepY;
                 const edgeTaper = Math.sin((i / (BAND_COUNT - 1)) * Math.PI);
-                const amp = (2.5 + bars[bandIdx] * maxReach) * (0.28 + 0.72 * edgeTaper);
+                const amp = (1.5 + bars[bandIdx] * maxReach) * (0.24 + 0.76 * edgeTaper);
                 const x = edgeX + dir * amp;
 
                 if (i === 0) {
@@ -509,7 +762,7 @@ function drawEdgeGlow(
             ctx.fillStyle = fillGrad;
             ctx.fill();
 
-            ctx.lineWidth = 1.65;
+            ctx.lineWidth = 1.45;
             ctx.strokeStyle = strokeGrad;
             ctx.stroke();
         };
@@ -517,12 +770,12 @@ function drawEdgeGlow(
         drawSideRibbon(false);
         drawSideRibbon(true);
 
-        // Subtle top & bottom horizontal edge shimmer ribbons
+        // Compact top & bottom horizontal edge shimmer ribbons
         const drawHorizontalShimmer = (isBottom: boolean) => {
             const edgeY = isBottom ? vh : 0;
             const dir = isBottom ? -1 : 1;
-            const reach = (isBottom ? 14 : 10) * (0.5 + alphaScale * 0.6);
-            const padX = vw * 0.1;
+            const reach = (isBottom ? 7.5 : 5.5) * sizeScale * (0.6 + alphaScale * 0.45);
+            const padX = vw * 0.14;
             const usableW = vw - padX * 2;
             const segCount = 24;
             const stepX = usableW / (segCount - 1);
@@ -533,12 +786,12 @@ function drawEdgeGlow(
             let prevY = edgeY;
 
             for (let i = 0; i < segCount; i++) {
-                const distCenter = Math.abs((i / (segCount - 1)) * 2 - 1); // 0 center -> 1 edge
+                const distCenter = Math.abs((i / (segCount - 1)) * 2 - 1);
                 const bandIdx = Math.min(BAND_COUNT - 1, Math.floor(distCenter * (BAND_COUNT - 1)));
                 const x = padX + i * stepX;
                 const taper = Math.sin((i / (segCount - 1)) * Math.PI);
-                const boost = isBottom ? bars[bandIdx] * 0.8 + bass * 0.35 : bars[bandIdx] * 0.65 + treble * 0.35;
-                const y = edgeY + dir * (1.2 + boost * reach) * taper;
+                const boost = isBottom ? bars[bandIdx] * 0.8 + bass * 0.3 : bars[bandIdx] * 0.65 + treble * 0.3;
+                const y = edgeY + dir * (0.8 + boost * reach) * taper;
 
                 if (i === 0) {
                     ctx.lineTo(x, y);
@@ -553,9 +806,9 @@ function drawEdgeGlow(
             ctx.closePath();
 
             const hGrad = ctx.createLinearGradient(padX, edgeY, vw - padX, edgeY);
-            hGrad.addColorStop(0, rgba(cTreble, 0.06 * alphaScale));
-            hGrad.addColorStop(0.5, rgba(isBottom ? cBass : cMid, 0.32 * alphaScale));
-            hGrad.addColorStop(1, rgba(cTreble, 0.06 * alphaScale));
+            hGrad.addColorStop(0, rgba(cTreble, 0.05 * alphaScale));
+            hGrad.addColorStop(0.5, rgba(isBottom ? cBass : cMid, 0.28 * alphaScale));
+            hGrad.addColorStop(1, rgba(cTreble, 0.05 * alphaScale));
             ctx.fillStyle = hGrad;
             ctx.fill();
         };
@@ -565,50 +818,131 @@ function drawEdgeGlow(
         return;
     }
 
-    // "bars" style: crisp symmetrical rounded equalizer bars along left & right edges + subtle bottom corners
-    const padY = vh * 0.1;
+    if (style === "pixel") {
+        // Retro LED Pixel Blocks + Falling Peak-Hold Pixel Caps along left & right edges
+        const padY = vh * 0.11;
+        const usableH = vh - padY * 2;
+        const rowSlot = usableH / BAND_COUNT;
+        const cellH = Math.max(2, Math.min(5, Math.floor(rowSlot * 0.44)));
+        const cellW = Math.max(3, Math.round(3.5 * Math.max(0.7, Math.min(1.45, sizeScale))));
+        const cellGap = 2;
+        const cellStep = cellW + cellGap;
+        const maxCells = Math.max(3, Math.min(9, Math.round(5.6 * sizeScale)));
+
+        for (let i = 0; i < BAND_COUNT; i++) {
+            const distFromMid = Math.abs(i - (BAND_COUNT - 1) * 0.5) / ((BAND_COUNT - 1) * 0.5);
+            const bandIdx = Math.min(BAND_COUNT - 1, Math.floor(distFromMid * (BAND_COUNT - 1)));
+            const val = bars[bandIdx];
+            const peak = peaks[bandIdx];
+            const litCells = val >= 0.02 ? Math.max(1, Math.min(maxCells, Math.round(val * maxCells))) : 0;
+            const peakCell = peak >= 0.06 ? Math.min(maxCells - 1, Math.floor(peak * maxCells)) : -1;
+
+            if (litCells === 0 && peakCell < 0) continue;
+
+            const y = Math.round(padY + i * rowSlot + (rowSlot - cellH) * 0.5);
+            const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, custom, phase);
+
+            for (let c = 0; c < litCells; c++) {
+                const depthRatio = maxCells > 1 ? c / (maxCells - 1) : 1;
+                const cellCol = depthRatio > 0.65 ? brightenRgb(col, 0.22) : col;
+                const cellAlpha = clamp01((0.36 + depthRatio * 0.46) * alphaScale);
+                ctx.fillStyle = rgba(cellCol, cellAlpha);
+
+                const lx = 2 + c * cellStep;
+                const rx = vw - 2 - (c + 1) * cellStep + cellGap;
+                ctx.fillRect(lx, y, cellW, cellH);
+                ctx.fillRect(rx, y, cellW, cellH);
+            }
+
+            // Floating slow-falling peak-hold pixel cap
+            if (peakCell >= litCells) {
+                const peakCol = brightenRgb(col, 0.48);
+                ctx.fillStyle = rgba(peakCol, clamp01(0.9 * alphaScale));
+                const lx = 2 + peakCell * cellStep;
+                const rx = vw - 2 - (peakCell + 1) * cellStep + cellGap;
+                ctx.fillRect(lx, y, cellW, cellH);
+                ctx.fillRect(rx, y, cellW, cellH);
+            }
+        }
+
+        // Subtle micro pixel corner accents along bottom left & right
+        const cornerCols = 6;
+        const pxSize = Math.max(2, Math.round(3 * Math.max(0.75, Math.min(1.3, sizeScale))));
+        const pxGap = 2;
+        const cornerMaxCells = Math.max(2, Math.min(6, Math.round(4 * sizeScale)));
+        for (let i = 0; i < cornerCols; i++) {
+            const val = bars[i];
+            const lit = val >= 0.03 ? Math.max(1, Math.min(cornerMaxCells, Math.round(val * cornerMaxCells))) : 0;
+            if (lit === 0) continue;
+            const col = sampleColor(i / cornerCols, colorMode, theme, custom, phase);
+            const lx = 10 + i * (pxSize + pxGap);
+            const rx = vw - 10 - (i + 1) * (pxSize + pxGap) + pxGap;
+            for (let c = 0; c < lit; c++) {
+                const py = vh - 3 - (c + 1) * (pxSize + pxGap) + pxGap;
+                ctx.fillStyle = rgba(c === lit - 1 ? brightenRgb(col, 0.35) : col, clamp01((0.34 + (c / cornerMaxCells) * 0.42) * alphaScale));
+                ctx.fillRect(lx, py, pxSize, pxSize);
+                ctx.fillRect(rx, py, pxSize, pxSize);
+            }
+        }
+        return;
+    }
+
+    // "bars" style: slim, crisp symmetrical equalizer bars + peak caps along left & right edges
+    const padY = vh * 0.11;
     const usableH = vh - padY * 2;
     const barSlot = usableH / BAND_COUNT;
-    const barThick = Math.max(3, Math.min(8, barSlot * 0.52));
-    const maxLen = Math.min(48, Math.max(18, vw * 0.034)) * (0.55 + alphaScale * 0.55);
+    const barThick = Math.max(2, Math.min(4.5, barSlot * 0.4));
+    const maxLen = Math.min(25, Math.max(10, vw * 0.017)) * sizeScale * (0.65 + alphaScale * 0.4);
 
     for (let i = 0; i < BAND_COUNT; i++) {
-        // Mirror so bass sits near vertical center and treble reaches top & bottom symmetrically
         const distFromMid = Math.abs(i - (BAND_COUNT - 1) * 0.5) / ((BAND_COUNT - 1) * 0.5);
         const bandIdx = Math.min(BAND_COUNT - 1, Math.floor(distFromMid * (BAND_COUNT - 1)));
         const val = bars[bandIdx];
-        if (val < 0.015) continue;
+        const peak = peaks[bandIdx];
+        if (val < 0.015 && peak < 0.05) continue;
 
-        const len = 3 + val * maxLen;
         const y = padY + i * barSlot + (barSlot - barThick) * 0.5;
-        const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, phase);
-        const barAlpha = clamp01((0.36 + val * 0.54) * alphaScale);
+        const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, custom, phase);
 
-        ctx.fillStyle = rgba(col, barAlpha);
-        roundedRectPath(ctx, 2, y, len, barThick, barThick * 0.5);
-        ctx.fill();
+        if (val >= 0.015) {
+            const len = 2 + val * maxLen;
+            const barAlpha = clamp01((0.36 + val * 0.54) * alphaScale);
+            ctx.fillStyle = rgba(col, barAlpha);
 
-        roundedRectPath(ctx, vw - 2 - len, y, len, barThick, barThick * 0.5);
-        ctx.fill();
+            roundedRectPath(ctx, 2, y, len, barThick, barThick * 0.5);
+            ctx.fill();
+
+            roundedRectPath(ctx, vw - 2 - len, y, len, barThick, barThick * 0.5);
+            ctx.fill();
+        }
+
+        if (peak > val + 0.04) {
+            const peakOffset = 2 + peak * maxLen;
+            ctx.fillStyle = rgba(brightenRgb(col, 0.45), clamp01(0.86 * alphaScale));
+            roundedRectPath(ctx, 2 + peakOffset + 1.5, y, 2.2, barThick, 1.1);
+            ctx.fill();
+            roundedRectPath(ctx, vw - 2 - peakOffset - 3.7, y, 2.2, barThick, 1.1);
+            ctx.fill();
+        }
     }
 
-    // Subtle bottom-corner micro equalizer accents
-    const cornerCount = 8;
-    const cornerBarW = 4;
-    const cornerGap = 4;
-    const cornerMaxH = 22 * alphaScale;
+    // Compact bottom-corner micro equalizer accents
+    const cornerCount = 6;
+    const cornerBarW = 3;
+    const cornerGap = 3;
+    const cornerMaxH = 12 * sizeScale * (0.65 + alphaScale * 0.4);
     for (let i = 0; i < cornerCount; i++) {
         const val = bars[i];
-        if (val < 0.02) continue;
-        const h = 3 + val * cornerMaxH;
-        const offset = 12 + i * (cornerBarW + cornerGap);
-        const col = sampleColor(i / cornerCount, colorMode, theme, phase);
-        ctx.fillStyle = rgba(col, clamp01((0.28 + val * 0.45) * alphaScale));
+        if (val < 0.025) continue;
+        const h = 2 + val * cornerMaxH;
+        const offset = 10 + i * (cornerBarW + cornerGap);
+        const col = sampleColor(i / cornerCount, colorMode, theme, custom, phase);
+        ctx.fillStyle = rgba(col, clamp01((0.28 + val * 0.46) * alphaScale));
 
-        roundedRectPath(ctx, offset, vh - h - 2, cornerBarW, h, 2);
+        roundedRectPath(ctx, offset, vh - h - 2, cornerBarW, h, 1.5);
         ctx.fill();
 
-        roundedRectPath(ctx, vw - offset - cornerBarW, vh - h - 2, cornerBarW, h, 2);
+        roundedRectPath(ctx, vw - offset - cornerBarW, vh - h - 2, cornerBarW, h, 1.5);
         ctx.fill();
     }
 }
@@ -617,30 +951,33 @@ function drawDockWaves(
     ctx: CanvasRenderingContext2D,
     dock: RectBox,
     bars: Float32Array,
+    peaks: Float32Array,
     bass: number,
     energy: number,
     style: VisualStyle,
     colorMode: ColorMode,
-    theme: ThemePaletteRgb,
+    theme: PaletteTriad,
+    custom: PaletteTriad,
     phase: number,
-    alphaScale: number
+    alphaScale: number,
+    sizeScale: number
 ) {
     const cx = dock.left + dock.width * 0.5;
-    const cBass = sampleColor(0.15, colorMode, theme, phase);
-    const cMid = sampleColor(0.5, colorMode, theme, phase);
-    const cHigh = sampleColor(0.85, colorMode, theme, phase);
+    const cBass = sampleColor(0.15, colorMode, theme, custom, phase);
+    const cMid = sampleColor(0.5, colorMode, theme, custom, phase);
+    const cHigh = sampleColor(0.85, colorMode, theme, custom, phase);
 
-    // 1. Bass-reactive elliptical halo glow beneath & behind the Server Dock
-    const haloRx = dock.width * 0.56 + 26 + bass * 24;
-    const haloRy = dock.height * 0.62 + 18 + bass * 18;
+    // 1. Tight bass-reactive elliptical halo glow beneath & behind the Server Dock
+    const haloRx = dock.width * 0.52 + (11 + bass * 13) * sizeScale;
+    const haloRy = dock.height * 0.5 + (8 + bass * 9) * sizeScale;
     const haloCy = dock.bottom - dock.height * 0.28;
 
     ctx.save();
     ctx.translate(cx, haloCy);
     ctx.scale(1, haloRy / Math.max(1, haloRx));
-    const haloGrad = ctx.createRadialGradient(0, 0, haloRx * 0.1, 0, 0, haloRx);
-    haloGrad.addColorStop(0, rgba(cBass, clamp01((0.24 + bass * 0.36) * alphaScale)));
-    haloGrad.addColorStop(0.55, rgba(cMid, clamp01((0.12 + energy * 0.2) * alphaScale)));
+    const haloGrad = ctx.createRadialGradient(0, 0, haloRx * 0.12, 0, 0, haloRx);
+    haloGrad.addColorStop(0, rgba(cBass, clamp01((0.2 + bass * 0.3) * alphaScale)));
+    haloGrad.addColorStop(0.55, rgba(cMid, clamp01((0.1 + energy * 0.16) * alphaScale)));
     haloGrad.addColorStop(1, rgba(cHigh, 0));
     ctx.fillStyle = haloGrad;
     ctx.beginPath();
@@ -648,65 +985,137 @@ function drawDockWaves(
     ctx.fill();
     ctx.restore();
 
-    // Soft glowing rim outline around the dock container
+    // Crisp glowing rim outline around the dock container
     const rimGrad = ctx.createLinearGradient(dock.left, dock.top, dock.right, dock.top);
-    rimGrad.addColorStop(0, rgba(cHigh, clamp01((0.22 + energy * 0.38) * alphaScale)));
-    rimGrad.addColorStop(0.5, rgba(cBass, clamp01((0.35 + bass * 0.5) * alphaScale)));
-    rimGrad.addColorStop(1, rgba(cHigh, clamp01((0.22 + energy * 0.38) * alphaScale)));
+    rimGrad.addColorStop(0, rgba(cHigh, clamp01((0.22 + energy * 0.36) * alphaScale)));
+    rimGrad.addColorStop(0.5, rgba(cBass, clamp01((0.36 + bass * 0.48) * alphaScale)));
+    rimGrad.addColorStop(1, rgba(cHigh, clamp01((0.22 + energy * 0.36) * alphaScale)));
 
     roundedRectPath(
         ctx,
-        dock.left - 1.5,
-        dock.top - 1.5,
-        dock.width + 3,
-        dock.height + 3,
-        dock.radius + 1.5
+        dock.left - 1,
+        dock.top - 1,
+        dock.width + 2,
+        dock.height + 2,
+        dock.radius + 1
     );
-    ctx.lineWidth = 1.6 + bass * 1.4;
+    ctx.lineWidth = (style === "pulse" ? 1.5 + bass * 1.6 : 1.15 + bass * 0.9) * Math.max(0.8, Math.min(1.4, sizeScale));
     ctx.strokeStyle = rimGrad;
     ctx.stroke();
 
-    // 2. Symmetrical mirrored wave / equalizer arcs along top & bottom edges of the dock
-    const innerPad = Math.min(20, dock.width * 0.08);
+    if (style === "ambient") return;
+
+    const innerPad = Math.min(18, dock.width * 0.08);
     const spanLeft = dock.left + innerPad;
     const spanW = Math.max(24, dock.width - innerPad * 2);
+
+    if (style === "pulse") {
+        // Sleek breathing glowing laser bar along top & bottom dock edges
+        const pulseSpan = spanW * (0.42 + bass * 0.52);
+        const startX = cx - pulseSpan * 0.5;
+        const lineGrad = ctx.createLinearGradient(startX, dock.top, startX + pulseSpan, dock.top);
+        lineGrad.addColorStop(0, rgba(cHigh, 0));
+        lineGrad.addColorStop(0.5, rgba(brightenRgb(cBass, 0.4), clamp01((0.65 + bass * 0.35) * alphaScale)));
+        lineGrad.addColorStop(1, rgba(cHigh, 0));
+
+        ctx.fillStyle = lineGrad;
+        const h = (1.6 + bass * 1.6) * Math.min(1.4, sizeScale);
+        ctx.fillRect(startX, dock.top - h - 0.5, pulseSpan, h);
+        ctx.fillRect(startX + pulseSpan * 0.12, dock.bottom + 0.5, pulseSpan * 0.76, h * 0.75);
+        return;
+    }
+
+    if (style === "pixel") {
+        // Crisp retro LED pixel equalizer columns above & reflected below the dock
+        const totalCols = Math.max(12, Math.min(24, Math.floor(spanW / 8)));
+        const slotW = spanW / totalCols;
+        const pxW = Math.max(2.5, Math.min(4.5, Math.floor(slotW * 0.6)));
+        const pxH = Math.max(2, Math.round(2.6 * Math.max(0.75, Math.min(1.35, sizeScale))));
+        const pxGap = 1.6;
+        const maxCells = Math.max(3, Math.min(7, Math.round(4.4 * sizeScale)));
+
+        for (let i = 0; i < totalCols; i++) {
+            const distCenter = Math.abs(i - (totalCols - 1) * 0.5) / ((totalCols - 1) * 0.5);
+            const bandIdx = Math.min(BAND_COUNT - 1, Math.floor(distCenter * (BAND_COUNT - 1)));
+            const val = bars[bandIdx];
+            const peak = peaks[bandIdx];
+            const lit = val >= 0.02 ? Math.max(1, Math.min(maxCells, Math.round(val * maxCells))) : 0;
+            const peakIdx = peak >= 0.06 ? Math.min(maxCells - 1, Math.floor(peak * maxCells)) : -1;
+            if (lit === 0 && peakIdx < 0) continue;
+
+            const x = Math.round(spanLeft + i * slotW + (slotW - pxW) * 0.5);
+            const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, custom, phase);
+
+            for (let c = 0; c < lit; c++) {
+                const ratio = maxCells > 1 ? c / (maxCells - 1) : 1;
+                const y = Math.round(dock.top - 2 - (c + 1) * (pxH + pxGap) + pxGap);
+                ctx.fillStyle = rgba(ratio > 0.65 ? brightenRgb(col, 0.25) : col, clamp01((0.38 + ratio * 0.46) * alphaScale));
+                ctx.fillRect(x, y, pxW, pxH);
+            }
+
+            if (peakIdx >= lit) {
+                const py = Math.round(dock.top - 2 - (peakIdx + 1) * (pxH + pxGap) + pxGap);
+                ctx.fillStyle = rgba(brightenRgb(col, 0.5), clamp01(0.9 * alphaScale));
+                ctx.fillRect(x, py, pxW, pxH);
+            }
+
+            // Tiny 1-2 pixel reflection under dock bottom
+            if (lit > 0) {
+                const reflCells = Math.max(1, Math.min(2, Math.floor(lit * 0.4)));
+                for (let c = 0; c < reflCells; c++) {
+                    const by = Math.round(dock.bottom + 2 + c * (pxH + pxGap));
+                    ctx.fillStyle = rgba(col, clamp01((0.28 - c * 0.08) * alphaScale));
+                    ctx.fillRect(x, by, pxW, pxH);
+                }
+            }
+        }
+        return;
+    }
 
     if (style === "bars") {
         const halfBars = 12;
         const totalBars = halfBars * 2;
         const slotW = spanW / totalBars;
-        const barW = Math.max(2.5, Math.min(6, slotW * 0.56));
-        const maxRise = 18 * (0.55 + alphaScale * 0.55);
+        const barW = Math.max(2, Math.min(4.5, slotW * 0.5));
+        const maxRise = 11.5 * sizeScale * (0.65 + alphaScale * 0.4);
 
         for (let i = 0; i < totalBars; i++) {
             const distCenter = Math.abs(i - (totalBars - 1) * 0.5) / ((totalBars - 1) * 0.5);
             const bandIdx = Math.min(BAND_COUNT - 1, Math.floor(distCenter * (BAND_COUNT - 1)));
             const val = bars[bandIdx];
-            if (val < 0.02) continue;
+            const peak = peaks[bandIdx];
+            if (val < 0.02 && peak < 0.05) continue;
 
-            const h = 2.5 + val * maxRise;
             const x = spanLeft + i * slotW + (slotW - barW) * 0.5;
-            const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, phase);
-            const a = clamp01((0.38 + val * 0.52) * alphaScale);
+            const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, custom, phase);
 
-            ctx.fillStyle = rgba(col, a);
-            // Rising cleanly behind/above the top rim of the dock
-            roundedRectPath(ctx, x, dock.top - h - 1, barW, h, barW * 0.5);
-            ctx.fill();
+            if (val >= 0.02) {
+                const h = 1.8 + val * maxRise;
+                const a = clamp01((0.38 + val * 0.52) * alphaScale);
+                ctx.fillStyle = rgba(col, a);
+                roundedRectPath(ctx, x, dock.top - h - 1, barW, h, barW * 0.5);
+                ctx.fill();
 
-            // Subtle mirrored reflection glow along the bottom edge of the dock
-            const botH = Math.max(2, h * 0.42);
-            ctx.fillStyle = rgba(col, a * 0.65);
-            roundedRectPath(ctx, x, dock.bottom + 1, barW, botH, barW * 0.5);
-            ctx.fill();
+                const botH = Math.max(1.5, h * 0.36);
+                ctx.fillStyle = rgba(col, a * 0.55);
+                roundedRectPath(ctx, x, dock.bottom + 1, barW, botH, barW * 0.5);
+                ctx.fill();
+            }
+
+            if (peak > val + 0.05) {
+                const py = dock.top - (1.8 + peak * maxRise) - 3;
+                ctx.fillStyle = rgba(brightenRgb(col, 0.45), clamp01(0.86 * alphaScale));
+                roundedRectPath(ctx, x, py, barW, 1.8, 0.9);
+                ctx.fill();
+            }
         }
         return;
     }
 
-    // Smooth symmetrical mirrored wave arc hugging top & bottom dock edges
+    // "wave" style: compact sleek symmetrical wave arc hugging top & bottom dock edges
     const points = 25;
     const stepX = spanW / (points - 1);
-    const maxArc = (style === "wave" ? 20 : 12) * (0.55 + alphaScale * 0.55);
+    const maxArc = 12 * sizeScale * (0.65 + alphaScale * 0.4);
 
     const drawDockArc = (baseY: number, dir: -1 | 1, scale: number, opacityMul: number) => {
         ctx.beginPath();
@@ -721,7 +1130,7 @@ function drawDockWaves(
             const taper = Math.sin(norm * Math.PI);
             const val = bars[bandIdx];
             const x = spanLeft + i * stepX;
-            const y = baseY + dir * (1.5 + val * maxArc * scale) * taper;
+            const y = baseY + dir * (1 + val * maxArc * scale) * taper;
 
             if (i === 0) {
                 ctx.lineTo(x, y);
@@ -736,67 +1145,137 @@ function drawDockWaves(
         ctx.closePath();
 
         const grad = ctx.createLinearGradient(spanLeft, baseY, spanLeft + spanW, baseY);
-        grad.addColorStop(0, rgba(cHigh, 0.14 * alphaScale * opacityMul));
-        grad.addColorStop(0.5, rgba(cBass, 0.46 * alphaScale * opacityMul));
-        grad.addColorStop(1, rgba(cHigh, 0.14 * alphaScale * opacityMul));
+        grad.addColorStop(0, rgba(cHigh, 0.12 * alphaScale * opacityMul));
+        grad.addColorStop(0.5, rgba(cBass, 0.4 * alphaScale * opacityMul));
+        grad.addColorStop(1, rgba(cHigh, 0.12 * alphaScale * opacityMul));
         ctx.fillStyle = grad;
         ctx.fill();
 
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.3;
         ctx.strokeStyle = rimGrad;
         ctx.stroke();
     };
 
     drawDockArc(dock.top, -1, 1, 1);
-    drawDockArc(dock.bottom, 1, 0.45, 0.72);
+    drawDockArc(dock.bottom, 1, 0.38, 0.65);
 }
 
 function drawPlayerCardSpectrum(
     ctx: CanvasRenderingContext2D,
     player: RectBox,
     bars: Float32Array,
+    peaks: Float32Array,
     bass: number,
     style: VisualStyle,
     colorMode: ColorMode,
-    theme: ThemePaletteRgb,
+    theme: PaletteTriad,
+    custom: PaletteTriad,
     phase: number,
-    alphaScale: number
+    alphaScale: number,
+    sizeScale: number
 ) {
     ctx.save();
     roundedRectPath(ctx, player.left, player.top, player.width, player.height, player.radius);
     ctx.clip();
 
-    const maxH = Math.max(14, Math.min(player.height * 0.36, 42));
-    const cBass = sampleColor(0.14, colorMode, theme, phase);
-    const cMid = sampleColor(0.52, colorMode, theme, phase);
-    const cHigh = sampleColor(0.86, colorMode, theme, phase);
+    const maxH = Math.max(8, Math.min(player.height * 0.26, 23 * sizeScale));
+    const cBass = sampleColor(0.14, colorMode, theme, custom, phase);
+    const cMid = sampleColor(0.52, colorMode, theme, custom, phase);
+    const cHigh = sampleColor(0.86, colorMode, theme, custom, phase);
 
-    // Subtle bottom bass wash inside the card
+    // Subtle compact bottom bass wash inside the card
     const washGrad = ctx.createLinearGradient(0, player.bottom, 0, player.bottom - maxH * 1.15);
-    washGrad.addColorStop(0, rgba(cBass, clamp01((0.12 + bass * 0.2) * alphaScale)));
+    washGrad.addColorStop(0, rgba(cBass, clamp01((0.1 + bass * 0.16) * alphaScale)));
     washGrad.addColorStop(1, rgba(cBass, 0));
     ctx.fillStyle = washGrad;
     ctx.fillRect(player.left, player.bottom - maxH * 1.15, player.width, maxH * 1.15);
+
+    if (style === "ambient") {
+        ctx.restore();
+        return;
+    }
+
+    if (style === "pulse") {
+        const barW = player.width * (0.28 + bass * 0.68);
+        const startX = player.left + (player.width - barW) * 0.5;
+        const pGrad = ctx.createLinearGradient(startX, player.bottom, startX + barW, player.bottom);
+        pGrad.addColorStop(0, rgba(cBass, 0));
+        pGrad.addColorStop(0.5, rgba(brightenRgb(cMid, 0.3), clamp01((0.55 + bass * 0.35) * alphaScale)));
+        pGrad.addColorStop(1, rgba(cHigh, 0));
+        ctx.fillStyle = pGrad;
+        ctx.fillRect(startX, player.bottom - 2.4, barW, 2.4);
+        ctx.restore();
+        return;
+    }
+
+    if (style === "pixel") {
+        const colCount = 20;
+        const padX = 6;
+        const availW = Math.max(20, player.width - padX * 2);
+        const slotW = availW / colCount;
+        const pxW = Math.max(2, Math.floor(slotW * 0.62));
+        const pxH = 2.5;
+        const pxGap = 1.5;
+        const maxCells = Math.max(2, Math.min(7, Math.floor(maxH / (pxH + pxGap))));
+
+        for (let i = 0; i < colCount; i++) {
+            const bandIdx = Math.min(BAND_COUNT - 1, Math.floor((i / colCount) * BAND_COUNT));
+            const val = bars[bandIdx];
+            const peak = peaks[bandIdx];
+            const lit = val >= 0.025 ? Math.max(1, Math.min(maxCells, Math.round(val * maxCells))) : 0;
+            const peakIdx = peak >= 0.06 ? Math.min(maxCells - 1, Math.floor(peak * maxCells)) : -1;
+            if (lit === 0 && peakIdx < 0) continue;
+
+            const x = Math.round(player.left + padX + i * slotW + (slotW - pxW) * 0.5);
+            const col = sampleColor(i / (colCount - 1), colorMode, theme, custom, phase);
+
+            for (let c = 0; c < lit; c++) {
+                const y = Math.round(player.bottom - 1 - (c + 1) * (pxH + pxGap) + pxGap);
+                ctx.fillStyle = rgba(col, clamp01((0.2 + (c / Math.max(1, maxCells)) * 0.24) * alphaScale));
+                ctx.fillRect(x, y, pxW, pxH);
+            }
+
+            if (peakIdx >= lit) {
+                const py = Math.round(player.bottom - 1 - (peakIdx + 1) * (pxH + pxGap) + pxGap);
+                ctx.fillStyle = rgba(brightenRgb(col, 0.45), clamp01(0.62 * alphaScale));
+                ctx.fillRect(x, py, pxW, pxH);
+            }
+        }
+        ctx.restore();
+        return;
+    }
 
     if (style === "bars") {
         const barCount = 24;
         const padX = 6;
         const availW = Math.max(20, player.width - padX * 2);
         const slotW = availW / barCount;
-        const barW = Math.max(2, slotW * 0.58);
+        const barW = Math.max(1.8, slotW * 0.54);
 
         for (let i = 0; i < barCount; i++) {
             const val = bars[i];
-            if (val < 0.02) continue;
-            const h = 2 + val * maxH;
+            const peak = peaks[i];
+            if (val < 0.02 && peak < 0.05) continue;
+
             const x = player.left + padX + i * slotW + (slotW - barW) * 0.5;
-            const col = sampleColor(i / (barCount - 1), colorMode, theme, phase);
-            ctx.fillStyle = rgba(col, clamp01((0.18 + val * 0.28) * alphaScale));
-            roundedRectPath(ctx, x, player.bottom - h, barW, h + 2, 2);
-            ctx.fill();
+            const col = sampleColor(i / (barCount - 1), colorMode, theme, custom, phase);
+
+            if (val >= 0.02) {
+                const h = 1.5 + val * maxH;
+                ctx.fillStyle = rgba(col, clamp01((0.18 + val * 0.26) * alphaScale));
+                roundedRectPath(ctx, x, player.bottom - h, barW, h + 2, 1.5);
+                ctx.fill();
+            }
+
+            if (peak > val + 0.05) {
+                const py = player.bottom - (1.5 + peak * maxH) - 2;
+                ctx.fillStyle = rgba(brightenRgb(col, 0.4), clamp01(0.58 * alphaScale));
+                roundedRectPath(ctx, x, py, barW, 1.5, 0.75);
+                ctx.fill();
+            }
         }
     } else {
-        // Smooth translucent spectrum wave clipped cleanly along the bottom of the card
+        // Sleek low-profile translucent spectrum wave clipped along the bottom of the card
         const stepX = player.width / (BAND_COUNT - 1);
         ctx.beginPath();
         ctx.moveTo(player.left, player.bottom);
@@ -805,7 +1284,7 @@ function drawPlayerCardSpectrum(
         let prevY = player.bottom;
         for (let i = 0; i < BAND_COUNT; i++) {
             const x = player.left + i * stepX;
-            const y = player.bottom - (2 + bars[i] * maxH);
+            const y = player.bottom - (1.5 + bars[i] * maxH);
             if (i === 0) {
                 ctx.lineTo(x, y);
             } else {
@@ -819,14 +1298,14 @@ function drawPlayerCardSpectrum(
         ctx.closePath();
 
         const waveGrad = ctx.createLinearGradient(player.left, player.bottom, player.right, player.bottom);
-        waveGrad.addColorStop(0, rgba(cBass, 0.28 * alphaScale));
-        waveGrad.addColorStop(0.5, rgba(cMid, 0.26 * alphaScale));
-        waveGrad.addColorStop(1, rgba(cHigh, 0.24 * alphaScale));
+        waveGrad.addColorStop(0, rgba(cBass, 0.24 * alphaScale));
+        waveGrad.addColorStop(0.5, rgba(cMid, 0.22 * alphaScale));
+        waveGrad.addColorStop(1, rgba(cHigh, 0.2 * alphaScale));
         ctx.fillStyle = waveGrad;
         ctx.fill();
 
-        ctx.lineWidth = 1.25;
-        ctx.strokeStyle = rgba(cMid, 0.42 * alphaScale);
+        ctx.lineWidth = 1.15;
+        ctx.strokeStyle = rgba(cMid, 0.4 * alphaScale);
         ctx.stroke();
     }
 
@@ -886,6 +1365,7 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
         let cachedW = 0;
         let cachedH = 0;
         let cachedDpr = 0;
+        let prevBass = 0;
 
         // Audio source runtime state
         let activeBackend: "none" | "linux-pulse" | "windows-loopback" | "rhythmic" = "none";
@@ -896,9 +1376,16 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
         let winAnalyser: AnalyserNode | null = null;
         let winFreqBuf: Uint8Array<ArrayBuffer> | null = null;
 
-        // Reusable spectrum working buffers
+        // Reusable spectrum & animation buffers (zero per-frame allocations)
         const targetBars = new Float32Array(BAND_COUNT);
         const displayBars = new Float32Array(BAND_COUNT);
+        const peakBars = new Float32Array(BAND_COUNT);
+        const peakHoldFrames = new Uint8Array(BAND_COUNT);
+        const sparkPool = createSparkPool();
+
+        let cachedPrimaryHex = "";
+        let cachedSecondaryHex = "";
+        let cachedCustomPalette = buildCustomPalette(DEFAULT_CUSTOM_PRIMARY, DEFAULT_CUSTOM_SECONDARY);
 
         const layout: LayoutCache = {
             dock: null,
@@ -979,7 +1466,6 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                     } as unknown as MediaTrackConstraints
                 });
 
-                // Immediately drop the 1px video track; we only need system audio loopback
                 for (const videoTrack of stream.getVideoTracks()) {
                     videoTrack.stop();
                     stream.removeTrack(videoTrack);
@@ -1011,7 +1497,6 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                 analyser.smoothingTimeConstant = 0.72;
                 analyser.minDecibels = -78;
                 analyser.maxDecibels = -12;
-                // Intentionally NOT connected to audioCtx.destination to avoid echo/feedback
                 source.connect(analyser);
 
                 winStream = stream;
@@ -1113,7 +1598,6 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
 
                 const avg = count > 0 ? sum / count : 0;
                 const combined = avg * 0.65 + peak * 0.35;
-                // Noise-floor gate so total silence stays cleanly at 0
                 if (combined < 0.04) {
                     targetBars[b] = 0;
                 } else {
@@ -1145,6 +1629,13 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                 layout.musicPlaying = checkMusicPlaying();
             }
 
+            // Refresh parsed custom RGB palette only when hex strings change
+            if (cfg.customColorPrimary !== cachedPrimaryHex || cfg.customColorSecondary !== cachedSecondaryHex) {
+                cachedPrimaryHex = cfg.customColorPrimary;
+                cachedSecondaryHex = cfg.customColorSecondary;
+                cachedCustomPalette = buildCustomPalette(cachedPrimaryHex, cachedSecondaryHex);
+            }
+
             // Acquire target 24-band spectrum from active backend
             if (activeBackend === "linux-pulse") {
                 pollLinuxFrame();
@@ -1164,20 +1655,32 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                 targetBars.fill(0);
             }
 
-            // Apply sensitivity, attack/release smoothing, and compute band summaries
+            // Apply sensitivity, attack/release smoothing, and update falling peak-hold caps
             const sensitivity = Number.isFinite(cfg.sensitivity) ? cfg.sensitivity : 1.2;
             for (let i = 0; i < BAND_COUNT; i++) {
                 const target = applySoftKneeSensitivity(targetBars[i], sensitivity);
                 const prev = displayBars[i];
                 const rate = target > prev ? 0.5 : 0.22;
                 const next = prev + (target - prev) * rate;
-                displayBars[i] = next < 0.002 ? 0 : next;
-                audioSpectrumBus.bars[i] = displayBars[i];
+                const val = next < 0.002 ? 0 : next;
+                displayBars[i] = val;
+                audioSpectrumBus.bars[i] = val;
+
+                if (val >= peakBars[i]) {
+                    peakBars[i] = val;
+                    peakHoldFrames[i] = 6;
+                } else if (peakHoldFrames[i] > 0) {
+                    peakHoldFrames[i] -= 1;
+                } else {
+                    peakBars[i] = Math.max(0, peakBars[i] - 0.022);
+                }
             }
 
             let bassSum = 0;
             for (let i = 0; i <= 4; i++) bassSum += displayBars[i];
             const bass = bassSum / 5;
+            const bassDelta = bass - prevBass;
+            prevBass = bass;
 
             let midSum = 0;
             for (let i = 5; i <= 13; i++) midSum += displayBars[i];
@@ -1204,6 +1707,8 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                 if (!canvasIsClear) {
                     ctx.clearRect(0, 0, cachedW, cachedH);
                     canvasIsClear = true;
+                    peakBars.fill(0);
+                    for (let i = 0; i < sparkPool.length; i++) sparkPool[i].active = false;
                 }
                 return;
             }
@@ -1212,6 +1717,7 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
             canvasIsClear = false;
 
             const alphaScale = Math.max(0.15, Math.min(1, (cfg.intensity || 65) / 100));
+            const sizeScale = Math.max(0.45, Math.min(1.9, (cfg.sizeScale || 85) / 100));
             const phase = now * 0.001;
 
             if (cfg.showEdgeGlow) {
@@ -1220,6 +1726,7 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                     cachedW,
                     cachedH,
                     displayBars,
+                    peakBars,
                     bass,
                     mid,
                     treble,
@@ -1227,8 +1734,10 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                     cfg.visualStyle,
                     cfg.colorMode,
                     layout.theme,
+                    cachedCustomPalette,
                     phase,
-                    alphaScale
+                    alphaScale,
+                    sizeScale
                 );
             }
 
@@ -1237,13 +1746,16 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                     ctx,
                     layout.dock,
                     displayBars,
+                    peakBars,
                     bass,
                     energy,
                     cfg.visualStyle,
                     cfg.colorMode,
                     layout.theme,
+                    cachedCustomPalette,
                     phase,
-                    alphaScale
+                    alphaScale,
+                    sizeScale
                 );
             }
 
@@ -1252,12 +1764,35 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                     ctx,
                     layout.player,
                     displayBars,
+                    peakBars,
                     bass,
                     cfg.visualStyle,
                     cfg.colorMode,
                     layout.theme,
+                    cachedCustomPalette,
                     phase,
-                    alphaScale
+                    alphaScale,
+                    sizeScale
+                );
+            }
+
+            if (cfg.visualStyle === "pulse") {
+                updateAndDrawSparks(
+                    ctx,
+                    sparkPool,
+                    cachedW,
+                    cachedH,
+                    layout.dock,
+                    cfg.showEdgeGlow,
+                    cfg.showDockWaves,
+                    bass,
+                    bassDelta,
+                    cfg.colorMode,
+                    layout.theme,
+                    cachedCustomPalette,
+                    phase,
+                    alphaScale,
+                    sizeScale
                 );
             }
         };

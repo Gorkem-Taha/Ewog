@@ -50,3 +50,375 @@
         0 0 6px var(--ewog-accent, var(--main-color, #9214c4));
     pointer-events: none;
 }
+
+/* Quick-Customize Frosted Glass Popover */
+.ewog-av-popover {
+    position: fixed;
+    z-index: 2600;
+    padding: 12px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--background-floating, #14151a) 90%, transparent);
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    border: 1px solid color-mix(in srgb, var(--ewog-accent, #9214c4) 26%, rgba(255 255 255 / 12%));
+    box-shadow:
+        0 14px 36px rgba(0 0 0 / 55%),
+        inset 0 1px 0 rgba(255 255 255 / 8%);
+    color: var(--text-default, #f2f3f5);
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    user-select: none;
+    animation: ewog-av-pop-in 130ms cubic-bezier(0.2, 0.85, 0.3, 1);
+}
+
+@keyframes ewog-av-pop-in {
+    from {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.98);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.ewog-av-pop-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.ewog-av-pop-title-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.ewog-av-pop-title-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ewog-accent, var(--main-color, #a855f7));
+    background: color-mix(in srgb, var(--ewog-accent, #9214c4) 16%, transparent);
+}
+
+.ewog-av-pop-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--header-primary, #f2f3f5);
+}
+
+.ewog-av-power-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(255 255 255 / 12%);
+    background: rgba(255 255 255 / 6%);
+    color: var(--text-muted, #b5bac1);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+        background 140ms ease,
+        border-color 140ms ease,
+        color 140ms ease;
+}
+
+.ewog-av-power-pill:hover {
+    background: rgba(255 255 255 / 11%);
+    color: var(--text-default, #f2f3f5);
+}
+
+.ewog-av-power-pill.ewog-av-power-on {
+    background: color-mix(in srgb, var(--ewog-accent, #9214c4) 24%, transparent);
+    border-color: color-mix(in srgb, var(--ewog-accent, #9214c4) 60%, rgba(255 255 255 / 20%));
+    color: #fff;
+}
+
+.ewog-av-power-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255 255 255 / 35%);
+}
+
+.ewog-av-power-on .ewog-av-power-dot {
+    background: #4ade80;
+    box-shadow: 0 0 8px #4ade80;
+}
+
+.ewog-av-pop-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.ewog-av-pop-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted, #949ba4);
+}
+
+.ewog-av-style-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+}
+
+.ewog-av-style-chip {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 2px;
+    border-radius: 8px;
+    border: 1px solid rgba(255 255 255 / 8%);
+    background: rgba(255 255 255 / 4%);
+    color: var(--text-muted, #b5bac1);
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+        background 120ms ease,
+        border-color 120ms ease,
+        color 120ms ease,
+        transform 120ms ease;
+}
+
+.ewog-av-style-chip:hover {
+    background: rgba(255 255 255 / 9%);
+    color: var(--text-default, #f2f3f5);
+}
+
+.ewog-av-style-chip.ewog-av-selected {
+    background: color-mix(in srgb, var(--ewog-accent, #9214c4) 22%, transparent);
+    border-color: color-mix(in srgb, var(--ewog-accent, #9214c4) 70%, rgba(255 255 255 / 20%));
+    color: #fff;
+}
+
+.ewog-av-palette-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+}
+
+.ewog-av-palette-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 6px;
+    border-radius: 8px;
+    border: 1px solid rgba(255 255 255 / 8%);
+    background: rgba(255 255 255 / 4%);
+    color: var(--text-muted, #b5bac1);
+    font-size: 10.5px;
+    font-weight: 600;
+    cursor: pointer;
+    min-width: 0;
+    transition:
+        background 120ms ease,
+        border-color 120ms ease,
+        color 120ms ease;
+}
+
+.ewog-av-palette-chip:hover {
+    background: rgba(255 255 255 / 9%);
+    color: var(--text-default, #f2f3f5);
+}
+
+.ewog-av-palette-chip.ewog-av-selected {
+    background: color-mix(in srgb, var(--ewog-accent, #9214c4) 22%, transparent);
+    border-color: color-mix(in srgb, var(--ewog-accent, #9214c4) 70%, rgba(255 255 255 / 22%));
+    color: #fff;
+}
+
+.ewog-av-swatch {
+    flex: 0 0 auto;
+    width: 11px;
+    height: 11px;
+    border-radius: 999px;
+    box-shadow: 0 0 0 1px rgba(255 255 255 / 25%);
+}
+
+.ewog-av-palette-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ewog-av-custom-colors {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.ewog-av-color-picker-pill {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(255 255 255 / 10%);
+    background: rgba(255 255 255 / 5%);
+    cursor: pointer;
+    transition:
+        background 120ms ease,
+        border-color 120ms ease;
+}
+
+.ewog-av-color-picker-pill:hover {
+    background: rgba(255 255 255 / 10%);
+    border-color: rgba(255 255 255 / 22%);
+}
+
+.ewog-av-color-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.ewog-av-color-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 5px;
+    flex: 0 0 auto;
+    box-shadow: 0 0 0 1px rgba(255 255 255 / 28%);
+}
+
+.ewog-av-color-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.15;
+}
+
+.ewog-av-color-caption {
+    font-size: 9.5px;
+    color: var(--text-muted, #949ba4);
+}
+
+.ewog-av-color-hex {
+    font-size: 10.5px;
+    font-weight: 700;
+    font-family: var(--font-code, monospace);
+    color: var(--text-default, #f2f3f5);
+}
+
+.ewog-av-swap-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    border: 1px solid rgba(255 255 255 / 10%);
+    background: rgba(255 255 255 / 5%);
+    color: var(--text-muted, #b5bac1);
+    font-size: 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition:
+        background 120ms ease,
+        color 120ms ease;
+}
+
+.ewog-av-swap-btn:hover {
+    background: rgba(255 255 255 / 12%);
+    color: #fff;
+}
+
+.ewog-av-slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.ewog-av-slider-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-normal, #dbdee1);
+}
+
+.ewog-av-slider-val {
+    font-size: 10.5px;
+    font-family: var(--font-code, monospace);
+    color: var(--text-muted, #949ba4);
+}
+
+.ewog-av-range {
+    width: 100%;
+    height: 4px;
+    margin: 2px 0;
+    appearance: none;
+    border-radius: 999px;
+    background: rgba(255 255 255 / 14%);
+    outline: none;
+    cursor: pointer;
+    accent-color: var(--ewog-accent, var(--main-color, #a855f7));
+}
+
+.ewog-av-range::-webkit-slider-thumb {
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 999px;
+    background: var(--ewog-accent, var(--main-color, #a855f7));
+    border: 1.5px solid #fff;
+    box-shadow: 0 0 6px color-mix(in srgb, var(--ewog-accent, #a855f7) 65%, transparent);
+    cursor: pointer;
+}
+
+.ewog-av-surface-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+}
+
+.ewog-av-surface-chip {
+    padding: 5px 4px;
+    border-radius: 7px;
+    border: 1px solid rgba(255 255 255 / 8%);
+    background: rgba(255 255 255 / 4%);
+    color: var(--text-muted, #949ba4);
+    font-size: 10.5px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+    transition:
+        background 120ms ease,
+        border-color 120ms ease,
+        color 120ms ease;
+}
+
+.ewog-av-surface-chip:hover {
+    background: rgba(255 255 255 / 9%);
+    color: var(--text-default, #f2f3f5);
+}
+
+.ewog-av-surface-chip.ewog-av-selected {
+    background: color-mix(in srgb, var(--ewog-accent, #9214c4) 22%, transparent);
+    border-color: color-mix(in srgb, var(--ewog-accent, #9214c4) 68%, rgba(255 255 255 / 20%));
+    color: #fff;
+}

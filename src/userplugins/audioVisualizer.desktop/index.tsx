@@ -8,19 +8,24 @@ import { EwogDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import { classes } from "@utils/misc";
 import definePlugin, { OptionType, type PluginNative } from "@utils/types";
-import { createRoot } from "@webpack/common";
+import { createRoot, ReactDOM, useEffect, useRef, useState } from "@webpack/common";
+import type { CSSProperties, MouseEvent as ReactMouseEvent, RefObject } from "react";
 import type { Root } from "react-dom/client";
 
 import { resetAudioSpectrumBus } from "./bus";
 import {
     type CaptureMode,
     type ColorMode,
+    DEFAULT_CUSTOM_PRIMARY,
+    DEFAULT_CUSTOM_SECONDARY,
+    normalizeHexColor,
     VisualizerOverlay,
     type VisualStyle
 } from "./VisualizerOverlay";
 
 const cl = classNameFactory("ewog-av-");
 const PORTAL_ELEMENT_ID = "ewog-av-root";
+const POPOVER_WIDTH = 286;
 
 function getNative(): PluginNative<typeof import("./native")> | undefined {
     return typeof EwogNative !== "undefined"
@@ -45,21 +50,44 @@ const settings = definePluginSettings({
     },
     visualStyle: {
         type: OptionType.SELECT,
-        description: "Visual style for window edge and dock audio animations.",
+        description: "Animation style for window edges, dock, and player card.",
         options: [
             { label: "Wave + Edge Glow", value: "wave", default: true },
-            { label: "Equalizer Bars", value: "bars" },
+            { label: "Pixel LED + Peak Caps", value: "pixel" },
+            { label: "Slim Equalizer Bars", value: "bars" },
+            { label: "Neon Pulse + Sparks", value: "pulse" },
             { label: "Ambient Edge Halo", value: "ambient" }
         ]
     },
     colorMode: {
         type: OptionType.SELECT,
-        description: "Color palette used for audio-reactive glow and waves.",
+        description: "Color palette used for audio-reactive animations.",
         options: [
             { label: "Theme Accent", value: "theme", default: true },
+            { label: "Custom Colors", value: "custom" },
             { label: "Aurora Gradient", value: "aurora" },
+            { label: "Cyber Neon", value: "cyber" },
+            { label: "Ember Glow", value: "ember" },
+            { label: "Matrix Green", value: "matrix" },
             { label: "Spectrum Rainbow", value: "rainbow" }
         ]
+    },
+    customColorPrimary: {
+        type: OptionType.STRING,
+        description: "Primary custom hex color (used when Color Mode is set to Custom Colors).",
+        default: DEFAULT_CUSTOM_PRIMARY
+    },
+    customColorSecondary: {
+        type: OptionType.STRING,
+        description: "Secondary custom hex color (used when Color Mode is set to Custom Colors).",
+        default: DEFAULT_CUSTOM_SECONDARY
+    },
+    sizeScale: {
+        type: OptionType.SLIDER,
+        description: "Compact size and thickness scale (%).",
+        markers: [50, 75, 85, 100, 125, 150, 180],
+        default: 85,
+        stickToMarkers: false
     },
     sensitivity: {
         type: OptionType.SLIDER,
@@ -111,12 +139,21 @@ function normalizeCaptureMode(value: unknown): CaptureMode {
 }
 
 function normalizeVisualStyle(value: unknown): VisualStyle {
-    if (value === "bars" || value === "ambient") return value;
+    if (value === "pixel" || value === "bars" || value === "pulse" || value === "ambient") return value;
     return "wave";
 }
 
 function normalizeColorMode(value: unknown): ColorMode {
-    if (value === "aurora" || value === "rainbow") return value;
+    if (
+        value === "custom" ||
+        value === "aurora" ||
+        value === "cyber" ||
+        value === "ember" ||
+        value === "matrix" ||
+        value === "rainbow"
+    ) {
+        return value;
+    }
     return "theme";
 }
 
@@ -132,6 +169,74 @@ function WaveformIcon({ width = 18, height = 18 }: { width?: number; height?: nu
     );
 }
 
+function StyleGlyph({ style }: { style: VisualStyle; }) {
+    switch (style) {
+        case "wave":
+            return (
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path
+                        d="M1.5 10.5C3.2 10.5 3.8 5 5.6 5C7.4 5 8 11 9.8 11C11.6 11 12.2 6.5 14.5 6.5"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                    />
+                </svg>
+            );
+        case "pixel":
+            return (
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <rect x="2" y="10" width="2.5" height="2.5" fill="currentColor" />
+                    <rect x="2" y="6.5" width="2.5" height="2.5" fill="currentColor" opacity="0.75" />
+                    <rect x="6.7" y="10" width="2.5" height="2.5" fill="currentColor" />
+                    <rect x="6.7" y="6.5" width="2.5" height="2.5" fill="currentColor" />
+                    <rect x="6.7" y="3" width="2.5" height="2.5" fill="currentColor" opacity="0.85" />
+                    <rect x="11.4" y="10" width="2.5" height="2.5" fill="currentColor" />
+                    <rect x="11.4" y="5" width="2.5" height="2.5" fill="currentColor" opacity="0.6" />
+                </svg>
+            );
+        case "bars":
+            return (
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <rect x="2" y="7" width="2.2" height="6" rx="1.1" fill="currentColor" opacity="0.75" />
+                    <rect x="6.9" y="3" width="2.2" height="10" rx="1.1" fill="currentColor" />
+                    <rect x="11.8" y="5.5" width="2.2" height="7.5" rx="1.1" fill="currentColor" opacity="0.85" />
+                </svg>
+            );
+        case "pulse":
+            return (
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="3" stroke="currentColor" strokeWidth="1.5" opacity="0.8" />
+                    <circle cx="8" cy="8" r="2.1" fill="currentColor" />
+                </svg>
+            );
+        case "ambient":
+            return (
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="1.4" strokeDasharray="2.2 2" opacity="0.7" />
+                    <circle cx="8" cy="8" r="2.6" fill="currentColor" opacity="0.9" />
+                </svg>
+            );
+    }
+}
+
+const STYLE_ITEMS: ReadonlyArray<{ id: VisualStyle; en: string; tr: string; }> = [
+    { id: "wave", en: "Wave", tr: "Dalga" },
+    { id: "pixel", en: "Pixel", tr: "Piksel" },
+    { id: "bars", en: "Bars", tr: "Çubuk" },
+    { id: "pulse", en: "Pulse", tr: "Nabız" },
+    { id: "ambient", en: "Halo", tr: "Ambi" }
+];
+
+const PALETTE_ITEMS: ReadonlyArray<{ id: ColorMode; en: string; tr: string; swatch: string; }> = [
+    { id: "theme", en: "Theme", tr: "Tema", swatch: "linear-gradient(135deg, var(--ewog-accent, #9214c4), var(--brand-500, #5865f2))" },
+    { id: "custom", en: "Custom", tr: "Özel", swatch: "" },
+    { id: "aurora", en: "Aurora", tr: "Aurora", swatch: "linear-gradient(135deg, #8b5cf6, #38bdf8, #ec4899)" },
+    { id: "cyber", en: "Cyber", tr: "Siber", swatch: "linear-gradient(135deg, #f43f5e, #a855f7, #06b6d4)" },
+    { id: "ember", en: "Ember", tr: "Kor", swatch: "linear-gradient(135deg, #f59e0b, #f97316, #ef4444)" },
+    { id: "matrix", en: "Matrix", tr: "Matrix", swatch: "linear-gradient(135deg, #4ade80, #10b981, #14b8a6)" },
+    { id: "rainbow", en: "Rainbow", tr: "Gökkuşağı", swatch: "conic-gradient(from 0deg, #ef4444, #f59e0b, #22c55e, #38bdf8, #a855f7, #ec4899, #ef4444)" }
+];
+
 function HeaderButtonIcon({ width = 18, height = 18 }: { width?: number; height?: number; }) {
     const { active } = settings.use(["active"]);
     return (
@@ -142,25 +247,376 @@ function HeaderButtonIcon({ width = 18, height = 18 }: { width?: number; height?
     );
 }
 
+interface PopoverCoords {
+    top: number;
+    left: number;
+}
+
+function AudioVisualizerPopover({
+    anchorRef,
+    coords,
+    onClose
+}: {
+    anchorRef: RefObject<HTMLDivElement | null>;
+    coords: PopoverCoords;
+    onClose: () => void;
+}) {
+    const lang = useEwogLanguage();
+    const panelRef = useRef<HTMLDivElement>(null);
+
+    const state = settings.use([
+        "active",
+        "visualStyle",
+        "colorMode",
+        "customColorPrimary",
+        "customColorSecondary",
+        "sizeScale",
+        "sensitivity",
+        "intensity",
+        "showEdgeGlow",
+        "showDockWaves",
+        "showPlayerBars",
+        "syncAuroraShader"
+    ]);
+
+    const active = Boolean(state.active);
+    const visualStyle = normalizeVisualStyle(state.visualStyle);
+    const colorMode = normalizeColorMode(state.colorMode);
+    const primaryHex = normalizeHexColor(state.customColorPrimary, DEFAULT_CUSTOM_PRIMARY);
+    const secondaryHex = normalizeHexColor(state.customColorSecondary, DEFAULT_CUSTOM_SECONDARY);
+    const sizeScale = typeof state.sizeScale === "number" ? Math.round(state.sizeScale) : 85;
+    const intensity = typeof state.intensity === "number" ? Math.round(state.intensity) : 65;
+    const sensitivity = typeof state.sensitivity === "number" ? state.sensitivity : 1.2;
+
+    useEffect(() => {
+        const onMouseDown = (e: MouseEvent) => {
+            const target = e.target as Node | null;
+            if (!target) return;
+            if (panelRef.current?.contains(target)) return;
+            if (anchorRef.current?.contains(target)) return;
+            onClose();
+        };
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") onClose();
+        };
+        document.addEventListener("mousedown", onMouseDown, true);
+        document.addEventListener("keydown", onKeyDown, true);
+        return () => {
+            document.removeEventListener("mousedown", onMouseDown, true);
+            document.removeEventListener("keydown", onKeyDown, true);
+        };
+    }, [anchorRef, onClose]);
+
+    const panelStyle: CSSProperties = {
+        top: `${coords.top}px`,
+        left: `${coords.left}px`,
+        width: `${POPOVER_WIDTH}px`
+    };
+
+    const customSwatch = `linear-gradient(135deg, ${primaryHex}, ${secondaryHex})`;
+
+    return ReactDOM.createPortal(
+        <div
+            ref={panelRef}
+            className={cl("popover")}
+            style={panelStyle}
+            role="dialog"
+            aria-label={t("Audio Visualizer Controls", "Ses Görselleştirici Kontrolleri", lang)}
+            onMouseDown={e => e.stopPropagation()}
+        >
+            <div className={cl("pop-header")}>
+                <div className={cl("pop-title-group")}>
+                    <span className={cl("pop-title-icon")}>
+                        <WaveformIcon width={15} height={15} />
+                    </span>
+                    <span className={cl("pop-title")}>
+                        {t("Audio Visualizer", "Ses Görselleştirici", lang)}
+                    </span>
+                </div>
+                <button
+                    type="button"
+                    className={classes(cl("power-pill"), active && cl("power-on"))}
+                    onClick={() => {
+                        settings.store.active = !active;
+                    }}
+                    aria-pressed={active}
+                >
+                    <span className={cl("power-dot")} />
+                    <span>{active ? t("On", "Açık", lang) : t("Off", "Kapalı", lang)}</span>
+                </button>
+            </div>
+
+            <div className={cl("pop-section")}>
+                <div className={cl("pop-label")}>
+                    {t("Animation Style", "Animasyon Stili", lang)}
+                </div>
+                <div className={cl("style-grid")}>
+                    {STYLE_ITEMS.map(item => {
+                        const selected = visualStyle === item.id;
+                        return (
+                            <button
+                                key={item.id}
+                                type="button"
+                                className={classes(cl("style-chip"), selected && cl("selected"))}
+                                onClick={() => {
+                                    settings.store.visualStyle = item.id;
+                                    if (!active) settings.store.active = true;
+                                }}
+                                aria-pressed={selected}
+                            >
+                                <StyleGlyph style={item.id} />
+                                <span>{t(item.en, item.tr, lang)}</span>
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+
+            <div className={cl("pop-section")}>
+                <div className={cl("pop-label")}>
+                    {t("Color Palette", "Renk Paleti", lang)}
+                </div>
+                <div className={cl("palette-grid")}>
+                    {PALETTE_ITEMS.map(item => {
+                        const selected = colorMode === item.id;
+                        const bg = item.id === "custom" ? customSwatch : item.swatch;
+                        return (
+                            <button
+                                key={item.id}
+                                type="button"
+                                className={classes(cl("palette-chip"), selected && cl("selected"))}
+                                onClick={() => {
+                                    settings.store.colorMode = item.id;
+                                }}
+                                aria-pressed={selected}
+                                title={t(item.en, item.tr, lang)}
+                            >
+                                <span className={cl("swatch")} style={{ background: bg }} />
+                                <span className={cl("palette-name")}>{t(item.en, item.tr, lang)}</span>
+                            </button>
+                        );
+                    })}
+                </div>
+
+                <div className={cl("custom-colors")}>
+                    <label className={cl("color-picker-pill")}>
+                        <input
+                            type="color"
+                            className={cl("color-input")}
+                            value={primaryHex}
+                            onChange={e => {
+                                settings.store.customColorPrimary = normalizeHexColor(e.target.value, DEFAULT_CUSTOM_PRIMARY);
+                                settings.store.colorMode = "custom";
+                            }}
+                        />
+                        <span className={cl("color-dot")} style={{ backgroundColor: primaryHex }} />
+                        <span className={cl("color-meta")}>
+                            <span className={cl("color-caption")}>{t("Color 1", "Renk 1", lang)}</span>
+                            <span className={cl("color-hex")}>{primaryHex.toUpperCase()}</span>
+                        </span>
+                    </label>
+
+                    <button
+                        type="button"
+                        className={cl("swap-btn")}
+                        title={t("Swap colors", "Renkleri değiştir", lang)}
+                        aria-label={t("Swap colors", "Renkleri değiştir", lang)}
+                        onClick={() => {
+                            settings.store.customColorPrimary = secondaryHex;
+                            settings.store.customColorSecondary = primaryHex;
+                            settings.store.colorMode = "custom";
+                        }}
+                    >
+                        ⇄
+                    </button>
+
+                    <label className={cl("color-picker-pill")}>
+                        <input
+                            type="color"
+                            className={cl("color-input")}
+                            value={secondaryHex}
+                            onChange={e => {
+                                settings.store.customColorSecondary = normalizeHexColor(e.target.value, DEFAULT_CUSTOM_SECONDARY);
+                                settings.store.colorMode = "custom";
+                            }}
+                        />
+                        <span className={cl("color-dot")} style={{ backgroundColor: secondaryHex }} />
+                        <span className={cl("color-meta")}>
+                            <span className={cl("color-caption")}>{t("Color 2", "Renk 2", lang)}</span>
+                            <span className={cl("color-hex")}>{secondaryHex.toUpperCase()}</span>
+                        </span>
+                    </label>
+                </div>
+            </div>
+
+            <div className={cl("pop-section")}>
+                <div className={cl("slider-row")}>
+                    <div className={cl("slider-head")}>
+                        <span>{t("Size", "Boyut", lang)}</span>
+                        <span className={cl("slider-val")}>{sizeScale}%</span>
+                    </div>
+                    <input
+                        type="range"
+                        className={cl("range")}
+                        min={50}
+                        max={180}
+                        step={5}
+                        value={sizeScale}
+                        onChange={e => {
+                            settings.store.sizeScale = Number(e.target.value);
+                        }}
+                    />
+                </div>
+
+                <div className={cl("slider-row")}>
+                    <div className={cl("slider-head")}>
+                        <span>{t("Brightness", "Parlaklık", lang)}</span>
+                        <span className={cl("slider-val")}>{intensity}%</span>
+                    </div>
+                    <input
+                        type="range"
+                        className={cl("range")}
+                        min={20}
+                        max={100}
+                        step={5}
+                        value={intensity}
+                        onChange={e => {
+                            settings.store.intensity = Number(e.target.value);
+                        }}
+                    />
+                </div>
+
+                <div className={cl("slider-row")}>
+                    <div className={cl("slider-head")}>
+                        <span>{t("Sensitivity", "Hassasiyet", lang)}</span>
+                        <span className={cl("slider-val")}>{sensitivity.toFixed(1)}x</span>
+                    </div>
+                    <input
+                        type="range"
+                        className={cl("range")}
+                        min={0.5}
+                        max={2.5}
+                        step={0.1}
+                        value={sensitivity}
+                        onChange={e => {
+                            settings.store.sensitivity = Number(e.target.value);
+                        }}
+                    />
+                </div>
+            </div>
+
+            <div className={cl("pop-section")}>
+                <div className={cl("pop-label")}>
+                    {t("Active Surfaces", "Görünüm Alanları", lang)}
+                </div>
+                <div className={cl("surface-grid")}>
+                    <button
+                        type="button"
+                        className={classes(cl("surface-chip"), state.showEdgeGlow && cl("selected"))}
+                        onClick={() => {
+                            settings.store.showEdgeGlow = !state.showEdgeGlow;
+                        }}
+                        aria-pressed={Boolean(state.showEdgeGlow)}
+                    >
+                        {t("Edges", "Kenarlar", lang)}
+                    </button>
+                    <button
+                        type="button"
+                        className={classes(cl("surface-chip"), state.showDockWaves && cl("selected"))}
+                        onClick={() => {
+                            settings.store.showDockWaves = !state.showDockWaves;
+                        }}
+                        aria-pressed={Boolean(state.showDockWaves)}
+                    >
+                        {t("Dock", "Alt Dock", lang)}
+                    </button>
+                    <button
+                        type="button"
+                        className={classes(cl("surface-chip"), state.showPlayerBars && cl("selected"))}
+                        onClick={() => {
+                            settings.store.showPlayerBars = !state.showPlayerBars;
+                        }}
+                        aria-pressed={Boolean(state.showPlayerBars)}
+                    >
+                        {t("Music", "Müzik", lang)}
+                    </button>
+                    <button
+                        type="button"
+                        className={classes(cl("surface-chip"), state.syncAuroraShader && cl("selected"))}
+                        onClick={() => {
+                            settings.store.syncAuroraShader = !state.syncAuroraShader;
+                        }}
+                        aria-pressed={Boolean(state.syncAuroraShader)}
+                    >
+                        {t("Aurora", "Aurora", lang)}
+                    </button>
+                </div>
+            </div>
+        </div>,
+        document.body
+    );
+}
+
 function AudioVisualizerHeaderButton() {
     const lang = useEwogLanguage();
     const { active } = settings.use(["active"]);
+    const buttonRef = useRef<HTMLDivElement>(null);
+    const [open, setOpen] = useState(false);
+    const [coords, setCoords] = useState<PopoverCoords>({ top: 44, left: 16 });
+
+    const computeCoords = (el: HTMLElement | null): PopoverCoords => {
+        if (!el) return { top: 44, left: Math.max(12, window.innerWidth - POPOVER_WIDTH - 12) };
+        const rect = el.getBoundingClientRect();
+        const rawLeft = rect.right - POPOVER_WIDTH;
+        const clampedLeft = Math.max(12, Math.min(window.innerWidth - POPOVER_WIDTH - 12, rawLeft));
+        const clampedTop = Math.max(36, Math.min(window.innerHeight - 360, rect.bottom + 8));
+        return { top: Math.round(clampedTop), left: Math.round(clampedLeft) };
+    };
+
+    const handleClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+        if (e.shiftKey) {
+            settings.store.active = !settings.store.active;
+            return;
+        }
+        if (!open) {
+            setCoords(computeCoords(e.currentTarget));
+        }
+        setOpen(prev => !prev);
+    };
 
     const tooltip = active
-        ? t("AudioVisualizer: On (Click to pause)", "Ses Görselleştirici: Açık (Duraklatmak için tıkla)", lang)
-        : t("AudioVisualizer: Off (Click to enable)", "Ses Görselleştirici: Kapalı (Açmak için tıkla)", lang);
+        ? t(
+            "AudioVisualizer: On (Click to customize • Shift+Click to pause)",
+            "Ses Görselleştirici: Açık (Özelleştir • Shift+Tık duraklat)",
+            lang
+        )
+        : t(
+            "AudioVisualizer: Off (Click to customize • Shift+Click to enable)",
+            "Ses Görselleştirici: Kapalı (Özelleştir • Shift+Tık aç)",
+            lang
+        );
 
     return (
-        <HeaderBarButton
-            icon={HeaderButtonIcon}
-            tooltip={tooltip}
-            aria-label={tooltip}
-            selected={active}
-            className={classes(cl("header-btn"), active && cl("on"))}
-            onClick={() => {
-                settings.store.active = !settings.store.active;
-            }}
-        />
+        <>
+            <HeaderBarButton
+                ref={buttonRef}
+                icon={HeaderButtonIcon}
+                tooltip={open ? null : tooltip}
+                aria-label={tooltip}
+                selected={open || active}
+                className={classes(cl("header-btn"), active && cl("on"), open && cl("pop-open"))}
+                onClick={handleClick}
+            />
+            {open && (
+                <ErrorBoundary noop>
+                    <AudioVisualizerPopover
+                        anchorRef={buttonRef}
+                        coords={coords}
+                        onClose={() => setOpen(false)}
+                    />
+                </ErrorBoundary>
+            )}
+        </>
     );
 }
 
@@ -170,6 +626,9 @@ function AudioVisualizerRoot() {
         "captureMode",
         "visualStyle",
         "colorMode",
+        "customColorPrimary",
+        "customColorSecondary",
+        "sizeScale",
         "sensitivity",
         "intensity",
         "showEdgeGlow",
@@ -186,6 +645,9 @@ function AudioVisualizerRoot() {
                 captureMode: normalizeCaptureMode(state.captureMode),
                 visualStyle: normalizeVisualStyle(state.visualStyle),
                 colorMode: normalizeColorMode(state.colorMode),
+                customColorPrimary: normalizeHexColor(state.customColorPrimary, DEFAULT_CUSTOM_PRIMARY),
+                customColorSecondary: normalizeHexColor(state.customColorSecondary, DEFAULT_CUSTOM_SECONDARY),
+                sizeScale: typeof state.sizeScale === "number" ? state.sizeScale : 85,
                 sensitivity: typeof state.sensitivity === "number" ? state.sensitivity : 1.2,
                 intensity: typeof state.intensity === "number" ? state.intensity : 65,
                 showEdgeGlow: Boolean(state.showEdgeGlow),
@@ -200,7 +662,7 @@ function AudioVisualizerRoot() {
 
 export default definePlugin({
     name: "AudioVisualizer",
-    description: "Cross-platform real-time audio spectrum visualizer with window edge waves, Server Dock glow, MusicControls spectrum bars, and WebGL Aurora shader sync.",
+    description: "Cross-platform real-time audio spectrum visualizer with compact Wave, Pixel LED, Bars, Pulse, and Ambient styles, custom color palettes, and live quick customization.",
     authors: [EwogDevs.OWog],
     tags: ["Media", "Appearance"],
     dependencies: ["HeaderBarAPI"],

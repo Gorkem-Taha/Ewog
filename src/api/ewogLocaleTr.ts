@@ -1134,22 +1134,40 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
                 }
             },
             visualStyle: {
-                name: "Görsel Stil",
-                description: "Uygulama kenarları ve dock için dalga görünümünü seç.",
+                name: "Animasyon Stili",
+                description: "Uygulama kenarları, alt dock ve müzik kartı için animasyon stilini seç.",
                 options: {
-                    wave: "Akıcı Neon Dalga + Kenar Işığı (Önerilen)",
-                    bars: "Frekans Çubukları (Equalizer)",
+                    wave: "Akıcı Neon Dalga + Kenar Işığı",
+                    pixel: "Piksel LED Blokları + Tepe Noktaları",
+                    bars: "İnce Frekans Çubukları (Equalizer)",
+                    pulse: "Neon Kenar Nabzı + Kıvılcımlar",
                     ambient: "Yumuşak AmbiLight Kenar Parıltısı"
                 }
             },
             colorMode: {
-                name: "Renk Modu",
-                description: "Dalgaların hangi renk paletini kullanacağını seç.",
+                name: "Renk Paleti",
+                description: "Animasyonlarda kullanılacak renk paletini seç (veya Özel Renkler ile kendi renklerini belirle).",
                 options: {
-                    theme: "Tema / Bukalemun Rengine Uyumlu (Önerilen)",
+                    theme: "Tema / Bukalemun Rengine Uyumlu",
+                    custom: "Özel Renkler (Renk 1 → Renk 2)",
                     aurora: "Aurora Gradyanı (Mor → Camgöbeği → Pembe)",
+                    cyber: "Siber Neon (Kırmızı → Mor → Camgöbeği)",
+                    ember: "Kor Alevi (Altın → Turuncu → Kırmızı)",
+                    matrix: "Matrix Yeşili (Neon Yeşil → Turkuaz)",
                     rainbow: "Dinamik Gökkuşağı Spektrumu"
                 }
+            },
+            customColorPrimary: {
+                name: "Özel Birincil Renk (Hex)",
+                description: "Renk Paleti 'Özel Renkler' seçiliyken kullanılacak başlangıç rengi (ör. #a855f7)."
+            },
+            customColorSecondary: {
+                name: "Özel İkincil Renk (Hex)",
+                description: "Renk Paleti 'Özel Renkler' seçiliyken kullanılacak bitiş rengi (ör. #38bdf8)."
+            },
+            sizeScale: {
+                name: "Boyut ve Kalınlık (%)",
+                description: "Dalga, piksel ve kenar parıltısı genişliğini kompakt veya daha belirgin yap."
             },
             sensitivity: {
                 name: "Ses Hassasiyeti",
