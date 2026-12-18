@@ -2,10 +2,10 @@ import { type EwogLanguage, t } from "@api/EwogI18n";
 import { isPluginEnabled } from "@api/PluginManager";
 import { ROUTE as REPORTS_ROUTE } from "@userplugins/reportsHub/store";
 import { isBroadcastActive, toggleStreamPrivacy } from "@userplugins/streamPrivacy";
+import { openQuickSwitcher } from "@utils/discord";
 import {
     ChannelActions,
     ChannelStore,
-    FluxDispatcher,
     MediaEngineStore,
     NavigationRouter,
     RTCConnectionStore,
@@ -345,7 +345,7 @@ export function executeKeybindAction(actionId: KeybindActionId, showFeedback: bo
             break;
         }
         case "openQuickSwitcher": {
-            FluxDispatcher.dispatch({ type: "QUICKSWITCHER_SHOW" });
+            openQuickSwitcher();
             break;
         }
     }

@@ -75,9 +75,21 @@ export function getEventLabel(kind: VoiceEventKind, lang?: EwogLanguage): string
 export const STORAGE_KEY = "ESesGunlugu_threads_v1";
 export const MAX_CHANNELS = 50;
 export const DEFAULT_MAX_PER_CHANNEL = 250;
+export const DEFAULT_RETENTION_DAYS = 7;
 export const TROLL_WINDOW_MS = 60_000;
+const DAY_MS = 86_400_000;
 const MAX_PRESENCE_TRACKED = 500;
 const SAVE_DEBOUNCE_MS = 1500;
+
+let activeRetentionDays = DEFAULT_RETENTION_DAYS;
+
+export function setRetentionDays(days: number) {
+    activeRetentionDays = Number.isFinite(days) && days >= 0 ? days : DEFAULT_RETENTION_DAYS;
+}
+
+export function getRetentionDays(): number {
+    return activeRetentionDays;
+}
 
 const logger = new Logger("VoiceActivityLog");
 
@@ -211,6 +223,49 @@ export function resetTrollTracker() {
     recentPresenceHits.clear();
 }
 
+function pruneExpiredThreads(
+    threads: Record<string, VoiceChannelThread>,
+    retentionDays = activeRetentionDays,
+    now = Date.now()
+): { threads: Record<string, VoiceChannelThread>; changed: boolean; } {
+    if (retentionDays <= 0) {
+        return { threads: pruneChannels(threads), changed: false };
+    }
+    const cutoff = now - retentionDays * DAY_MS;
+    const next: Record<string, VoiceChannelThread> = {};
+    let changed = false;
+
+    for (const [channelId, thread] of Object.entries(threads)) {
+        const kept = thread.events.filter(ev => ev.time >= cutoff);
+        if (kept.length !== thread.events.length) changed = true;
+        if (kept.length === 0) {
+            changed = true;
+            continue;
+        }
+        const last = kept[kept.length - 1];
+        next[channelId] = kept.length === thread.events.length
+            ? thread
+            : {
+                ...thread,
+                lastTime: last.time,
+                trollCount: kept.reduce((sum, ev) => sum + (ev.troll ? 1 : 0), 0),
+                events: kept
+            };
+    }
+
+    return { threads: pruneChannels(next), changed };
+}
+
+export function pruneOldVoiceLogs(retentionDays = activeRetentionDays): boolean {
+    setRetentionDays(retentionDays);
+    const current = useVoiceLog.getState().threads;
+    const { threads, changed } = pruneExpiredThreads(current, retentionDays);
+    if (!changed) return false;
+    useVoiceLog.setState({ threads });
+    scheduleSave();
+    return true;
+}
+
 function pruneChannels(threads: Record<string, VoiceChannelThread>): Record<string, VoiceChannelThread> {
     const entries = Object.values(threads);
     if (entries.length <= MAX_CHANNELS) return threads;
@@ -324,10 +379,12 @@ export function loadVoiceLogs(): Promise<void> {
                 };
             }
 
+            const { threads: pruned, changed } = pruneExpiredThreads(merged, activeRetentionDays);
             useVoiceLog.setState({
-                threads: pruneChannels(merged),
+                threads: pruned,
                 loaded: true
             });
+            if (changed) scheduleSave();
         })
         .catch(error => {
             logger.warn("Failed to load voice activity log.", error);
@@ -385,11 +442,13 @@ export function appendVoiceEvent(input: AppendVoiceEventInput, options?: AppendV
 
     const prevThreads = useVoiceLog.getState().threads;
     const existing = prevThreads[event.channelId];
-    const nextEvents = existing ? [...existing.events, event] : [event];
+    const cutoff = activeRetentionDays > 0 ? event.time - activeRetentionDays * DAY_MS : 0;
+    const existingKept = existing
+        ? (cutoff > 0 ? existing.events.filter(ev => ev.time >= cutoff) : existing.events)
+        : [];
+    const nextEvents = [...existingKept, event];
     const trimmedEvents = nextEvents.length > maxPerChannel ? nextEvents.slice(-maxPerChannel) : nextEvents;
-    const trollCount = trimmedEvents.length === nextEvents.length
-        ? (existing?.trollCount ?? 0) + (event.troll ? 1 : 0)
-        : trimmedEvents.reduce((sum, ev) => sum + (ev.troll ? 1 : 0), 0);
+    const trollCount = trimmedEvents.reduce((sum, ev) => sum + (ev.troll ? 1 : 0), 0);
 
     const nextThread: VoiceChannelThread = {
         channelId: event.channelId,

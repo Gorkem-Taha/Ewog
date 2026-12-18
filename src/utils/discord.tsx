@@ -1,5 +1,6 @@
 import type { MessageObject } from "@api/MessageEvents";
 import type { BasicGuild, Channel, CloudUpload, ConfirmModalProps, Guild, GuildFeatures, GuildProfile, MediaModalItem, MediaModalProps, Message, User } from "@ewog/discord-types";
+import { find, findByCode } from "@webpack";
 import { ChannelActionCreators, ChannelStore, ComponentDispatch, ConfirmModal, Constants, FluxDispatcher, GuildStore, i18n, InviteActions, MessageActions, openMediaModal, openModal, openUserProfileModal, RestAPI, SelectedChannelStore, SelectedGuildStore, showToast, UserProfileStore, UserSettingsActionCreators, UserUtils } from "@webpack/common";
 import { Except } from "type-fest";
 
@@ -254,4 +255,77 @@ export async function confirmAction({ variant, confirmText, title, cancelText, s
             );
         });
     });
+}
+
+let cachedQuickSwitcherOpener: (() => void) | null | undefined;
+
+function resolveQuickSwitcherOpener(): (() => void) | null {
+    if (cachedQuickSwitcherOpener !== undefined) return cachedQuickSwitcherOpener;
+    try {
+        const mod = find(m =>
+            m &&
+            typeof m === "object" &&
+            typeof m.show === "function" &&
+            typeof m.hide === "function" &&
+            String(m.show).includes("QUICKSWITCHER_SHOW")
+        ) as { show?: (query?: string) => void; } | undefined;
+        if (mod?.show) {
+            cachedQuickSwitcherOpener = () => mod.show!("");
+            return cachedQuickSwitcherOpener;
+        }
+
+        const fn = findByCode('"QUICKSWITCHER_SHOW"', "openModal") as ((query?: string) => void) | { show?: (query?: string) => void; default?: (query?: string) => void; } | undefined;
+        if (typeof fn === "function") {
+            cachedQuickSwitcherOpener = () => fn("");
+            return cachedQuickSwitcherOpener;
+        }
+        if (fn && typeof fn.show === "function") {
+            cachedQuickSwitcherOpener = () => fn.show!("");
+            return cachedQuickSwitcherOpener;
+        }
+        if (fn && typeof fn.default === "function") {
+            cachedQuickSwitcherOpener = () => fn.default!("");
+            return cachedQuickSwitcherOpener;
+        }
+    } catch {
+        // Fall through to native DOM / keyboard / Flux fallback
+    }
+    cachedQuickSwitcherOpener = null;
+    return null;
+}
+
+/**
+ * Opens Discord's native Quick Switcher (Ctrl+K / Cmd+K) reliably across Discord client versions.
+ */
+export function openQuickSwitcher() {
+    const opener = resolveQuickSwitcherOpener();
+    if (opener) {
+        try {
+            opener();
+            return;
+        } catch {
+            // Fall through to fallbacks below
+        }
+    }
+
+    const searchBtn = document.querySelector<HTMLButtonElement>('button[class*="searchBarComponent_"]');
+    if (searchBtn) {
+        searchBtn.click();
+        return;
+    }
+
+    const isMac = navigator.platform.toUpperCase().includes("MAC");
+    const evt = new KeyboardEvent("keydown", {
+        key: "k",
+        code: "KeyK",
+        keyCode: 75,
+        which: 75,
+        ctrlKey: !isMac,
+        metaKey: isMac,
+        bubbles: true,
+        cancelable: true
+    });
+    document.dispatchEvent(evt);
+    window.dispatchEvent(evt);
+    FluxDispatcher.dispatch({ type: "QUICKSWITCHER_SHOW", query: "", queryMode: null });
 }

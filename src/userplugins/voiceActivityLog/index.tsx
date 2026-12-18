@@ -41,8 +41,10 @@ import {
     formatEventAsText,
     loadVoiceLogs,
     matchesEventFilter,
+    pruneOldVoiceLogs,
     resetLoadState,
     resetTrollTracker,
+    setRetentionDays,
     useVoiceLog,
     type VoiceEventKind,
     type VoiceFilterKind,
@@ -91,10 +93,32 @@ const settings = definePluginSettings({
         type: OptionType.BOOLEAN,
         description: "Show the live 'Voice Log' button in the top bar while in voice.",
         default: true
+    },
+    retentionDays: {
+        type: OptionType.SELECT,
+        description: "Automatically remove voice log entries older than this duration so old days/months do not pile up.",
+        options: [
+            { label: "1 day", value: 1 },
+            { label: "3 days", value: 3 },
+            { label: "7 days (Recommended)", value: 7, default: true },
+            { label: "30 days", value: 30 },
+            { label: "Keep forever (manual clear)", value: 0 }
+        ],
+        onChange: value => {
+            pruneOldVoiceLogs(typeof value === "number" ? value : 7);
+        }
+    },
+    drawerDefaultScope: {
+        type: OptionType.SELECT,
+        description: "Default time range shown in the live top-bar Voice Log drawer.",
+        options: [
+            { label: "Current voice session only (Recommended)", value: "session", default: true },
+            { label: "All saved history for this channel", value: "all" }
+        ]
     }
 });
 
-const SHOW_TOP_LEFT_KEYS: ["showTopLeftButton"] = ["showTopLeftButton"];
+const HEADER_BTN_KEYS: ["showTopLeftButton", "drawerDefaultScope"] = ["showTopLeftButton", "drawerDefaultScope"];
 const EMPTY_EVENTS: VoiceLogEvent[] = [];
 const DRAWER_WIDTH = 520;
 const VIEWPORT_MARGIN = 12;
@@ -340,18 +364,23 @@ function VoiceLogIcon({ width = 18, height = 18 }: { width?: number; height?: nu
     );
 }
 
+type DrawerScope = "session" | "all";
+
 interface VoiceLogDrawerProps {
     channelName: string;
     guildName: string;
     totalVisibleCount: number;
+    allHistoryCount: number;
     trollCount: number;
     visibleEvents: VoiceLogEvent[];
     query: string;
     filter: VoiceFilterKind;
+    scope: DrawerScope;
     anchorRect: DOMRect | null;
     buttonRef: RefObject<HTMLButtonElement | null>;
     onQueryChange: (value: string) => void;
     onFilterChange: (filter: VoiceFilterKind) => void;
+    onScopeChange: (scope: DrawerScope) => void;
     onCopy: () => void;
     onOpenReports: () => void;
     onClear: () => void;
@@ -362,14 +391,17 @@ const VoiceLogDrawer = ErrorBoundary.wrap(({
     channelName,
     guildName,
     totalVisibleCount,
+    allHistoryCount,
     trollCount,
     visibleEvents,
     query,
     filter,
+    scope,
     anchorRect,
     buttonRef,
     onQueryChange,
     onFilterChange,
+    onScopeChange,
     onCopy,
     onOpenReports,
     onClear,
@@ -506,6 +538,20 @@ const VoiceLogDrawer = ErrorBoundary.wrap(({
                 />
 
                 <div className={cl("chips")} role="tablist" aria-label={t("Live log filter", "Canlı günlük filtresi", lang)}>
+                    <button
+                        type="button"
+                        className={cl("chip", scope === "session" && "chip-active")}
+                        onClick={() => onScopeChange(scope === "session" ? "all" : "session")}
+                        title={
+                            scope === "session"
+                                ? t("Showing only events from this voice session. Click to view previous days.", "Yalnızca bu ses oturumundaki hareketler gösteriliyor. Önceki günleri görmek için tıkla.", lang)
+                                : t("Showing all saved days for this channel. Click to show only this session.", "Bu kanalın kayıtlı tüm günleri gösteriliyor. Yalnızca bu oturum için tıkla.", lang)
+                        }
+                    >
+                        {scope === "session"
+                            ? t("This Session", "Bu Oturum", lang)
+                            : t(`All Saved (${allHistoryCount})`, `Tüm Kayıtlar (${allHistoryCount})`, lang)}
+                    </button>
                     {FILTER_CHIPS.map(chip => {
                         const active = filter === chip.id;
                         const isTrollChip = chip.id === "troll";
@@ -550,7 +596,7 @@ const VoiceLogDrawer = ErrorBoundary.wrap(({
 
 function VoiceLogHeaderButtonInner() {
     const lang = useEwogLanguage();
-    const { showTopLeftButton } = settings.use(SHOW_TOP_LEFT_KEYS);
+    const { showTopLeftButton, drawerDefaultScope } = settings.use(HEADER_BTN_KEYS);
     const concealKey = useConcealKey();
     const locked = useLock(s => s.hasPin && s.locked);
 
@@ -569,11 +615,20 @@ function VoiceLogHeaderButtonInner() {
     const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState<VoiceFilterKind>("all");
+    const [scope, setScope] = useState<DrawerScope>(drawerDefaultScope === "all" ? "all" : "session");
+    const [sessionStartAt, setSessionStartAt] = useState<number>(() => myJoinedAt || Date.now());
 
     const buttonRef = useRef<HTMLButtonElement | null>(null);
 
     const [channelId, rawGuildId, channelName, guildName] = voiceInfoKey ? voiceInfoKey.split("\0") : ["", "", "", ""];
     const guildId = rawGuildId || undefined;
+
+    // Reset session timestamp & scope whenever you join or switch to a voice channel
+    useEffect(() => {
+        if (!channelId) return;
+        setSessionStartAt(myJoinedAt > 0 ? myJoinedAt : Date.now());
+        setScope(drawerDefaultScope === "all" ? "all" : "session");
+    }, [channelId, drawerDefaultScope]);
 
     const thread = useVoiceLog(s => (channelId ? s.threads[channelId] : undefined));
 
@@ -590,24 +645,30 @@ function VoiceLogHeaderButtonInner() {
         if (!isBtnVisible) setOpen(false);
     }, [isBtnVisible]);
 
-    const visibleEvents = useMemo(() => {
+    const allVisibleEvents = useMemo(() => {
         void concealKey;
         const events = thread?.events ?? EMPTY_EVENTS;
         if (events.length === 0) return EMPTY_EVENTS;
-        return events.filter(ev => !isHiddenUser(ev.userId) && matchesEventFilter(ev, filter, query));
-    }, [thread, filter, query, concealKey]);
-
-    const totalVisibleCount = useMemo(() => {
-        void concealKey;
-        const events = thread?.events ?? EMPTY_EVENTS;
-        let count = 0;
-        for (const ev of events) {
-            if (!isHiddenUser(ev.userId)) count++;
-        }
-        return count;
+        return events.filter(ev => !isHiddenUser(ev.userId));
     }, [thread, concealKey]);
 
-    const trollCount = thread?.trollCount ?? 0;
+    const scopedEvents = useMemo(() => {
+        if (scope !== "session") return allVisibleEvents;
+        const cutoff = sessionStartAt - 2_000;
+        return allVisibleEvents.filter(ev => ev.time >= cutoff);
+    }, [allVisibleEvents, scope, sessionStartAt]);
+
+    const visibleEvents = useMemo(() => {
+        if (scopedEvents.length === 0) return EMPTY_EVENTS;
+        return scopedEvents.filter(ev => matchesEventFilter(ev, filter, query));
+    }, [scopedEvents, filter, query]);
+
+    const totalVisibleCount = scopedEvents.length;
+    const allHistoryCount = allVisibleEvents.length;
+    const trollCount = useMemo(
+        () => scopedEvents.reduce((sum, ev) => sum + (ev.troll ? 1 : 0), 0),
+        [scopedEvents]
+    );
 
     const handleToggle = useCallback((event: ReactMouseEvent<HTMLButtonElement>) => {
         event.preventDefault();
@@ -707,14 +768,17 @@ function VoiceLogHeaderButtonInner() {
                     channelName={channelName}
                     guildName={guildName}
                     totalVisibleCount={totalVisibleCount}
+                    allHistoryCount={allHistoryCount}
                     trollCount={trollCount}
                     visibleEvents={visibleEvents}
                     query={query}
                     filter={filter}
+                    scope={scope}
                     anchorRect={anchorRect}
                     buttonRef={buttonRef}
                     onQueryChange={setQuery}
                     onFilterChange={setFilter}
+                    onScopeChange={setScope}
                     onCopy={handleCopy}
                     onOpenReports={handleOpenReports}
                     onClear={handleClear}
@@ -768,7 +832,10 @@ export default definePlugin({
     },
 
     start() {
-        void loadVoiceLogs();
+        setRetentionDays(typeof settings.store.retentionDays === "number" ? settings.store.retentionDays : 7);
+        void loadVoiceLogs().then(() => {
+            pruneOldVoiceLogs(typeof settings.store.retentionDays === "number" ? settings.store.retentionDays : 7);
+        });
         seedFromVoiceStateStore();
     },
 

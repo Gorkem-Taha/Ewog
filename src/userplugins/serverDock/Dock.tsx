@@ -6,7 +6,7 @@ import { isHiddenChannel, isHiddenGuild, isHiddenUser, settings as lockSettings,
 import { isUnread, ROUTE as INBOX_ROUTE, useInbox } from "@userplugins/reportsHub/store";
 import { useBroadcastActive } from "@userplugins/streamPrivacy";
 import { classNameFactory } from "@utils/css";
-import { copyWithToast } from "@utils/discord";
+import { copyWithToast, openQuickSwitcher } from "@utils/discord";
 import { filters, find } from "@webpack";
 import {
     ActiveJoinedThreadsStore,
@@ -1553,7 +1553,7 @@ function DockInner() {
                         aria-label={t("Quick Switcher (Ctrl+K)", "Hızlı geçiş (Ctrl+K)", lang)}
                         onClick={() => {
                             setOpenFolder(null);
-                            FluxDispatcher.dispatch({ type: "QUICKSWITCHER_SHOW" });
+                            openQuickSwitcher();
                         }}
                         onMouseEnter={event => showLabel("switcher", t("Quick Switcher · Ctrl+K", "Hızlı geçiş · Ctrl+K", lang), event.currentTarget)}
                         onFocus={event => showLabel("switcher", t("Quick Switcher · Ctrl+K", "Hızlı geçiş · Ctrl+K", lang), event.currentTarget)}

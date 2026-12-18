@@ -742,7 +742,26 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
                     5: "5 hareket"
                 }
             },
-            showTopLeftButton: { description: "Sesteyken sol üstte canlı 'Ses Günlüğü' butonunu göster." }
+            showTopLeftButton: { description: "Sesteyken üst çubukta canlı 'Ses Günlüğü' butonunu göster." },
+            retentionDays: {
+                name: "Otomatik Eski Kayıt Temizliği",
+                description: "Önceki günler/aylar birikmesin diye bu süreden eski ses günlüğü kayıtlarını otomatik siler.",
+                options: {
+                    1: "1 gün",
+                    3: "3 gün",
+                    7: "7 gün (Önerilen)",
+                    30: "30 gün",
+                    0: "Hiç silme (elle temizle)"
+                }
+            },
+            drawerDefaultScope: {
+                name: "Canlı Panel Varsayılan Görünümü",
+                description: "Sesteyken açılan canlı Ses Günlüğü panelinde varsayılan olarak hangi zaman aralığı gösterilsin?",
+                options: {
+                    session: "Yalnızca bu ses oturumu (Önerilen)",
+                    all: "Bu kanalın tüm kayıtlı günleri"
+                }
+            }
         }
     },
     VoiceFriendsTracker: {

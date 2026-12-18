@@ -10,14 +10,13 @@ import { isUnread, ROUTE as INBOX_ROUTE, useInbox } from "@userplugins/reportsHu
 import { RELATION_COLORS, relationOf, relationshipColorsEnabled } from "@userplugins/usernameDisplay";
 import { shouldShowVoiceInDmList, UserVoiceBadge } from "@userplugins/voiceIndicators";
 import { classNameFactory } from "@utils/css";
-import { copyWithToast, openUserProfile } from "@utils/discord";
+import { copyWithToast, openQuickSwitcher, openUserProfile } from "@utils/discord";
 import { filters, find, findAll } from "@webpack";
 import {
     ChannelActionCreators,
     ChannelActions,
     ChannelStore,
     ContextMenuApi,
-    FluxDispatcher,
     IconUtils,
     Menu,
     MessageRequestStore,
@@ -653,7 +652,7 @@ function DmSidebarInner() {
                         className={cl("new-btn")}
                         title={t("Start quick chat (Ctrl+K)", "Hızlı sohbet başlat (Ctrl+K)", lang)}
                         aria-label={t("Start quick chat", "Hızlı sohbet başlat", lang)}
-                        onClick={() => FluxDispatcher.dispatch({ type: "QUICKSWITCHER_SHOW" })}
+                        onClick={() => openQuickSwitcher()}
                     >
                         +
                     </button>
