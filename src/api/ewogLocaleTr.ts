@@ -1191,6 +1191,15 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
                 name: "Parlaklık ve Opaklık (%)",
                 description: "Kenar ışığı ve dalgaların görünürlük yoğunluğu."
             },
+            frameRate: {
+                name: "Kare Hızı (FPS)",
+                description: "Hedef animasyon kare hızı. Düşük FPS işlemci ve GPU kullanımını daha da azaltır.",
+                options: {
+                    20: "20 FPS (Eko)",
+                    24: "24 FPS (Dengeli)",
+                    30: "30 FPS (Akıcı)"
+                }
+            },
             showEdgeGlow: {
                 name: "Uygulama Kenarlarında Göster",
                 description: "Discord penceresinin kenarlarında müziğe duyarlı dalga ve kenar parıltısı göster."
@@ -1210,6 +1219,16 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
             pauseInGames: {
                 name: "Oyunda / LiteMode'da Otomatik Duraklat",
                 description: "Bir oyun çalışırken veya LiteMode aktifken ses yakalamayı ve animasyonları %0 yük için duraklat."
+            }
+        }
+    },
+    CustomRPC: {
+        name: "Özel Zengin Durum (Custom RPC)",
+        description: "Profilinde İzliyor, Oynuyor, Dinliyor, Yayın Yapıyor veya Yarışıyor türünde özel aktivite; dev geçmiş saat sayacı, harici görsel URL'si, özel butonlar, hazır şablonlar ve canlı önizleme ile zengin durum ayarla.",
+        settings: {
+            studio: {
+                name: "Özel Zengin Durum Stüdyosu",
+                description: "Canlı önizleme, tek tıkla dev sayaç şablonları ve kayıtlı profillerle özel durumunu düzenle."
             }
         }
     }
