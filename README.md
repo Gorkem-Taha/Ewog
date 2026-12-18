@@ -11,7 +11,7 @@ Ewog is a Discord desktop client mod for Windows 10/11 and Linux, built on the E
 
 - **Interface:** moves the server list into a bottom dock, redesigns the DM list, header, composer, and member list, and adds theme palettes and custom backgrounds.
 - **Reports:** `ReportsHub` can collect mentions, role changes, moderation events, voice logs, bookmarks, and statistics on one page, stored on your computer. Some of these reports are off by default.
-- **Voice and media:** synced lyrics, screen recording, per-user volume memory, connection diagnostics, and a voice limiter with EQ.
+- **Voice and media:** real-time audio wave visualizer (app edges, bottom dock, player card, and Aurora bass sync), custom global/in-app keybinds (`QuickKeybinds`), synced lyrics with optional speech Auto-Ducking, screen recording, per-user volume memory, connection diagnostics, and a voice limiter with EQ.
 - **Privacy:** PIN lock, stream blur, metadata stripping, outgoing message checks, encrypted backups, and optional encrypted DMs.
 - **Performance:** pauses background work when Discord is not focused, limits caches, and offers a reduced-effects mode for games and slower computers.
 
@@ -103,7 +103,7 @@ All 88 plugins live in `src/userplugins/` and can be turned on, off, or configur
 | **MusicControls** | On | Adds a music player for Spotify and system media sessions, with playlists, synced lyrics from LRCLIB, and optional speech Auto-Ducking. |
 | **AudioVisualizer** | On | Real-time FFT audio waves and reactive edge glow along the app borders, bottom Server Dock, MusicControls card, and WebGL Aurora shader (auto-pauses when hidden or gaming). |
 | **QuickKeybinds** | On | Assigns custom global (in-game) or in-app keyboard shortcuts for self-mute, deafen, camera toggle, voice disconnect, Push-to-Talk, Krisp, Stream Privacy, and Ewog panels. |
-| **VoiceActivityLog** | On | Logs joins, leaves, moves, mutes, cameras, and streams per channel, and flags rapid join/leave behavior. |
+| **VoiceActivityLog** | On | Logs joins, leaves, moves, mutes, cameras, and streams per channel with automatic old-log pruning, a session-scoped live drawer, and rapid join/leave flags. |
 | **ScreenRecorder** | On | Takes screenshots with `Alt+Shift+S` and records `.webm` video with `Alt+Shift+R`, with separate microphone and system audio options. |
 | **VoiceIndicators** | On | Shows who is in voice across chat, member lists, DMs, and profiles. Clicking opens the channel without joining. |
 | **VoiceFriendsTracker** | On | Shows friends currently in voice, grouped by server and channel. |
@@ -285,8 +285,9 @@ Güncellemek için `--update`, kaldırıp orijinal Discord'a dönmek için `--un
 
 ### Öne çıkanlar
 
-- **Arayüz:** `ServerDock` sunucu listesini alta taşır, `DirectMessageUI` özel mesaj listesini yeniler, `CustomBackground` ise Aurora efektini, masaüstü duvar kâğıdını veya kendi dosyanı arka plan yapar.
-- **Raporlar:** `ReportsHub`; bahsetmeleri, rol değişikliklerini, moderasyon olaylarını, ses kanalı günlüklerini ve yer imlerini tek sayfada toplayabilir; bu raporların bazıları varsayılan olarak kapalıdır. Discord Veri Laboratuvarı da buradan açılır.
+- **Arayüz:** `ServerDock` sunucu listesini alta taşır, `DirectMessageUI` özel mesaj listesini yeniler, `CustomBackground` ise Aurora efektini, masaüstü duvar kâğıdını veya kendi dosyanı arka plan yapar; `AudioVisualizer` çalan sese göre uygulama kenarlarında, alt dock'ta, müzik kartında ve Aurora arka planında canlı dalgalar oluşturur.
+- **Ses, medya ve kısayollar:** `QuickKeybinds` ile susturma, sağırlaştırma, kamera, sesten çıkma ve Ewog araçları için global (oyun içi) veya uygulama içi kısayollar atanır; `MusicControls` Spotify/sistem oynatıcılarına canlı şarkı sözü ve konuşurken müziği otomatik kısma (Auto-Duck) ekler.
+- **Raporlar ve tanı:** `ReportsHub`; bahsetmeleri, rol değişikliklerini, moderasyon olaylarını, ses kanalı günlüklerini, yer imlerini ve **Ewog Doktoru** canlı tanı merkezini tek sayfada toplar; açılışta biriken raporlar tek özet bildirimde birleştirilir. Discord Veri Laboratuvarı da buradan açılır.
 - **Günlük kullanım (`ClientBoost`):**
   - Ses kanalına yanlışlıkla girmemen için onay ister.
   - Özel mesaj aramasında tek başına kaldığında Discord'un aramayı birkaç dakika sonra kapatmasını önler.
