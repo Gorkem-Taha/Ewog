@@ -173,6 +173,14 @@ function clamp01(value: number): number {
     return value;
 }
 
+function sampleSpectrum(arr: Float32Array, normPos: number): number {
+    const pos = clamp01(normPos) * (BAND_COUNT - 1);
+    const lo = Math.floor(pos);
+    const hi = lo + 1 < BAND_COUNT ? lo + 1 : lo;
+    const frac = pos - lo;
+    return arr[lo] + (arr[hi] - arr[lo]) * frac;
+}
+
 function lerp(a: number, b: number, t: number): number {
     return a + (b - a) * t;
 }
@@ -1047,33 +1055,39 @@ function drawEdgeGlow(
     }
 
     if (style === "pixel") {
-        // Retro LED Pixel Blocks + Falling Peak-Hold Pixel Caps along left & right edges
-        const padY = vh * 0.11;
-        const usableH = vh - padY * 2;
-        const rowSlot = usableH / BAND_COUNT;
-        const cellH = Math.max(2, Math.min(5, Math.floor(rowSlot * 0.44)));
-        const cellW = Math.max(3, Math.round(3.5 * Math.max(0.7, Math.min(1.45, sizeScale))));
+        // Dense Retro LED Pixel Matrix + Falling Peak-Hold Pixel Caps along left & right edges
+        const padY = Math.max(22, vh * 0.045);
+        const usableH = Math.max(80, vh - padY * 2);
+        const cellH = Math.max(3, Math.round(4 * Math.max(0.8, Math.min(1.25, sizeScale))));
+        const rowGap = 2;
+        const rowStep = cellH + rowGap;
+        const rowCount = Math.max(28, Math.min(180, Math.floor(usableH / rowStep)));
+        const startY = padY + (usableH - (rowCount * rowStep - rowGap)) * 0.5;
+
+        const cellW = Math.max(3, Math.round(4 * Math.max(0.75, Math.min(1.35, sizeScale))));
         const cellGap = 2;
         const cellStep = cellW + cellGap;
-        const maxCells = Math.max(2, Math.min(9, Math.round(5.6 * sizeScale)));
+        const maxCells = Math.max(3, Math.min(10, Math.round(6.4 * sizeScale)));
 
-        for (let i = 0; i < BAND_COUNT; i++) {
-            const distFromMid = Math.abs(i - (BAND_COUNT - 1) * 0.5) / ((BAND_COUNT - 1) * 0.5);
-            const bandIdx = Math.min(BAND_COUNT - 1, Math.floor(distFromMid * (BAND_COUNT - 1)));
-            const val = bars[bandIdx];
-            const peak = peaks[bandIdx];
-            const litCells = val >= 0.02 ? Math.max(1, Math.min(maxCells, Math.round(val * maxCells))) : 0;
-            const peakCell = peak >= 0.06 ? Math.min(maxCells - 1, Math.floor(peak * maxCells)) : -1;
+        for (let i = 0; i < rowCount; i++) {
+            const normY = rowCount > 1 ? i / (rowCount - 1) : 0.5;
+            const distFromMid = Math.abs(normY * 2 - 1);
+            // Slight organic modulation so adjacent dense rows feel alive while following the true FFT curve
+            const edgeTaper = 0.28 + 0.72 * Math.sin(normY * Math.PI);
+            const val = sampleSpectrum(bars, distFromMid) * edgeTaper;
+            const peak = sampleSpectrum(peaks, distFromMid) * edgeTaper;
+            const litCells = val >= 0.018 ? Math.max(1, Math.min(maxCells, Math.round(val * maxCells))) : 0;
+            const peakCell = peak >= 0.055 ? Math.min(maxCells - 1, Math.floor(peak * maxCells)) : -1;
 
             if (litCells === 0 && peakCell < 0) continue;
 
-            const y = Math.round(padY + i * rowSlot + (rowSlot - cellH) * 0.5);
-            const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, bg, custom, phase);
+            const y = Math.round(startY + i * rowStep);
+            const col = sampleColor(distFromMid, colorMode, theme, bg, custom, phase);
 
             for (let c = 0; c < litCells; c++) {
                 const depthRatio = maxCells > 1 ? c / (maxCells - 1) : 1;
                 const cellCol = depthRatio > 0.65 ? brightenRgb(col, 0.22) : col;
-                const cellAlpha = clamp01((0.36 + depthRatio * 0.46) * alphaScale);
+                const cellAlpha = clamp01((0.36 + depthRatio * 0.48) * alphaScale);
                 ctx.fillStyle = rgba(cellCol, cellAlpha);
 
                 const lx = 2 + c * cellStep;
@@ -1093,21 +1107,25 @@ function drawEdgeGlow(
             }
         }
 
-        // Subtle micro pixel corner accents along bottom left & right
-        const cornerCols = 6;
-        const pxSize = Math.max(2, Math.round(3 * Math.max(0.75, Math.min(1.3, sizeScale))));
+        // Dense micro pixel corner accents along bottom left & right
+        const cornerCols = 12;
+        const pxSize = Math.max(3, Math.round(3.5 * Math.max(0.8, Math.min(1.25, sizeScale))));
         const pxGap = 2;
-        const cornerMaxCells = Math.max(2, Math.min(6, Math.round(4 * sizeScale)));
+        const cornerMaxCells = Math.max(2, Math.min(6, Math.round(4.2 * sizeScale)));
         for (let i = 0; i < cornerCols; i++) {
-            const val = bars[i];
-            const lit = val >= 0.03 ? Math.max(1, Math.min(cornerMaxCells, Math.round(val * cornerMaxCells))) : 0;
+            const norm = i / (cornerCols - 1);
+            const val = sampleSpectrum(bars, norm * 0.55) * (1 - norm * 0.45);
+            const lit = val >= 0.025 ? Math.max(1, Math.min(cornerMaxCells, Math.round(val * cornerMaxCells))) : 0;
             if (lit === 0) continue;
-            const col = sampleColor(i / cornerCols, colorMode, theme, bg, custom, phase);
-            const lx = 10 + i * (pxSize + pxGap);
-            const rx = vw - 10 - (i + 1) * (pxSize + pxGap) + pxGap;
+            const col = sampleColor(norm * 0.65, colorMode, theme, bg, custom, phase);
+            const lx = 8 + i * (pxSize + pxGap);
+            const rx = vw - 8 - (i + 1) * (pxSize + pxGap) + pxGap;
             for (let c = 0; c < lit; c++) {
                 const py = vh - 3 - (c + 1) * (pxSize + pxGap) + pxGap;
-                ctx.fillStyle = rgba(c === lit - 1 ? brightenRgb(col, 0.35) : col, clamp01((0.34 + (c / cornerMaxCells) * 0.42) * alphaScale));
+                ctx.fillStyle = rgba(
+                    c === lit - 1 ? brightenRgb(col, 0.35) : col,
+                    clamp01((0.34 + (c / cornerMaxCells) * 0.42) * alphaScale)
+                );
                 ctx.fillRect(lx, py, pxSize, pxSize);
                 ctx.fillRect(rx, py, pxSize, pxSize);
             }
@@ -1115,26 +1133,30 @@ function drawEdgeGlow(
         return;
     }
 
-    // "bars" style: slim, crisp symmetrical equalizer bars + peak caps along left & right edges
-    const padY = vh * 0.11;
-    const usableH = vh - padY * 2;
-    const barSlot = usableH / BAND_COUNT;
-    const barThick = Math.max(2, Math.min(4.5, barSlot * 0.4));
-    const maxLen = Math.min(25, Math.max(10, vw * 0.017)) * sizeScale * (0.65 + alphaScale * 0.4);
+    // "bars" style: dense, sleek symmetrical equalizer bars + peak caps along left & right edges
+    const padY = Math.max(22, vh * 0.045);
+    const usableH = Math.max(80, vh - padY * 2);
+    const barThick = Math.max(2.4, Math.round(3.4 * Math.max(0.8, Math.min(1.25, sizeScale)) * 2) / 2);
+    const barGap = 2.5;
+    const barStep = barThick + barGap;
+    const barCount = Math.max(30, Math.min(180, Math.floor(usableH / barStep)));
+    const startY = padY + (usableH - (barCount * barStep - barGap)) * 0.5;
+    const maxLen = Math.min(28, Math.max(11, vw * 0.019)) * sizeScale * (0.65 + alphaScale * 0.4);
 
-    for (let i = 0; i < BAND_COUNT; i++) {
-        const distFromMid = Math.abs(i - (BAND_COUNT - 1) * 0.5) / ((BAND_COUNT - 1) * 0.5);
-        const bandIdx = Math.min(BAND_COUNT - 1, Math.floor(distFromMid * (BAND_COUNT - 1)));
-        const val = bars[bandIdx];
-        const peak = peaks[bandIdx];
-        if (val < 0.015 && peak < 0.05) continue;
+    for (let i = 0; i < barCount; i++) {
+        const normY = barCount > 1 ? i / (barCount - 1) : 0.5;
+        const distFromMid = Math.abs(normY * 2 - 1);
+        const edgeTaper = 0.28 + 0.72 * Math.sin(normY * Math.PI);
+        const val = sampleSpectrum(bars, distFromMid) * edgeTaper;
+        const peak = sampleSpectrum(peaks, distFromMid) * edgeTaper;
+        if (val < 0.014 && peak < 0.045) continue;
 
-        const y = padY + i * barSlot + (barSlot - barThick) * 0.5;
-        const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, bg, custom, phase);
+        const y = startY + i * barStep;
+        const col = sampleColor(distFromMid, colorMode, theme, bg, custom, phase);
 
-        if (val >= 0.015) {
+        if (val >= 0.014) {
             const len = 2 + val * maxLen;
-            const barAlpha = clamp01((0.36 + val * 0.54) * alphaScale);
+            const barAlpha = clamp01((0.38 + val * 0.54) * alphaScale);
             ctx.fillStyle = rgba(col, barAlpha);
 
             roundedRectPath(ctx, 2, y, len, barThick, barThick * 0.5);
@@ -1154,18 +1176,19 @@ function drawEdgeGlow(
         }
     }
 
-    // Compact bottom-corner micro equalizer accents
-    const cornerCount = 6;
+    // Dense bottom-corner micro equalizer accents
+    const cornerCount = 12;
     const cornerBarW = 3;
-    const cornerGap = 3;
-    const cornerMaxH = 12 * sizeScale * (0.65 + alphaScale * 0.4);
+    const cornerGap = 2;
+    const cornerMaxH = 13 * sizeScale * (0.65 + alphaScale * 0.4);
     for (let i = 0; i < cornerCount; i++) {
-        const val = bars[i];
-        if (val < 0.025) continue;
+        const norm = i / (cornerCount - 1);
+        const val = sampleSpectrum(bars, norm * 0.55) * (1 - norm * 0.45);
+        if (val < 0.02) continue;
         const h = 2 + val * cornerMaxH;
-        const offset = 10 + i * (cornerBarW + cornerGap);
-        const col = sampleColor(i / cornerCount, colorMode, theme, bg, custom, phase);
-        ctx.fillStyle = rgba(col, clamp01((0.28 + val * 0.46) * alphaScale));
+        const offset = 8 + i * (cornerBarW + cornerGap);
+        const col = sampleColor(norm * 0.65, colorMode, theme, bg, custom, phase);
+        ctx.fillStyle = rgba(col, clamp01((0.3 + val * 0.46) * alphaScale));
 
         roundedRectPath(ctx, offset, vh - h - 2, cornerBarW, h, 1.5);
         ctx.fill();
@@ -1260,30 +1283,33 @@ function drawDockWaves(
     }
 
     if (style === "pixel") {
-        // Crisp retro LED pixel equalizer columns above & reflected below the dock
-        const totalCols = Math.max(12, Math.min(24, Math.floor(spanW / 8)));
-        const slotW = spanW / totalCols;
-        const pxW = Math.max(2.5, Math.min(4.5, Math.floor(slotW * 0.6)));
-        const pxH = Math.max(2, Math.round(2.6 * Math.max(0.75, Math.min(1.35, sizeScale))));
+        // Dense retro LED pixel equalizer columns tightly hugging the full dock width
+        const pxW = 4;
+        const colGap = 2;
+        const colStep = pxW + colGap;
+        const totalCols = Math.max(16, Math.min(120, Math.floor(spanW / colStep)));
+        const startX = spanLeft + (spanW - (totalCols * colStep - colGap)) * 0.5;
+        const pxH = Math.max(2, Math.round(2.8 * Math.max(0.75, Math.min(1.3, sizeScale))));
         const pxGap = 1.6;
-        const maxCells = Math.max(2, Math.min(7, Math.round(4.4 * sizeScale)));
+        const maxCells = Math.max(2, Math.min(8, Math.round(4.8 * sizeScale)));
 
         for (let i = 0; i < totalCols; i++) {
-            const distCenter = Math.abs(i - (totalCols - 1) * 0.5) / ((totalCols - 1) * 0.5);
-            const bandIdx = Math.min(BAND_COUNT - 1, Math.floor(distCenter * (BAND_COUNT - 1)));
-            const val = bars[bandIdx];
-            const peak = peaks[bandIdx];
-            const lit = val >= 0.02 ? Math.max(1, Math.min(maxCells, Math.round(val * maxCells))) : 0;
-            const peakIdx = peak >= 0.06 ? Math.min(maxCells - 1, Math.floor(peak * maxCells)) : -1;
+            const norm = totalCols > 1 ? i / (totalCols - 1) : 0.5;
+            const distCenter = Math.abs(norm * 2 - 1);
+            const taper = 0.35 + 0.65 * Math.sin(norm * Math.PI);
+            const val = sampleSpectrum(bars, distCenter) * taper;
+            const peak = sampleSpectrum(peaks, distCenter) * taper;
+            const lit = val >= 0.018 ? Math.max(1, Math.min(maxCells, Math.round(val * maxCells))) : 0;
+            const peakIdx = peak >= 0.055 ? Math.min(maxCells - 1, Math.floor(peak * maxCells)) : -1;
             if (lit === 0 && peakIdx < 0) continue;
 
-            const x = Math.round(spanLeft + i * slotW + (slotW - pxW) * 0.5);
-            const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, bg, custom, phase);
+            const x = Math.round(startX + i * colStep);
+            const col = sampleColor(distCenter, colorMode, theme, bg, custom, phase);
 
             for (let c = 0; c < lit; c++) {
                 const ratio = maxCells > 1 ? c / (maxCells - 1) : 1;
                 const y = Math.round(dock.top - 2 - (c + 1) * (pxH + pxGap) + pxGap);
-                ctx.fillStyle = rgba(ratio > 0.65 ? brightenRgb(col, 0.25) : col, clamp01((0.38 + ratio * 0.46) * alphaScale));
+                ctx.fillStyle = rgba(ratio > 0.65 ? brightenRgb(col, 0.25) : col, clamp01((0.38 + ratio * 0.48) * alphaScale));
                 ctx.fillRect(x, y, pxW, pxH);
             }
 
@@ -1293,7 +1319,7 @@ function drawDockWaves(
                 ctx.fillRect(x, py, pxW, pxH);
             }
 
-            // Tiny 1-2 pixel reflection under dock bottom
+            // Crisp 1-2 pixel reflection under dock bottom
             if (lit > 0) {
                 const reflCells = Math.max(1, Math.min(2, Math.floor(lit * 0.4)));
                 for (let c = 0; c < reflCells; c++) {
@@ -1307,25 +1333,27 @@ function drawDockWaves(
     }
 
     if (style === "bars") {
-        const halfBars = 12;
-        const totalBars = halfBars * 2;
-        const slotW = spanW / totalBars;
-        const barW = Math.max(2, Math.min(4.5, slotW * 0.5));
-        const maxRise = 11.5 * sizeScale * (0.65 + alphaScale * 0.4);
+        const barW = 3;
+        const barGap = 2;
+        const barStep = barW + barGap;
+        const totalBars = Math.max(18, Math.min(140, Math.floor(spanW / barStep)));
+        const startX = spanLeft + (spanW - (totalBars * barStep - barGap)) * 0.5;
+        const maxRise = 12.5 * sizeScale * (0.65 + alphaScale * 0.4);
 
         for (let i = 0; i < totalBars; i++) {
-            const distCenter = Math.abs(i - (totalBars - 1) * 0.5) / ((totalBars - 1) * 0.5);
-            const bandIdx = Math.min(BAND_COUNT - 1, Math.floor(distCenter * (BAND_COUNT - 1)));
-            const val = bars[bandIdx];
-            const peak = peaks[bandIdx];
-            if (val < 0.02 && peak < 0.05) continue;
+            const norm = totalBars > 1 ? i / (totalBars - 1) : 0.5;
+            const distCenter = Math.abs(norm * 2 - 1);
+            const taper = 0.35 + 0.65 * Math.sin(norm * Math.PI);
+            const val = sampleSpectrum(bars, distCenter) * taper;
+            const peak = sampleSpectrum(peaks, distCenter) * taper;
+            if (val < 0.016 && peak < 0.045) continue;
 
-            const x = spanLeft + i * slotW + (slotW - barW) * 0.5;
-            const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, bg, custom, phase);
+            const x = startX + i * barStep;
+            const col = sampleColor(distCenter, colorMode, theme, bg, custom, phase);
 
-            if (val >= 0.02) {
+            if (val >= 0.016) {
                 const h = 1.8 + val * maxRise;
-                const a = clamp01((0.38 + val * 0.52) * alphaScale);
+                const a = clamp01((0.4 + val * 0.52) * alphaScale);
                 ctx.fillStyle = rgba(col, a);
                 roundedRectPath(ctx, x, dock.top - h - 1, barW, h, barW * 0.5);
                 ctx.fill();
@@ -1449,35 +1477,37 @@ function drawPlayerCardSpectrum(
     }
 
     if (style === "pixel") {
-        const colCount = 20;
-        const padX = 6;
+        const padX = 5;
         const availW = Math.max(20, player.width - padX * 2);
-        const slotW = availW / colCount;
-        const pxW = Math.max(2, Math.floor(slotW * 0.62));
+        const pxW = 3.5;
+        const colGap = 2;
+        const colStep = pxW + colGap;
+        const colCount = Math.max(18, Math.min(80, Math.floor(availW / colStep)));
+        const startX = player.left + padX + (availW - (colCount * colStep - colGap)) * 0.5;
         const pxH = 2.5;
         const pxGap = 1.5;
-        const maxCells = Math.max(2, Math.min(7, Math.floor(maxH / (pxH + pxGap))));
+        const maxCells = Math.max(2, Math.min(8, Math.floor(maxH / (pxH + pxGap))));
 
         for (let i = 0; i < colCount; i++) {
-            const bandIdx = Math.min(BAND_COUNT - 1, Math.floor((i / colCount) * BAND_COUNT));
-            const val = bars[bandIdx];
-            const peak = peaks[bandIdx];
-            const lit = val >= 0.025 ? Math.max(1, Math.min(maxCells, Math.round(val * maxCells))) : 0;
-            const peakIdx = peak >= 0.06 ? Math.min(maxCells - 1, Math.floor(peak * maxCells)) : -1;
+            const norm = colCount > 1 ? i / (colCount - 1) : 0;
+            const val = sampleSpectrum(bars, norm);
+            const peak = sampleSpectrum(peaks, norm);
+            const lit = val >= 0.02 ? Math.max(1, Math.min(maxCells, Math.round(val * maxCells))) : 0;
+            const peakIdx = peak >= 0.055 ? Math.min(maxCells - 1, Math.floor(peak * maxCells)) : -1;
             if (lit === 0 && peakIdx < 0) continue;
 
-            const x = Math.round(player.left + padX + i * slotW + (slotW - pxW) * 0.5);
-            const col = sampleColor(i / (colCount - 1), colorMode, theme, bg, custom, phase);
+            const x = Math.round(startX + i * colStep);
+            const col = sampleColor(norm, colorMode, theme, bg, custom, phase);
 
             for (let c = 0; c < lit; c++) {
                 const y = Math.round(player.bottom - 1 - (c + 1) * (pxH + pxGap) + pxGap);
-                ctx.fillStyle = rgba(col, clamp01((0.2 + (c / Math.max(1, maxCells)) * 0.24) * alphaScale));
+                ctx.fillStyle = rgba(col, clamp01((0.22 + (c / Math.max(1, maxCells)) * 0.28) * alphaScale));
                 ctx.fillRect(x, y, pxW, pxH);
             }
 
             if (peakIdx >= lit) {
                 const py = Math.round(player.bottom - 1 - (peakIdx + 1) * (pxH + pxGap) + pxGap);
-                ctx.fillStyle = rgba(brightenRgb(col, 0.45), clamp01(0.62 * alphaScale));
+                ctx.fillStyle = rgba(brightenRgb(col, 0.45), clamp01(0.68 * alphaScale));
                 ctx.fillRect(x, py, pxW, pxH);
             }
         }
@@ -1486,30 +1516,33 @@ function drawPlayerCardSpectrum(
     }
 
     if (style === "bars") {
-        const barCount = 24;
-        const padX = 6;
+        const padX = 5;
         const availW = Math.max(20, player.width - padX * 2);
-        const slotW = availW / barCount;
-        const barW = Math.max(1.8, slotW * 0.54);
+        const barW = 2.6;
+        const barGap = 1.8;
+        const barStep = barW + barGap;
+        const barCount = Math.max(20, Math.min(90, Math.floor(availW / barStep)));
+        const startX = player.left + padX + (availW - (barCount * barStep - barGap)) * 0.5;
 
         for (let i = 0; i < barCount; i++) {
-            const val = bars[i];
-            const peak = peaks[i];
-            if (val < 0.02 && peak < 0.05) continue;
+            const norm = barCount > 1 ? i / (barCount - 1) : 0;
+            const val = sampleSpectrum(bars, norm);
+            const peak = sampleSpectrum(peaks, norm);
+            if (val < 0.018 && peak < 0.045) continue;
 
-            const x = player.left + padX + i * slotW + (slotW - barW) * 0.5;
-            const col = sampleColor(i / (barCount - 1), colorMode, theme, bg, custom, phase);
+            const x = startX + i * barStep;
+            const col = sampleColor(norm, colorMode, theme, bg, custom, phase);
 
-            if (val >= 0.02) {
+            if (val >= 0.018) {
                 const h = 1.5 + val * maxH;
-                ctx.fillStyle = rgba(col, clamp01((0.18 + val * 0.26) * alphaScale));
-                roundedRectPath(ctx, x, player.bottom - h, barW, h + 2, 1.5);
+                ctx.fillStyle = rgba(col, clamp01((0.2 + val * 0.3) * alphaScale));
+                roundedRectPath(ctx, x, player.bottom - h, barW, h + 2, 1.3);
                 ctx.fill();
             }
 
             if (peak > val + 0.05) {
                 const py = player.bottom - (1.5 + peak * maxH) - 2;
-                ctx.fillStyle = rgba(brightenRgb(col, 0.4), clamp01(0.58 * alphaScale));
+                ctx.fillStyle = rgba(brightenRgb(col, 0.4), clamp01(0.64 * alphaScale));
                 roundedRectPath(ctx, x, py, barW, 1.5, 0.75);
                 ctx.fill();
             }
