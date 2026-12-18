@@ -47,9 +47,14 @@ const SAMPLE_RATE = 16000;
 const FFT_SIZE = 256;
 const HALF_FFT = FFT_SIZE >> 1;
 const BAND_COUNT = 24;
-const NOISE_FLOOR = 0.0022;
-const MIN_DB = -53;
-const MAX_DB = -6;
+const RMS_SILENCE_FLOOR = 0.00018; // ~ -75 dBFS (passes 10-15% Spotify & soft voices; blocks digital silence)
+const AGC_TARGET_RMS = 0.14;
+const AGC_MIN_GAIN = 1.0;
+const AGC_MAX_GAIN = 22.0; // up to +27 dB smooth auto-leveling for low-volume music & quiet speakers
+const AGC_DEFAULT_GAIN = 2.5;
+const BIN_NOISE_FLOOR = 0.00045;
+const MIN_DB = -62;
+const MAX_DB = -8;
 const DB_RANGE = MAX_DB - MIN_DB;
 const ATTACK_SMOOTH = 0.56;
 const RELEASE_SMOOTH = 0.24;
@@ -112,6 +117,7 @@ const smoothedBars = new Float32Array(BAND_COUNT);
 let ringWritePos = 0;
 let samplesSinceFft = 0;
 let carryByte: number | null = null;
+let agcGain = AGC_DEFAULT_GAIN;
 let currentBass = 0;
 let currentMid = 0;
 let currentTreble = 0;
@@ -149,6 +155,7 @@ function resetDspState(preserveBars = false) {
     ringWritePos = 0;
     samplesSinceFft = 0;
     carryByte = null;
+    agcGain = AGC_DEFAULT_GAIN;
     if (!preserveBars) {
         smoothedBars.fill(0);
         currentBass = 0;
@@ -183,10 +190,33 @@ function recomputeSummaryMetrics() {
 }
 
 function runFftAndUpdateBands() {
+    // 1. Measure true time-domain RMS so narrowband quiet voices & low-volume Spotify aren't averaged away across 128 bins
+    let sumSq = 0;
     for (let i = 0; i < FFT_SIZE; i++) {
-        const sample = ringBuf[(ringWritePos + i) & (FFT_SIZE - 1)];
+        const s = ringBuf[(ringWritePos + i) & (FFT_SIZE - 1)];
+        sumSq += s * s;
+    }
+    const rms = Math.sqrt(sumSq / FFT_SIZE);
+    const now = Date.now();
+    const isSilent = rms < RMS_SILENCE_FLOOR;
+
+    if (!isSilent) {
+        const desiredGain = Math.max(AGC_MIN_GAIN, Math.min(AGC_MAX_GAIN, AGC_TARGET_RMS / rms));
+        // Fast attack when sound gets louder (prevents pegging), smooth lift for quiet music/speakers
+        const agcRate = desiredGain < agcGain ? 0.24 : 0.065;
+        agcGain += (desiredGain - agcGain) * agcRate;
+    } else if (now - lastNonSilentAt > 2500) {
+        // Gently relax gain back toward neutral during prolonged silence
+        agcGain += (AGC_DEFAULT_GAIN - agcGain) * 0.05;
+    }
+
+    const gain = isSilent ? 1 : agcGain;
+
+    for (let i = 0; i < FFT_SIZE; i++) {
+        const sample = ringBuf[(ringWritePos + i) & (FFT_SIZE - 1)] * gain;
+        const clamped = sample > 1 ? 1 : sample < -1 ? -1 : sample;
         const rev = BIT_REV[i];
-        fftRe[rev] = sample * HANN_WINDOW[i];
+        fftRe[rev] = clamped * HANN_WINDOW[i];
         fftIm[rev] = 0;
     }
 
@@ -215,19 +245,18 @@ function runFftAndUpdateBands() {
     }
 
     const invHalf = 2 / FFT_SIZE;
-    let totalMag = 0;
+    let peakMag = 0;
     for (let k = 1; k < HALF_FFT; k++) {
         const mag = Math.hypot(fftRe[k], fftIm[k]) * invHalf;
         magnitudes[k] = mag;
-        totalMag += mag;
+        if (mag > peakMag) peakMag = mag;
     }
 
-    const now = Date.now();
-    const isSilent = totalMag / HALF_FFT < NOISE_FLOOR;
+    const effectiveSilent = isSilent || peakMag < BIN_NOISE_FLOOR;
 
     for (let b = 0; b < BAND_COUNT; b++) {
         let target = 0;
-        if (!isSilent) {
+        if (!effectiveSilent) {
             const startBin = Math.floor(BAND_EDGES[b]);
             const endBin = Math.min(HALF_FFT - 1, Math.ceil(BAND_EDGES[b + 1]));
             let sum = 0;
@@ -240,12 +269,12 @@ function runFftAndUpdateBands() {
                 count++;
             }
             const avg = count > 0 ? sum / count : 0;
-            const combined = avg * 0.65 + peak * 0.35;
-            if (combined > NOISE_FLOOR * 0.6) {
+            const combined = avg * 0.55 + peak * 0.45;
+            if (combined > BIN_NOISE_FLOOR) {
                 const db = 20 * Math.log10(combined + 1e-7);
                 const norm = clamp01((db - MIN_DB) / DB_RANGE);
                 const tilt = 1 + (b / (BAND_COUNT - 1)) * 0.25;
-                target = clamp01(Math.pow(norm, 1.15) * tilt);
+                target = clamp01(Math.pow(norm, 1.1) * tilt);
             }
         }
 

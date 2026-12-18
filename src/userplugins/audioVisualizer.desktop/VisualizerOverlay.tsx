@@ -2244,8 +2244,8 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                 const analyser = audioCtx.createAnalyser();
                 analyser.fftSize = WIN_FFT_SIZE;
                 analyser.smoothingTimeConstant = 0.72;
-                analyser.minDecibels = -78;
-                analyser.maxDecibels = -12;
+                analyser.minDecibels = -88;
+                analyser.maxDecibels = -18;
                 source.connect(analyser);
 
                 winStream = stream;
@@ -2338,6 +2338,7 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                 });
         };
 
+        let winAgcGain = 1.4;
         const sampleWindowsAnalyser = () => {
             if (!winAnalyser || !winFreqBuf) {
                 targetBars.fill(0);
@@ -2345,6 +2346,7 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
             }
 
             winAnalyser.getByteFrequencyData(winFreqBuf);
+            let framePeak = 0;
             for (let b = 0; b < BAND_COUNT; b++) {
                 const lo = WIN_BAND_EDGES[b];
                 const hi = WIN_BAND_EDGES[b + 1];
@@ -2362,14 +2364,27 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                 }
 
                 const avg = count > 0 ? sum / count : 0;
-                const combined = avg * 0.65 + peak * 0.35;
-                if (combined < 0.04) {
+                const combined = avg * 0.55 + peak * 0.45;
+                if (combined < 0.012) {
                     targetBars[b] = 0;
                 } else {
-                    const gated = (combined - 0.04) / 0.96;
+                    const gated = (combined - 0.012) / 0.988;
                     const tilt = 1 + (b / (BAND_COUNT - 1)) * 0.22;
-                    targetBars[b] = clamp01(Math.pow(gated, 1.15) * tilt);
+                    const val = Math.pow(gated, 1.1) * tilt;
+                    targetBars[b] = val;
+                    if (val > framePeak) framePeak = val;
                 }
+            }
+
+            if (framePeak > 0.015) {
+                const desired = Math.max(1.0, Math.min(4.2, 0.72 / framePeak));
+                const rate = desired < winAgcGain ? 0.24 : 0.06;
+                winAgcGain += (desired - winAgcGain) * rate;
+                for (let b = 0; b < BAND_COUNT; b++) {
+                    targetBars[b] = clamp01(targetBars[b] * winAgcGain);
+                }
+            } else {
+                winAgcGain += (1.4 - winAgcGain) * 0.04;
             }
         };
 
