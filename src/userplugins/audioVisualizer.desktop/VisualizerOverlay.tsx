@@ -11,6 +11,7 @@ export type { AudioFocusMode };
 export type CaptureMode = "auto" | "system" | "rhythmic";
 export type VisualStyle = "wave" | "pixel" | "bars" | "pulse" | "ambient";
 export type ColorMode = "theme" | "background" | "custom" | "aurora" | "cyber" | "ember" | "matrix" | "rainbow";
+export type FrameRateOption = 20 | 24 | 30;
 
 export const DEFAULT_CUSTOM_PRIMARY = "#a855f7";
 export const DEFAULT_CUSTOM_SECONDARY = "#38bdf8";
@@ -21,6 +22,7 @@ export interface VisualizerConfig {
     audioFocus: AudioFocusMode;
     visualStyle: VisualStyle;
     colorMode: ColorMode;
+    frameRate: FrameRateOption;
     customColorPrimary: string;
     customColorSecondary: string;
     sizeScale: number;
@@ -76,14 +78,34 @@ interface LayoutCache {
     lastMusicAt: number;
 }
 
-const FRAME_INTERVAL_MS = 33; // ~30 FPS
-const MAX_DPR = 1.25;
+const MAX_DPR = 1;
 const RECT_REFRESH_MS = 1500;
 const BG_SAMPLE_MS = 1800;
 const BG_SAMPLE_SIZE = 24;
 const MUSIC_CHECK_MS = 450;
 const SILENCE_EPSILON = 0.008;
+const SILENCE_SLEEP_AFTER_MS = 800;
+const SILENCE_POLL_MS = 200;
 const MAX_SPARKS = 24;
+const MAX_BATCH_SLOTS = 256;
+
+// Reusable scratch buffers for batched peak caps & reflections (zero per-frame allocations)
+const scratchPeakPos = new Float32Array(MAX_BATCH_SLOTS);
+const scratchPeakVal = new Float32Array(MAX_BATCH_SLOTS);
+const scratchReflPos = new Float32Array(MAX_BATCH_SLOTS);
+const scratchReflVal = new Float32Array(MAX_BATCH_SLOTS);
+
+export function normalizeFrameRate(value: unknown): FrameRateOption {
+    const num = Number(value);
+    if (num === 20 || num === 30) return num;
+    return 24;
+}
+
+function getFrameIntervalMs(fps: FrameRateOption): number {
+    if (fps === 20) return 49;
+    if (fps === 24) return 41;
+    return 32;
+}
 
 const AURORA_BG_PALETTES: Readonly<Record<string, PaletteTriad>> = {
     owog: {
@@ -615,7 +637,84 @@ function rgba(rgb: Rgb, alpha: number): string {
     return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${clamp01(alpha).toFixed(3)})`;
 }
 
-function roundedRectPath(
+function createMirroredGradient(
+    ctx: CanvasRenderingContext2D,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    colorMode: ColorMode,
+    theme: PaletteTriad,
+    bg: PaletteTriad,
+    custom: PaletteTriad,
+    phase: number,
+    alpha: number,
+    brighten = 0
+): CanvasGradient {
+    const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+    const cOuter = sampleColor(1, colorMode, theme, bg, custom, phase);
+    const cMid = sampleColor(0.5, colorMode, theme, bg, custom, phase);
+    const cCenter = sampleColor(0, colorMode, theme, bg, custom, phase);
+    const sOuter = rgba(brighten > 0 ? brightenRgb(cOuter, brighten) : cOuter, alpha);
+    const sMid = rgba(brighten > 0 ? brightenRgb(cMid, brighten) : cMid, alpha);
+    const sCenter = rgba(brighten > 0 ? brightenRgb(cCenter, brighten) : cCenter, alpha);
+    grad.addColorStop(0, sOuter);
+    grad.addColorStop(0.25, sMid);
+    grad.addColorStop(0.5, sCenter);
+    grad.addColorStop(0.75, sMid);
+    grad.addColorStop(1, sOuter);
+    return grad;
+}
+
+function createLinearColorGradient(
+    ctx: CanvasRenderingContext2D,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    colorMode: ColorMode,
+    theme: PaletteTriad,
+    bg: PaletteTriad,
+    custom: PaletteTriad,
+    phase: number,
+    alpha: number,
+    brighten = 0,
+    tEnd = 1
+): CanvasGradient {
+    const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+    for (let i = 0; i <= 4; i++) {
+        const stop = i * 0.25;
+        const rgb = sampleColor(stop * tEnd, colorMode, theme, bg, custom, phase);
+        grad.addColorStop(stop, rgba(brighten > 0 ? brightenRgb(rgb, brighten) : rgb, alpha));
+    }
+    return grad;
+}
+
+function createCornerGradient(
+    ctx: CanvasRenderingContext2D,
+    vw: number,
+    vh: number,
+    cornerSpan: number,
+    colorMode: ColorMode,
+    theme: PaletteTriad,
+    bg: PaletteTriad,
+    custom: PaletteTriad,
+    phase: number,
+    alpha: number
+): CanvasGradient {
+    const grad = ctx.createLinearGradient(0, vh, vw, vh);
+    const cStart = rgba(sampleColor(0, colorMode, theme, bg, custom, phase), alpha);
+    const cEnd = rgba(sampleColor(0.65, colorMode, theme, bg, custom, phase), alpha);
+    const leftStop = Math.min(0.49, clamp01((8 + cornerSpan) / Math.max(1, vw)));
+    const rightStop = Math.max(0.51, clamp01((vw - 8 - cornerSpan) / Math.max(1, vw)));
+    grad.addColorStop(0, cStart);
+    grad.addColorStop(leftStop, cEnd);
+    grad.addColorStop(rightStop, cEnd);
+    grad.addColorStop(1, cStart);
+    return grad;
+}
+
+function appendRoundedRect(
     ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
@@ -624,7 +723,6 @@ function roundedRectPath(
     r: number
 ) {
     const radius = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
-    ctx.beginPath();
     if (typeof ctx.roundRect === "function") {
         ctx.roundRect(x, y, w, h, radius);
         return;
@@ -639,6 +737,18 @@ function roundedRectPath(
     ctx.lineTo(x, y + radius);
     ctx.arcTo(x, y, x + radius, y, radius);
     ctx.closePath();
+}
+
+function roundedRectPath(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    r: number
+) {
+    ctx.beginPath();
+    appendRoundedRect(ctx, x, y, w, h, r);
 }
 
 function fillRhythmicTarget(out: Float32Array, timeSec: number, playing: boolean) {
@@ -1055,24 +1165,29 @@ function drawEdgeGlow(
     }
 
     if (style === "pixel") {
-        // Dense Retro LED Pixel Matrix + Falling Peak-Hold Pixel Caps along left & right edges
+        // Dense Retro LED Pixel Matrix + Falling Peak-Hold Pixel Caps along left & right edges (batched)
         const padY = Math.max(22, vh * 0.045);
         const usableH = Math.max(80, vh - padY * 2);
         const cellH = Math.max(3, Math.round(4 * Math.max(0.8, Math.min(1.25, sizeScale))));
         const rowGap = 2;
         const rowStep = cellH + rowGap;
         const rowCount = Math.max(28, Math.min(180, Math.floor(usableH / rowStep)));
-        const startY = padY + (usableH - (rowCount * rowStep - rowGap)) * 0.5;
+        const spanH = rowCount * rowStep - rowGap;
+        const startY = padY + (usableH - spanH) * 0.5;
+        const endY = startY + spanH;
 
         const cellW = Math.max(3, Math.round(4 * Math.max(0.75, Math.min(1.35, sizeScale))));
         const cellGap = 2;
         const cellStep = cellW + cellGap;
         const maxCells = Math.max(3, Math.min(10, Math.round(6.4 * sizeScale)));
 
+        let hasBody = false;
+        let peakCount = 0;
+
+        ctx.beginPath();
         for (let i = 0; i < rowCount; i++) {
             const normY = rowCount > 1 ? i / (rowCount - 1) : 0.5;
             const distFromMid = Math.abs(normY * 2 - 1);
-            // Slight organic modulation so adjacent dense rows feel alive while following the true FFT curve
             const edgeTaper = 0.28 + 0.72 * Math.sin(normY * Math.PI);
             const val = sampleSpectrum(bars, distFromMid) * edgeTaper;
             const peak = sampleSpectrum(peaks, distFromMid) * edgeTaper;
@@ -1082,67 +1197,127 @@ function drawEdgeGlow(
             if (litCells === 0 && peakCell < 0) continue;
 
             const y = Math.round(startY + i * rowStep);
-            const col = sampleColor(distFromMid, colorMode, theme, bg, custom, phase);
 
-            for (let c = 0; c < litCells; c++) {
-                const depthRatio = maxCells > 1 ? c / (maxCells - 1) : 1;
-                const cellCol = depthRatio > 0.65 ? brightenRgb(col, 0.22) : col;
-                const cellAlpha = clamp01((0.36 + depthRatio * 0.48) * alphaScale);
-                ctx.fillStyle = rgba(cellCol, cellAlpha);
-
-                const lx = 2 + c * cellStep;
-                const rx = vw - 2 - (c + 1) * cellStep + cellGap;
-                ctx.fillRect(lx, y, cellW, cellH);
-                ctx.fillRect(rx, y, cellW, cellH);
+            if (litCells > 0) {
+                hasBody = true;
+                for (let c = 0; c < litCells; c++) {
+                    const lx = 2 + c * cellStep;
+                    const rx = vw - 2 - (c + 1) * cellStep + cellGap;
+                    ctx.rect(lx, y, cellW, cellH);
+                    ctx.rect(rx, y, cellW, cellH);
+                }
             }
 
-            // Floating slow-falling peak-hold pixel cap
-            if (peakCell >= litCells) {
-                const peakCol = brightenRgb(col, 0.48);
-                ctx.fillStyle = rgba(peakCol, clamp01(0.9 * alphaScale));
-                const lx = 2 + peakCell * cellStep;
-                const rx = vw - 2 - (peakCell + 1) * cellStep + cellGap;
-                ctx.fillRect(lx, y, cellW, cellH);
-                ctx.fillRect(rx, y, cellW, cellH);
+            if (peakCell >= litCells && peakCount < MAX_BATCH_SLOTS) {
+                scratchPeakPos[peakCount] = y;
+                scratchPeakVal[peakCount] = peakCell;
+                peakCount++;
             }
         }
 
-        // Dense micro pixel corner accents along bottom left & right
+        if (hasBody) {
+            ctx.fillStyle = createMirroredGradient(
+                ctx,
+                0,
+                startY,
+                0,
+                endY,
+                colorMode,
+                theme,
+                bg,
+                custom,
+                phase,
+                clamp01((0.54 + energy * 0.28) * alphaScale),
+                0.08
+            );
+            ctx.fill();
+        }
+
+        if (peakCount > 0) {
+            ctx.beginPath();
+            for (let p = 0; p < peakCount; p++) {
+                const y = scratchPeakPos[p];
+                const peakCell = scratchPeakVal[p];
+                const lx = 2 + peakCell * cellStep;
+                const rx = vw - 2 - (peakCell + 1) * cellStep + cellGap;
+                ctx.rect(lx, y, cellW, cellH);
+                ctx.rect(rx, y, cellW, cellH);
+            }
+            ctx.fillStyle = createMirroredGradient(
+                ctx,
+                0,
+                startY,
+                0,
+                endY,
+                colorMode,
+                theme,
+                bg,
+                custom,
+                phase,
+                clamp01(0.9 * alphaScale),
+                0.48
+            );
+            ctx.fill();
+        }
+
+        // Dense micro pixel corner accents along bottom left & right (batched)
         const cornerCols = 12;
         const pxSize = Math.max(3, Math.round(3.5 * Math.max(0.8, Math.min(1.25, sizeScale))));
         const pxGap = 2;
+        const pxStep = pxSize + pxGap;
         const cornerMaxCells = Math.max(2, Math.min(6, Math.round(4.2 * sizeScale)));
+        let hasCorners = false;
+
+        ctx.beginPath();
         for (let i = 0; i < cornerCols; i++) {
             const norm = i / (cornerCols - 1);
             const val = sampleSpectrum(bars, norm * 0.55) * (1 - norm * 0.45);
             const lit = val >= 0.025 ? Math.max(1, Math.min(cornerMaxCells, Math.round(val * cornerMaxCells))) : 0;
             if (lit === 0) continue;
-            const col = sampleColor(norm * 0.65, colorMode, theme, bg, custom, phase);
-            const lx = 8 + i * (pxSize + pxGap);
-            const rx = vw - 8 - (i + 1) * (pxSize + pxGap) + pxGap;
+            hasCorners = true;
+            const lx = 8 + i * pxStep;
+            const rx = vw - 8 - (i + 1) * pxStep + pxGap;
             for (let c = 0; c < lit; c++) {
-                const py = vh - 3 - (c + 1) * (pxSize + pxGap) + pxGap;
-                ctx.fillStyle = rgba(
-                    c === lit - 1 ? brightenRgb(col, 0.35) : col,
-                    clamp01((0.34 + (c / cornerMaxCells) * 0.42) * alphaScale)
-                );
-                ctx.fillRect(lx, py, pxSize, pxSize);
-                ctx.fillRect(rx, py, pxSize, pxSize);
+                const py = vh - 3 - (c + 1) * pxStep + pxGap;
+                ctx.rect(lx, py, pxSize, pxSize);
+                ctx.rect(rx, py, pxSize, pxSize);
             }
+        }
+        if (hasCorners) {
+            ctx.fillStyle = createCornerGradient(
+                ctx,
+                vw,
+                vh,
+                cornerCols * pxStep,
+                colorMode,
+                theme,
+                bg,
+                custom,
+                phase,
+                clamp01((0.46 + bass * 0.28) * alphaScale)
+            );
+            ctx.fill();
         }
         return;
     }
 
-    // "bars" style: dense, sleek symmetrical equalizer bars + peak caps along left & right edges
+    // "bars" style: dense, sleek symmetrical equalizer bars + peak caps along left & right edges (batched)
     const padY = Math.max(22, vh * 0.045);
     const usableH = Math.max(80, vh - padY * 2);
     const barThick = Math.max(2.4, Math.round(3.4 * Math.max(0.8, Math.min(1.25, sizeScale)) * 2) / 2);
     const barGap = 2.5;
     const barStep = barThick + barGap;
     const barCount = Math.max(30, Math.min(180, Math.floor(usableH / barStep)));
-    const startY = padY + (usableH - (barCount * barStep - barGap)) * 0.5;
+    const spanH = barCount * barStep - barGap;
+    const startY = padY + (usableH - spanH) * 0.5;
+    const endY = startY + spanH;
     const maxLen = Math.min(28, Math.max(11, vw * 0.019)) * sizeScale * (0.65 + alphaScale * 0.4);
+    const barRadius = barThick * 0.5;
 
+    let hasBody = false;
+    let peakCount = 0;
+
+    ctx.beginPath();
     for (let i = 0; i < barCount; i++) {
         const normY = barCount > 1 ? i / (barCount - 1) : 0.5;
         const distFromMid = Math.abs(normY * 2 - 1);
@@ -1152,48 +1327,95 @@ function drawEdgeGlow(
         if (val < 0.014 && peak < 0.045) continue;
 
         const y = startY + i * barStep;
-        const col = sampleColor(distFromMid, colorMode, theme, bg, custom, phase);
 
         if (val >= 0.014) {
+            hasBody = true;
             const len = 2 + val * maxLen;
-            const barAlpha = clamp01((0.38 + val * 0.54) * alphaScale);
-            ctx.fillStyle = rgba(col, barAlpha);
-
-            roundedRectPath(ctx, 2, y, len, barThick, barThick * 0.5);
-            ctx.fill();
-
-            roundedRectPath(ctx, vw - 2 - len, y, len, barThick, barThick * 0.5);
-            ctx.fill();
+            appendRoundedRect(ctx, 2, y, len, barThick, barRadius);
+            appendRoundedRect(ctx, vw - 2 - len, y, len, barThick, barRadius);
         }
 
-        if (peak > val + 0.04) {
-            const peakOffset = 2 + peak * maxLen;
-            ctx.fillStyle = rgba(brightenRgb(col, 0.45), clamp01(0.86 * alphaScale));
-            roundedRectPath(ctx, 2 + peakOffset + 1.5, y, 2.2, barThick, 1.1);
-            ctx.fill();
-            roundedRectPath(ctx, vw - 2 - peakOffset - 3.7, y, 2.2, barThick, 1.1);
-            ctx.fill();
+        if (peak > val + 0.04 && peakCount < MAX_BATCH_SLOTS) {
+            scratchPeakPos[peakCount] = y;
+            scratchPeakVal[peakCount] = 2 + peak * maxLen;
+            peakCount++;
         }
     }
 
-    // Dense bottom-corner micro equalizer accents
+    if (hasBody) {
+        ctx.fillStyle = createMirroredGradient(
+            ctx,
+            0,
+            startY,
+            0,
+            endY,
+            colorMode,
+            theme,
+            bg,
+            custom,
+            phase,
+            clamp01((0.52 + energy * 0.34) * alphaScale)
+        );
+        ctx.fill();
+    }
+
+    if (peakCount > 0) {
+        ctx.beginPath();
+        for (let p = 0; p < peakCount; p++) {
+            const y = scratchPeakPos[p];
+            const peakOffset = scratchPeakVal[p];
+            appendRoundedRect(ctx, 2 + peakOffset + 1.5, y, 2.2, barThick, 1.1);
+            appendRoundedRect(ctx, vw - 2 - peakOffset - 3.7, y, 2.2, barThick, 1.1);
+        }
+        ctx.fillStyle = createMirroredGradient(
+            ctx,
+            0,
+            startY,
+            0,
+            endY,
+            colorMode,
+            theme,
+            bg,
+            custom,
+            phase,
+            clamp01(0.86 * alphaScale),
+            0.45
+        );
+        ctx.fill();
+    }
+
+    // Dense bottom-corner micro equalizer accents (batched)
     const cornerCount = 12;
     const cornerBarW = 3;
     const cornerGap = 2;
+    const cornerStep = cornerBarW + cornerGap;
     const cornerMaxH = 13 * sizeScale * (0.65 + alphaScale * 0.4);
+    let hasCorners = false;
+
+    ctx.beginPath();
     for (let i = 0; i < cornerCount; i++) {
         const norm = i / (cornerCount - 1);
         const val = sampleSpectrum(bars, norm * 0.55) * (1 - norm * 0.45);
         if (val < 0.02) continue;
+        hasCorners = true;
         const h = 2 + val * cornerMaxH;
-        const offset = 8 + i * (cornerBarW + cornerGap);
-        const col = sampleColor(norm * 0.65, colorMode, theme, bg, custom, phase);
-        ctx.fillStyle = rgba(col, clamp01((0.3 + val * 0.46) * alphaScale));
-
-        roundedRectPath(ctx, offset, vh - h - 2, cornerBarW, h, 1.5);
-        ctx.fill();
-
-        roundedRectPath(ctx, vw - offset - cornerBarW, vh - h - 2, cornerBarW, h, 1.5);
+        const offset = 8 + i * cornerStep;
+        appendRoundedRect(ctx, offset, vh - h - 2, cornerBarW, h, 1.5);
+        appendRoundedRect(ctx, vw - offset - cornerBarW, vh - h - 2, cornerBarW, h, 1.5);
+    }
+    if (hasCorners) {
+        ctx.fillStyle = createCornerGradient(
+            ctx,
+            vw,
+            vh,
+            cornerCount * cornerStep,
+            colorMode,
+            theme,
+            bg,
+            custom,
+            phase,
+            clamp01((0.42 + bass * 0.3) * alphaScale)
+        );
         ctx.fill();
     }
 }
@@ -1283,16 +1505,24 @@ function drawDockWaves(
     }
 
     if (style === "pixel") {
-        // Dense retro LED pixel equalizer columns tightly hugging the full dock width
+        // Dense retro LED pixel equalizer columns tightly hugging the full dock width (batched)
         const pxW = 4;
         const colGap = 2;
         const colStep = pxW + colGap;
         const totalCols = Math.max(16, Math.min(120, Math.floor(spanW / colStep)));
-        const startX = spanLeft + (spanW - (totalCols * colStep - colGap)) * 0.5;
+        const usedW = totalCols * colStep - colGap;
+        const startX = spanLeft + (spanW - usedW) * 0.5;
+        const endX = startX + usedW;
         const pxH = Math.max(2, Math.round(2.8 * Math.max(0.75, Math.min(1.3, sizeScale))));
         const pxGap = 1.6;
+        const pxStepY = pxH + pxGap;
         const maxCells = Math.max(2, Math.min(8, Math.round(4.8 * sizeScale)));
 
+        let hasBody = false;
+        let peakCount = 0;
+        let reflCount = 0;
+
+        ctx.beginPath();
         for (let i = 0; i < totalCols; i++) {
             const norm = totalCols > 1 ? i / (totalCols - 1) : 0.5;
             const distCenter = Math.abs(norm * 2 - 1);
@@ -1304,30 +1534,94 @@ function drawDockWaves(
             if (lit === 0 && peakIdx < 0) continue;
 
             const x = Math.round(startX + i * colStep);
-            const col = sampleColor(distCenter, colorMode, theme, bg, custom, phase);
 
-            for (let c = 0; c < lit; c++) {
-                const ratio = maxCells > 1 ? c / (maxCells - 1) : 1;
-                const y = Math.round(dock.top - 2 - (c + 1) * (pxH + pxGap) + pxGap);
-                ctx.fillStyle = rgba(ratio > 0.65 ? brightenRgb(col, 0.25) : col, clamp01((0.38 + ratio * 0.48) * alphaScale));
-                ctx.fillRect(x, y, pxW, pxH);
-            }
-
-            if (peakIdx >= lit) {
-                const py = Math.round(dock.top - 2 - (peakIdx + 1) * (pxH + pxGap) + pxGap);
-                ctx.fillStyle = rgba(brightenRgb(col, 0.5), clamp01(0.9 * alphaScale));
-                ctx.fillRect(x, py, pxW, pxH);
-            }
-
-            // Crisp 1-2 pixel reflection under dock bottom
             if (lit > 0) {
-                const reflCells = Math.max(1, Math.min(2, Math.floor(lit * 0.4)));
-                for (let c = 0; c < reflCells; c++) {
-                    const by = Math.round(dock.bottom + 2 + c * (pxH + pxGap));
-                    ctx.fillStyle = rgba(col, clamp01((0.28 - c * 0.08) * alphaScale));
-                    ctx.fillRect(x, by, pxW, pxH);
+                hasBody = true;
+                for (let c = 0; c < lit; c++) {
+                    const y = Math.round(dock.top - 2 - (c + 1) * pxStepY + pxGap);
+                    ctx.rect(x, y, pxW, pxH);
+                }
+                if (reflCount < MAX_BATCH_SLOTS) {
+                    scratchReflPos[reflCount] = x;
+                    scratchReflVal[reflCount] = Math.max(1, Math.min(2, Math.floor(lit * 0.4)));
+                    reflCount++;
                 }
             }
+
+            if (peakIdx >= lit && peakCount < MAX_BATCH_SLOTS) {
+                scratchPeakPos[peakCount] = x;
+                scratchPeakVal[peakCount] = peakIdx;
+                peakCount++;
+            }
+        }
+
+        if (hasBody) {
+            ctx.fillStyle = createMirroredGradient(
+                ctx,
+                startX,
+                dock.top,
+                endX,
+                dock.top,
+                colorMode,
+                theme,
+                bg,
+                custom,
+                phase,
+                clamp01((0.56 + energy * 0.28) * alphaScale),
+                0.08
+            );
+            ctx.fill();
+        }
+
+        if (peakCount > 0) {
+            ctx.beginPath();
+            for (let p = 0; p < peakCount; p++) {
+                const x = scratchPeakPos[p];
+                const peakIdx = scratchPeakVal[p];
+                const py = Math.round(dock.top - 2 - (peakIdx + 1) * pxStepY + pxGap);
+                ctx.rect(x, py, pxW, pxH);
+            }
+            ctx.fillStyle = createMirroredGradient(
+                ctx,
+                startX,
+                dock.top,
+                endX,
+                dock.top,
+                colorMode,
+                theme,
+                bg,
+                custom,
+                phase,
+                clamp01(0.9 * alphaScale),
+                0.5
+            );
+            ctx.fill();
+        }
+
+        if (reflCount > 0) {
+            ctx.beginPath();
+            for (let r = 0; r < reflCount; r++) {
+                const x = scratchReflPos[r];
+                const cells = scratchReflVal[r];
+                for (let c = 0; c < cells; c++) {
+                    const by = Math.round(dock.bottom + 2 + c * pxStepY);
+                    ctx.rect(x, by, pxW, pxH);
+                }
+            }
+            ctx.fillStyle = createMirroredGradient(
+                ctx,
+                startX,
+                dock.bottom,
+                endX,
+                dock.bottom,
+                colorMode,
+                theme,
+                bg,
+                custom,
+                phase,
+                clamp01(0.24 * alphaScale)
+            );
+            ctx.fill();
         }
         return;
     }
@@ -1337,9 +1631,17 @@ function drawDockWaves(
         const barGap = 2;
         const barStep = barW + barGap;
         const totalBars = Math.max(18, Math.min(140, Math.floor(spanW / barStep)));
-        const startX = spanLeft + (spanW - (totalBars * barStep - barGap)) * 0.5;
+        const usedW = totalBars * barStep - barGap;
+        const startX = spanLeft + (spanW - usedW) * 0.5;
+        const endX = startX + usedW;
         const maxRise = 12.5 * sizeScale * (0.65 + alphaScale * 0.4);
+        const barRadius = barW * 0.5;
 
+        let hasBody = false;
+        let peakCount = 0;
+        let reflCount = 0;
+
+        ctx.beginPath();
         for (let i = 0; i < totalBars; i++) {
             const norm = totalBars > 1 ? i / (totalBars - 1) : 0.5;
             const distCenter = Math.abs(norm * 2 - 1);
@@ -1349,27 +1651,84 @@ function drawDockWaves(
             if (val < 0.016 && peak < 0.045) continue;
 
             const x = startX + i * barStep;
-            const col = sampleColor(distCenter, colorMode, theme, bg, custom, phase);
 
             if (val >= 0.016) {
+                hasBody = true;
                 const h = 1.8 + val * maxRise;
-                const a = clamp01((0.4 + val * 0.52) * alphaScale);
-                ctx.fillStyle = rgba(col, a);
-                roundedRectPath(ctx, x, dock.top - h - 1, barW, h, barW * 0.5);
-                ctx.fill();
+                appendRoundedRect(ctx, x, dock.top - h - 1, barW, h, barRadius);
 
-                const botH = Math.max(1.5, h * 0.36);
-                ctx.fillStyle = rgba(col, a * 0.55);
-                roundedRectPath(ctx, x, dock.bottom + 1, barW, botH, barW * 0.5);
-                ctx.fill();
+                if (reflCount < MAX_BATCH_SLOTS) {
+                    scratchReflPos[reflCount] = x;
+                    scratchReflVal[reflCount] = Math.max(1.5, h * 0.36);
+                    reflCount++;
+                }
             }
 
-            if (peak > val + 0.05) {
-                const py = dock.top - (1.8 + peak * maxRise) - 3;
-                ctx.fillStyle = rgba(brightenRgb(col, 0.45), clamp01(0.86 * alphaScale));
-                roundedRectPath(ctx, x, py, barW, 1.8, 0.9);
-                ctx.fill();
+            if (peak > val + 0.05 && peakCount < MAX_BATCH_SLOTS) {
+                scratchPeakPos[peakCount] = x;
+                scratchPeakVal[peakCount] = dock.top - (1.8 + peak * maxRise) - 3;
+                peakCount++;
             }
+        }
+
+        if (hasBody) {
+            ctx.fillStyle = createMirroredGradient(
+                ctx,
+                startX,
+                dock.top,
+                endX,
+                dock.top,
+                colorMode,
+                theme,
+                bg,
+                custom,
+                phase,
+                clamp01((0.56 + energy * 0.34) * alphaScale)
+            );
+            ctx.fill();
+        }
+
+        if (reflCount > 0) {
+            ctx.beginPath();
+            for (let r = 0; r < reflCount; r++) {
+                appendRoundedRect(ctx, scratchReflPos[r], dock.bottom + 1, barW, scratchReflVal[r], barRadius);
+            }
+            ctx.fillStyle = createMirroredGradient(
+                ctx,
+                startX,
+                dock.bottom,
+                endX,
+                dock.bottom,
+                colorMode,
+                theme,
+                bg,
+                custom,
+                phase,
+                clamp01((0.32 + energy * 0.18) * alphaScale)
+            );
+            ctx.fill();
+        }
+
+        if (peakCount > 0) {
+            ctx.beginPath();
+            for (let p = 0; p < peakCount; p++) {
+                appendRoundedRect(ctx, scratchPeakPos[p], scratchPeakVal[p], barW, 1.8, 0.9);
+            }
+            ctx.fillStyle = createMirroredGradient(
+                ctx,
+                startX,
+                dock.top,
+                endX,
+                dock.top,
+                colorMode,
+                theme,
+                bg,
+                custom,
+                phase,
+                clamp01(0.86 * alphaScale),
+                0.45
+            );
+            ctx.fill();
         }
         return;
     }
@@ -1483,11 +1842,18 @@ function drawPlayerCardSpectrum(
         const colGap = 2;
         const colStep = pxW + colGap;
         const colCount = Math.max(18, Math.min(80, Math.floor(availW / colStep)));
-        const startX = player.left + padX + (availW - (colCount * colStep - colGap)) * 0.5;
+        const usedW = colCount * colStep - colGap;
+        const startX = player.left + padX + (availW - usedW) * 0.5;
+        const endX = startX + usedW;
         const pxH = 2.5;
         const pxGap = 1.5;
-        const maxCells = Math.max(2, Math.min(8, Math.floor(maxH / (pxH + pxGap))));
+        const pxStepY = pxH + pxGap;
+        const maxCells = Math.max(2, Math.min(8, Math.floor(maxH / pxStepY)));
 
+        let hasBody = false;
+        let peakCount = 0;
+
+        ctx.beginPath();
         for (let i = 0; i < colCount; i++) {
             const norm = colCount > 1 ? i / (colCount - 1) : 0;
             const val = sampleSpectrum(bars, norm);
@@ -1497,19 +1863,61 @@ function drawPlayerCardSpectrum(
             if (lit === 0 && peakIdx < 0) continue;
 
             const x = Math.round(startX + i * colStep);
-            const col = sampleColor(norm, colorMode, theme, bg, custom, phase);
 
-            for (let c = 0; c < lit; c++) {
-                const y = Math.round(player.bottom - 1 - (c + 1) * (pxH + pxGap) + pxGap);
-                ctx.fillStyle = rgba(col, clamp01((0.22 + (c / Math.max(1, maxCells)) * 0.28) * alphaScale));
-                ctx.fillRect(x, y, pxW, pxH);
+            if (lit > 0) {
+                hasBody = true;
+                for (let c = 0; c < lit; c++) {
+                    const y = Math.round(player.bottom - 1 - (c + 1) * pxStepY + pxGap);
+                    ctx.rect(x, y, pxW, pxH);
+                }
             }
 
-            if (peakIdx >= lit) {
-                const py = Math.round(player.bottom - 1 - (peakIdx + 1) * (pxH + pxGap) + pxGap);
-                ctx.fillStyle = rgba(brightenRgb(col, 0.45), clamp01(0.68 * alphaScale));
-                ctx.fillRect(x, py, pxW, pxH);
+            if (peakIdx >= lit && peakCount < MAX_BATCH_SLOTS) {
+                scratchPeakPos[peakCount] = x;
+                scratchPeakVal[peakCount] = peakIdx;
+                peakCount++;
             }
+        }
+
+        if (hasBody) {
+            ctx.fillStyle = createLinearColorGradient(
+                ctx,
+                startX,
+                player.bottom,
+                endX,
+                player.bottom,
+                colorMode,
+                theme,
+                bg,
+                custom,
+                phase,
+                clamp01(0.38 * alphaScale)
+            );
+            ctx.fill();
+        }
+
+        if (peakCount > 0) {
+            ctx.beginPath();
+            for (let p = 0; p < peakCount; p++) {
+                const x = scratchPeakPos[p];
+                const py = Math.round(player.bottom - 1 - (scratchPeakVal[p] + 1) * pxStepY + pxGap);
+                ctx.rect(x, py, pxW, pxH);
+            }
+            ctx.fillStyle = createLinearColorGradient(
+                ctx,
+                startX,
+                player.bottom,
+                endX,
+                player.bottom,
+                colorMode,
+                theme,
+                bg,
+                custom,
+                phase,
+                clamp01(0.68 * alphaScale),
+                0.45
+            );
+            ctx.fill();
         }
         ctx.restore();
         return;
@@ -1522,8 +1930,14 @@ function drawPlayerCardSpectrum(
         const barGap = 1.8;
         const barStep = barW + barGap;
         const barCount = Math.max(20, Math.min(90, Math.floor(availW / barStep)));
-        const startX = player.left + padX + (availW - (barCount * barStep - barGap)) * 0.5;
+        const usedW = barCount * barStep - barGap;
+        const startX = player.left + padX + (availW - usedW) * 0.5;
+        const endX = startX + usedW;
 
+        let hasBody = false;
+        let peakCount = 0;
+
+        ctx.beginPath();
         for (let i = 0; i < barCount; i++) {
             const norm = barCount > 1 ? i / (barCount - 1) : 0;
             const val = sampleSpectrum(bars, norm);
@@ -1531,21 +1945,57 @@ function drawPlayerCardSpectrum(
             if (val < 0.018 && peak < 0.045) continue;
 
             const x = startX + i * barStep;
-            const col = sampleColor(norm, colorMode, theme, bg, custom, phase);
 
             if (val >= 0.018) {
+                hasBody = true;
                 const h = 1.5 + val * maxH;
-                ctx.fillStyle = rgba(col, clamp01((0.2 + val * 0.3) * alphaScale));
-                roundedRectPath(ctx, x, player.bottom - h, barW, h + 2, 1.3);
-                ctx.fill();
+                appendRoundedRect(ctx, x, player.bottom - h, barW, h + 2, 1.3);
             }
 
-            if (peak > val + 0.05) {
-                const py = player.bottom - (1.5 + peak * maxH) - 2;
-                ctx.fillStyle = rgba(brightenRgb(col, 0.4), clamp01(0.64 * alphaScale));
-                roundedRectPath(ctx, x, py, barW, 1.5, 0.75);
-                ctx.fill();
+            if (peak > val + 0.05 && peakCount < MAX_BATCH_SLOTS) {
+                scratchPeakPos[peakCount] = x;
+                scratchPeakVal[peakCount] = player.bottom - (1.5 + peak * maxH) - 2;
+                peakCount++;
             }
+        }
+
+        if (hasBody) {
+            ctx.fillStyle = createLinearColorGradient(
+                ctx,
+                startX,
+                player.bottom,
+                endX,
+                player.bottom,
+                colorMode,
+                theme,
+                bg,
+                custom,
+                phase,
+                clamp01((0.28 + bass * 0.18) * alphaScale)
+            );
+            ctx.fill();
+        }
+
+        if (peakCount > 0) {
+            ctx.beginPath();
+            for (let p = 0; p < peakCount; p++) {
+                appendRoundedRect(ctx, scratchPeakPos[p], scratchPeakVal[p], barW, 1.5, 0.75);
+            }
+            ctx.fillStyle = createLinearColorGradient(
+                ctx,
+                startX,
+                player.bottom,
+                endX,
+                player.bottom,
+                colorMode,
+                theme,
+                bg,
+                custom,
+                phase,
+                clamp01(0.64 * alphaScale),
+                0.4
+            );
+            ctx.fill();
         }
     } else {
         // Sleek low-profile translucent spectrum wave clipped along the bottom of the card
@@ -1633,12 +2083,17 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
             return;
         }
 
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
+        const maybeCtx = canvas.getContext("2d");
+        if (!maybeCtx) return;
+        const ctx: CanvasRenderingContext2D = maybeCtx;
 
         let disposed = false;
         let rafId = 0;
+        let sleepTimerId = 0;
+        let isSleeping = false;
+        let silentSinceAt = 0;
         let lastFrameAt = 0;
+        let lastIpcPollAt = 0;
         let canvasIsClear = true;
         let cachedW = 0;
         let cachedH = 0;
@@ -1808,12 +2263,14 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
             const { captureMode } = configRef.current;
             if (captureMode === "rhythmic") {
                 activeBackend = "rhythmic";
+                wakeFromSleep();
                 return;
             }
 
             const native = getNative();
             if (!native?.startAudioCapture) {
                 activeBackend = captureMode === "auto" ? "rhythmic" : "none";
+                if (activeBackend !== "none") wakeFromSleep();
                 return;
             }
 
@@ -1828,6 +2285,7 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
 
                 if (res.ok && res.mode === "linux-pulse") {
                     activeBackend = "linux-pulse";
+                    wakeFromSleep();
                     return;
                 }
 
@@ -1839,6 +2297,7 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                     }
                     if (ok) {
                         activeBackend = "windows-loopback";
+                        wakeFromSleep();
                         return;
                     }
                 }
@@ -1847,17 +2306,29 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
             }
 
             activeBackend = captureMode === "auto" ? "rhythmic" : "none";
+            if (activeBackend !== "none") wakeFromSleep();
         };
 
-        const pollLinuxFrame = () => {
+        const pollLinuxFrame = (now: number, minIntervalMs: number) => {
             if (ipcInFlight || disposed) return;
+            if (lastIpcPollAt > 0 && now - lastIpcPollAt < minIntervalMs) return;
             const native = getNative();
             if (!native?.getAudioFrame) return;
 
+            lastIpcPollAt = now;
             ipcInFlight = true;
             void native.getAudioFrame()
                 .then(frame => {
-                    if (!disposed) latestLinuxFrame = frame;
+                    if (disposed) return;
+                    latestLinuxFrame = frame;
+                    if (isSleeping && frame) {
+                        const sens = Number.isFinite(configRef.current.sensitivity)
+                            ? configRef.current.sensitivity
+                            : 1.2;
+                        if (frame.active || frame.energy * sens >= SILENCE_EPSILON) {
+                            wakeFromSleep();
+                        }
+                    }
                 })
                 .catch(() => {
                     if (!disposed) latestLinuxFrame = null;
@@ -1902,19 +2373,117 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
             }
         };
 
+        function scheduleSleepTick() {
+            if (disposed || !isSleeping) return;
+            if (sleepTimerId) window.clearTimeout(sleepTimerId);
+            sleepTimerId = window.setTimeout(sleepTick, SILENCE_POLL_MS);
+        }
+
+        function wakeFromSleep() {
+            if (disposed || !isSleeping) return;
+            isSleeping = false;
+            silentSinceAt = 0;
+            if (sleepTimerId) {
+                window.clearTimeout(sleepTimerId);
+                sleepTimerId = 0;
+            }
+            lastFrameAt = 0;
+            if (!rafId) {
+                rafId = requestAnimationFrame(tick);
+            }
+        }
+
+        function enterSleep() {
+            if (disposed || isSleeping) return;
+            isSleeping = true;
+            if (rafId) {
+                cancelAnimationFrame(rafId);
+                rafId = 0;
+            }
+            scheduleSleepTick();
+        }
+
+        function sleepTick() {
+            sleepTimerId = 0;
+            if (disposed || !isSleeping) return;
+
+            const now = performance.now();
+            const cfg = configRef.current;
+
+            if (now - layout.lastMusicAt >= MUSIC_CHECK_MS) {
+                layout.lastMusicAt = now;
+                layout.musicPlaying = checkMusicPlaying();
+            }
+
+            const sens = Number.isFinite(cfg.sensitivity) ? cfg.sensitivity : 1.2;
+
+            if (activeBackend === "linux-pulse") {
+                const frame = latestLinuxFrame;
+                if (frame) {
+                    audioSpectrumBus.focusSource = frame.focusSource;
+                    audioSpectrumBus.focusLabel = frame.focusLabel;
+                    if (frame.active || frame.energy * sens >= SILENCE_EPSILON) {
+                        wakeFromSleep();
+                        return;
+                    }
+                }
+                pollLinuxFrame(now, SILENCE_POLL_MS);
+                scheduleSleepTick();
+                return;
+            }
+
+            if (activeBackend === "windows-loopback") {
+                if (cfg.audioFocus === "music" && !layout.musicPlaying) {
+                    audioSpectrumBus.focusSource = "idle";
+                    audioSpectrumBus.focusLabel = "";
+                    scheduleSleepTick();
+                    return;
+                }
+                sampleWindowsAnalyser();
+                let maxBar = 0;
+                for (let i = 0; i < BAND_COUNT; i++) {
+                    if (targetBars[i] > maxBar) maxBar = targetBars[i];
+                }
+                if (maxBar * sens >= SILENCE_EPSILON) {
+                    wakeFromSleep();
+                    return;
+                }
+                scheduleSleepTick();
+                return;
+            }
+
+            if (activeBackend === "rhythmic") {
+                if (layout.musicPlaying) {
+                    wakeFromSleep();
+                    return;
+                }
+                audioSpectrumBus.focusSource = "idle";
+                audioSpectrumBus.focusLabel = "";
+                scheduleSleepTick();
+                return;
+            }
+
+            scheduleSleepTick();
+        }
+
         syncCanvasSize();
         refreshLayoutCache(performance.now(), true);
         window.addEventListener("resize", handleResize);
         void initAudioSource();
 
-        const tick = (now: number) => {
-            if (disposed) return;
-            rafId = requestAnimationFrame(tick);
-
-            if (now - lastFrameAt < FRAME_INTERVAL_MS) return;
-            lastFrameAt = now;
+        function tick(now: number) {
+            rafId = 0;
+            if (disposed || isSleeping) return;
 
             const cfg = configRef.current;
+            const targetFps = normalizeFrameRate(cfg.frameRate);
+            const frameIntervalMs = getFrameIntervalMs(targetFps);
+            if (lastFrameAt > 0 && now - lastFrameAt < frameIntervalMs) {
+                rafId = requestAnimationFrame(tick);
+                return;
+            }
+            lastFrameAt = now;
+
             syncCanvasSize();
             refreshLayoutCache(now);
 
@@ -1932,7 +2501,7 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
 
             // Acquire target 24-band spectrum from active backend
             if (activeBackend === "linux-pulse") {
-                pollLinuxFrame();
+                pollLinuxFrame(now, frameIntervalMs);
                 const frame = latestLinuxFrame;
                 if (frame && frame.bars.length >= BAND_COUNT) {
                     for (let i = 0; i < BAND_COUNT; i++) {
@@ -1973,12 +2542,18 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                 audioSpectrumBus.focusLabel = "";
             }
 
-            // Apply sensitivity, attack/release smoothing, and update falling peak-hold caps
+            // Apply sensitivity, FPS-compensated smoothing, and falling peak-hold caps
             const sensitivity = Number.isFinite(cfg.sensitivity) ? cfg.sensitivity : 1.2;
+            const fpsScale = 30 / targetFps;
+            const attackRate = Math.min(0.75, 0.5 * Math.sqrt(fpsScale));
+            const releaseRate = Math.min(0.45, 0.22 * fpsScale);
+            const peakHoldCount = Math.max(3, Math.round(6 / fpsScale));
+            const peakFallStep = 0.022 * fpsScale;
+
             for (let i = 0; i < BAND_COUNT; i++) {
                 const target = applySoftKneeSensitivity(targetBars[i], sensitivity);
                 const prev = displayBars[i];
-                const rate = target > prev ? 0.5 : 0.22;
+                const rate = target > prev ? attackRate : releaseRate;
                 const next = prev + (target - prev) * rate;
                 const val = next < 0.002 ? 0 : next;
                 displayBars[i] = val;
@@ -1986,11 +2561,11 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
 
                 if (val >= peakBars[i]) {
                     peakBars[i] = val;
-                    peakHoldFrames[i] = 6;
+                    peakHoldFrames[i] = peakHoldCount;
                 } else if (peakHoldFrames[i] > 0) {
                     peakHoldFrames[i] -= 1;
                 } else {
-                    peakBars[i] = Math.max(0, peakBars[i] - 0.022);
+                    peakBars[i] = Math.max(0, peakBars[i] - peakFallStep);
                 }
             }
 
@@ -2020,7 +2595,7 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                 : 0;
             audioSpectrumBus.updatedAt = now;
 
-            // Keep canvas completely clear when silent (zero visual clutter)
+            // Keep canvas completely clear when silent, and enter low-power sleep after 800ms
             if (energy < SILENCE_EPSILON) {
                 if (!canvasIsClear) {
                     ctx.clearRect(0, 0, cachedW, cachedH);
@@ -2028,9 +2603,17 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                     peakBars.fill(0);
                     for (let i = 0; i < sparkPool.length; i++) sparkPool[i].active = false;
                 }
+                if (silentSinceAt === 0) {
+                    silentSinceAt = now;
+                } else if (now - silentSinceAt >= SILENCE_SLEEP_AFTER_MS) {
+                    enterSleep();
+                    return;
+                }
+                rafId = requestAnimationFrame(tick);
                 return;
             }
 
+            silentSinceAt = 0;
             ctx.clearRect(0, 0, cachedW, cachedH);
             canvasIsClear = false;
 
@@ -2135,13 +2718,24 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                     sizeScale
                 );
             }
-        };
+
+            if (!disposed && !isSleeping) {
+                rafId = requestAnimationFrame(tick);
+            }
+        }
 
         rafId = requestAnimationFrame(tick);
 
         return () => {
             disposed = true;
-            cancelAnimationFrame(rafId);
+            if (rafId) {
+                cancelAnimationFrame(rafId);
+                rafId = 0;
+            }
+            if (sleepTimerId) {
+                window.clearTimeout(sleepTimerId);
+                sleepTimerId = 0;
+            }
             window.removeEventListener("resize", handleResize);
             stopWindowsAudio();
             bgSampleCanvas = null;

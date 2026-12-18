@@ -19,6 +19,8 @@ import {
     type ColorMode,
     DEFAULT_CUSTOM_PRIMARY,
     DEFAULT_CUSTOM_SECONDARY,
+    type FrameRateOption,
+    normalizeFrameRate,
     normalizeHexColor,
     VisualizerOverlay,
     type VisualStyle
@@ -81,6 +83,15 @@ const settings = definePluginSettings({
             { label: "Ember Glow", value: "ember" },
             { label: "Matrix Green", value: "matrix" },
             { label: "Spectrum Rainbow", value: "rainbow" }
+        ]
+    },
+    frameRate: {
+        type: OptionType.SELECT,
+        description: "Target animation frame rate. Lower FPS reduces CPU and GPU usage.",
+        options: [
+            { label: "20 FPS (Eco)", value: 20 },
+            { label: "24 FPS (Balanced)", value: 24, default: true },
+            { label: "30 FPS (Smooth)", value: 30 }
         ]
     },
     customColorPrimary: {
@@ -257,6 +268,12 @@ const FOCUS_ITEMS: ReadonlyArray<{ id: AudioFocusMode; en: string; tr: string; }
     { id: "all", en: "All Audio", tr: "Tüm Sesler" }
 ];
 
+const FPS_ITEMS: ReadonlyArray<{ id: FrameRateOption; en: string; tr: string; }> = [
+    { id: 20, en: "20 FPS (Eco)", tr: "20 FPS (Eko)" },
+    { id: 24, en: "24 FPS (Balanced)", tr: "24 FPS (Dengeli)" },
+    { id: 30, en: "30 FPS (Smooth)", tr: "30 FPS (Akıcı)" }
+];
+
 const PALETTE_ITEMS: ReadonlyArray<{ id: ColorMode; en: string; tr: string; swatch: string; }> = [
     { id: "theme", en: "Theme", tr: "Tema", swatch: "linear-gradient(135deg, var(--ewog-accent, #9214c4), var(--brand-500, #5865f2))" },
     { id: "background", en: "Wallpaper", tr: "Arka Plan", swatch: "linear-gradient(135deg, var(--etemapaleti-swatch, var(--ewog-accent, #a855f7)), #38bdf8, #f472b6)" },
@@ -300,6 +317,7 @@ function AudioVisualizerPopover({
         "audioFocus",
         "visualStyle",
         "colorMode",
+        "frameRate",
         "customColorPrimary",
         "customColorSecondary",
         "sizeScale",
@@ -316,6 +334,7 @@ function AudioVisualizerPopover({
     const audioFocus = normalizeAudioFocus(state.audioFocus);
     const visualStyle = normalizeVisualStyle(state.visualStyle);
     const colorMode = normalizeColorMode(state.colorMode);
+    const frameRate = normalizeFrameRate(state.frameRate);
     const primaryHex = normalizeHexColor(state.customColorPrimary, DEFAULT_CUSTOM_PRIMARY);
     const secondaryHex = normalizeHexColor(state.customColorSecondary, DEFAULT_CUSTOM_SECONDARY);
     const sizeScale = typeof state.sizeScale === "number" ? Math.round(state.sizeScale) : 75;
@@ -623,6 +642,40 @@ function AudioVisualizerPopover({
             </div>
 
             <div className={cl("pop-section")}>
+                <div className={cl("pop-label-row")}>
+                    <span className={cl("pop-label")}>
+                        {t("Frame Rate", "Kare Hızı", lang)}
+                    </span>
+                    <span className={cl("fps-mode-tag")}>
+                        {frameRate === 20
+                            ? t("Eco", "Eko", lang)
+                            : frameRate === 30
+                                ? t("Smooth", "Akıcı", lang)
+                                : t("Balanced", "Dengeli", lang)}
+                    </span>
+                </div>
+                <div className={cl("fps-grid")}>
+                    {FPS_ITEMS.map(item => {
+                        const selected = frameRate === item.id;
+                        return (
+                            <button
+                                key={item.id}
+                                type="button"
+                                className={classes(cl("surface-chip"), selected && cl("selected"))}
+                                onClick={() => {
+                                    settings.store.frameRate = item.id;
+                                }}
+                                aria-pressed={selected}
+                                title={t(item.en, item.tr, lang)}
+                            >
+                                {item.id} FPS
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+
+            <div className={cl("pop-section")}>
                 <div className={cl("pop-label")}>
                     {t("Active Surfaces", "Görünüm Alanları", lang)}
                 </div>
@@ -686,7 +739,7 @@ function AudioVisualizerHeaderButton() {
         const rect = el.getBoundingClientRect();
         const rawLeft = rect.right - POPOVER_WIDTH;
         const clampedLeft = Math.max(12, Math.min(window.innerWidth - POPOVER_WIDTH - 12, rawLeft));
-        const clampedTop = Math.max(32, Math.min(window.innerHeight - 490, rect.bottom + 8));
+        const clampedTop = Math.max(32, Math.min(window.innerHeight - 540, rect.bottom + 8));
         return { top: Math.round(clampedTop), left: Math.round(clampedLeft) };
     };
 
@@ -744,6 +797,7 @@ function AudioVisualizerRoot() {
         "audioFocus",
         "visualStyle",
         "colorMode",
+        "frameRate",
         "customColorPrimary",
         "customColorSecondary",
         "sizeScale",
@@ -765,6 +819,7 @@ function AudioVisualizerRoot() {
                 audioFocus: normalizeAudioFocus(state.audioFocus),
                 visualStyle: normalizeVisualStyle(state.visualStyle),
                 colorMode: normalizeColorMode(state.colorMode),
+                frameRate: normalizeFrameRate(state.frameRate),
                 customColorPrimary: normalizeHexColor(state.customColorPrimary, DEFAULT_CUSTOM_PRIMARY),
                 customColorSecondary: normalizeHexColor(state.customColorSecondary, DEFAULT_CUSTOM_SECONDARY),
                 sizeScale: typeof state.sizeScale === "number" ? state.sizeScale : 75,

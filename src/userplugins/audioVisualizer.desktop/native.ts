@@ -55,9 +55,11 @@ const ATTACK_SMOOTH = 0.56;
 const RELEASE_SMOOTH = 0.24;
 const SILENCE_HOLD_MS = 1800;
 const IDLE_STALE_MS = 15000;
-const FOCUS_POLL_MS = 1800;
+const STALE_CHECK_MS = 15000;
+const SUBSCRIBE_DEBOUNCE_MS = 350;
 
 const C_LOCALE_ENV = { ...process.env, LC_ALL: "C", LANG: "C" };
+const SINK_INPUT_EVENT_RE = /^Event '(new|change|remove)' on sink-input/i;
 
 const DISCORD_STREAM_RE = /\b(ewog|discord|vesktop|vencord|equicord|legcord|armcord|webrtc)\b/i;
 const MUSIC_PLAYER_RE = /\b(spotify|spotifyd|ncspot|tidal|rhythmbox|clementine|strawberry|amberol|elisa|lollypop|audacious|deadbeef|cmus|mpd|feishin|youtube\s*music|ytmdesktop|apple\s*music|deezer|vlc|mpv|celluloid|haruna|kodi|foobar|plexamp|qobuz|cider|sonixd|gapless|g4music|pragha|sayonara)\b/i;
@@ -119,6 +121,9 @@ let lastChunkAt = 0;
 let lastFrameRequestAt = 0;
 
 let parecProc: ChildProcess | null = null;
+let subscribeProc: ChildProcess | null = null;
+let subscribeAlive = false;
+let subscribeLineBuf = "";
 let captureGeneration = 0;
 let quitHookRegistered = false;
 let linuxSessionActive = false;
@@ -126,9 +131,10 @@ let currentFocusMode: AudioFocusMode = "smart";
 let activeTargetKey = "";
 let activeFocusSource: NativeFocusSource = "idle";
 let activeFocusLabel = "";
-let focusPollTimer: NodeJS.Timeout | null = null;
+let staleCheckTimer: NodeJS.Timeout | null = null;
 let reconcileTimer: NodeJS.Timeout | null = null;
 let reconcileInFlight = false;
+let reconcilePending = false;
 
 function normalizeFocusMode(value: unknown): AudioFocusMode {
     if (value === "music" || value === "all") return value;
@@ -292,15 +298,47 @@ function ingestPcmChunk(chunk: Buffer) {
     }
 }
 
+function killSubscribeProc() {
+    const proc = subscribeProc;
+    subscribeProc = null;
+    subscribeAlive = false;
+    subscribeLineBuf = "";
+
+    if (proc) {
+        try {
+            proc.stdout?.removeAllListeners();
+            proc.stderr?.removeAllListeners();
+            proc.removeAllListeners();
+            if (!proc.killed && proc.exitCode === null) {
+                proc.kill("SIGTERM");
+                const timer = setTimeout(() => {
+                    try {
+                        if (!proc.killed && proc.exitCode === null) {
+                            proc.kill("SIGKILL");
+                        }
+                    } catch {
+                        // Process already exited
+                    }
+                }, 400);
+                timer.unref?.();
+            }
+        } catch {
+            // Ignore cleanup errors
+        }
+    }
+}
+
 function clearFocusTimers() {
-    if (focusPollTimer) {
-        clearInterval(focusPollTimer);
-        focusPollTimer = null;
+    if (staleCheckTimer) {
+        clearInterval(staleCheckTimer);
+        staleCheckTimer = null;
     }
     if (reconcileTimer) {
         clearTimeout(reconcileTimer);
         reconcileTimer = null;
     }
+    reconcilePending = false;
+    killSubscribeProc();
 }
 
 function killParec(preserveBars = false) {
@@ -715,8 +753,9 @@ async function applyLinuxTarget(
 }
 
 function scheduleQuickReconcile() {
-    if (!linuxSessionActive || reconcileTimer) return;
+    if (!linuxSessionActive) return;
     activeTargetKey = "";
+    if (reconcileTimer) clearTimeout(reconcileTimer);
     reconcileTimer = setTimeout(() => {
         reconcileTimer = null;
         void reconcileLinuxFocus();
@@ -724,8 +763,85 @@ function scheduleQuickReconcile() {
     reconcileTimer.unref?.();
 }
 
+function scheduleSubscribeReconcile() {
+    if (!linuxSessionActive || currentFocusMode === "all") return;
+    if (reconcileInFlight) {
+        reconcilePending = true;
+        return;
+    }
+    if (reconcileTimer) clearTimeout(reconcileTimer);
+    reconcileTimer = setTimeout(() => {
+        reconcileTimer = null;
+        void reconcileLinuxFocus();
+    }, SUBSCRIBE_DEBOUNCE_MS);
+    reconcileTimer.unref?.();
+}
+
+function startPactlSubscribe(generation: number) {
+    killSubscribeProc();
+    if (!linuxSessionActive || currentFocusMode === "all") return;
+
+    let proc: ChildProcess;
+    try {
+        proc = spawn("pactl", ["subscribe"], {
+            stdio: ["ignore", "pipe", "ignore"],
+            env: C_LOCALE_ENV
+        });
+    } catch {
+        subscribeAlive = false;
+        return;
+    }
+
+    subscribeProc = proc;
+    subscribeAlive = true;
+    subscribeLineBuf = "";
+
+    proc.stdout?.on("data", (chunk: Buffer) => {
+        if (subscribeProc !== proc || !linuxSessionActive || generation !== captureGeneration) {
+            return;
+        }
+        subscribeLineBuf += chunk.toString("utf8");
+        let nlIdx = subscribeLineBuf.indexOf("\n");
+        let matched = false;
+        while (nlIdx !== -1) {
+            const line = subscribeLineBuf.slice(0, nlIdx).trim();
+            subscribeLineBuf = subscribeLineBuf.slice(nlIdx + 1);
+            if (SINK_INPUT_EVENT_RE.test(line)) {
+                matched = true;
+            }
+            nlIdx = subscribeLineBuf.indexOf("\n");
+        }
+        if (subscribeLineBuf.length > 4096) {
+            subscribeLineBuf = "";
+        }
+        if (matched) {
+            scheduleSubscribeReconcile();
+        }
+    });
+
+    proc.once("error", () => {
+        if (subscribeProc === proc) {
+            subscribeProc = null;
+            subscribeAlive = false;
+            subscribeLineBuf = "";
+        }
+    });
+
+    proc.once("exit", () => {
+        if (subscribeProc === proc) {
+            subscribeProc = null;
+            subscribeAlive = false;
+            subscribeLineBuf = "";
+        }
+    });
+}
+
 async function reconcileLinuxFocus() {
-    if (!linuxSessionActive || reconcileInFlight) return;
+    if (!linuxSessionActive) return;
+    if (reconcileInFlight) {
+        reconcilePending = true;
+        return;
+    }
 
     // Auto-stop if renderer has stopped polling frames (e.g. closed or crashed)
     if (lastFrameRequestAt > 0 && Date.now() - lastFrameRequestAt > IDLE_STALE_MS) {
@@ -744,16 +860,41 @@ async function reconcileLinuxFocus() {
         await applyLinuxTarget(target, generation, true);
     } finally {
         reconcileInFlight = false;
+        if (reconcilePending && linuxSessionActive && generation === captureGeneration) {
+            reconcilePending = false;
+            scheduleSubscribeReconcile();
+        }
     }
 }
 
 function startFocusWatcher() {
     clearFocusTimers();
-    if (!linuxSessionActive || currentFocusMode === "all") return;
-    focusPollTimer = setInterval(() => {
-        void reconcileLinuxFocus();
-    }, FOCUS_POLL_MS);
-    focusPollTimer.unref?.();
+    if (!linuxSessionActive) return;
+
+    const generation = captureGeneration;
+    if (currentFocusMode !== "all") {
+        startPactlSubscribe(generation);
+    }
+
+    staleCheckTimer = setInterval(() => {
+        if (!linuxSessionActive) {
+            clearFocusTimers();
+            return;
+        }
+        // Auto-stop if renderer has stopped polling frames (e.g. closed or crashed)
+        if (lastFrameRequestAt > 0 && Date.now() - lastFrameRequestAt > IDLE_STALE_MS) {
+            linuxSessionActive = false;
+            captureGeneration++;
+            clearFocusTimers();
+            killParec();
+            return;
+        }
+        // Lightweight fallback reconcile ONLY when pactl subscribe is unavailable/exited
+        if (currentFocusMode !== "all" && !subscribeAlive) {
+            void reconcileLinuxFocus();
+        }
+    }, STALE_CHECK_MS);
+    staleCheckTimer.unref?.();
 }
 
 export async function startAudioCapture(
