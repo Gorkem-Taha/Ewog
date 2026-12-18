@@ -5,6 +5,14 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import { EwogDevs } from "@utils/constants";
 import definePlugin, { OptionType } from "@utils/types";
 
+import {
+    type AutoDuckConfig,
+    autoDuckController,
+    type RtcConnectionStatePayload,
+    type SpeakingEventPayload,
+    type VoiceChannelSelectPayload,
+    type VoiceStateUpdatesPayload
+} from "./autoDuck";
 import { MusicPlayerCard } from "./PlayerCard";
 
 const settings = definePluginSettings({
@@ -32,8 +40,55 @@ const settings = definePluginSettings({
         type: OptionType.BOOLEAN,
         default: true,
         description: "Show the synced lyrics (karaoke) button in the player card."
+    },
+    autoDuckEnabled: {
+        type: OptionType.BOOLEAN,
+        default: false,
+        description: "Auto-duck music volume while someone is speaking in your connected voice channel, then restore it after silence.",
+        onChange(enabled: boolean) {
+            if (!enabled) {
+                autoDuckController.resetAndRestore();
+            }
+        }
+    },
+    autoDuckLevel: {
+        type: OptionType.SLIDER,
+        markers: [10, 20, 30, 40, 50, 60, 70],
+        default: 30,
+        stickToMarkers: false,
+        description: "Target music volume (%) while someone is speaking in voice chat. Never raises volume above the current level."
+    },
+    autoDuckTrigger: {
+        type: OptionType.SELECT,
+        description: "Choose whose voice speech triggers automatic music ducking.",
+        options: [
+            { label: "When others speak (Recommended)", value: "others", default: true },
+            { label: "When anyone speaks (including me)", value: "anyone" },
+            { label: "Only when I speak", value: "self" }
+        ],
+        onChange() {
+            autoDuckController.handleTriggerChange();
+        }
+    },
+    autoDuckReleaseMs: {
+        type: OptionType.SLIDER,
+        markers: [500, 1000, 1500, 2500, 4000],
+        default: 1500,
+        stickToMarkers: true,
+        description: "Milliseconds of silence after speaking stops before restoring the original music volume."
     }
 });
+
+function getAutoDuckConfig(): AutoDuckConfig {
+    const trigger = settings.store.autoDuckTrigger;
+    return {
+        enabled: Boolean(settings.store.autoDuckEnabled),
+        level: typeof settings.store.autoDuckLevel === "number" ? settings.store.autoDuckLevel : 30,
+        trigger: trigger === "anyone" || trigger === "self" ? trigger : "others",
+        releaseMs: typeof settings.store.autoDuckReleaseMs === "number" ? settings.store.autoDuckReleaseMs : 1500,
+        preferSpotifyConnect: Boolean(settings.store.preferSpotifyConnect)
+    };
+}
 
 export default definePlugin({
     name: "MusicControls",
@@ -42,6 +97,32 @@ export default definePlugin({
     tags: ["Media", "Activity", "Utility"],
     enabledByDefault: true,
     settings,
+
+    flux: {
+        SPEAKING(payload: SpeakingEventPayload) {
+            autoDuckController.handleSpeaking(payload);
+        },
+
+        VOICE_CHANNEL_SELECT(payload: VoiceChannelSelectPayload) {
+            autoDuckController.handleVoiceChannelSelect(payload);
+        },
+
+        RTC_CONNECTION_STATE(payload: RtcConnectionStatePayload) {
+            autoDuckController.handleRtcConnectionState(payload);
+        },
+
+        VOICE_STATE_UPDATES(payload: VoiceStateUpdatesPayload) {
+            autoDuckController.handleVoiceStateUpdates(payload);
+        }
+    },
+
+    start() {
+        autoDuckController.start(getAutoDuckConfig);
+    },
+
+    stop() {
+        autoDuckController.stop();
+    },
 
     patches: [
         {

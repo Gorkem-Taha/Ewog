@@ -257,7 +257,7 @@ export async function confirmAction({ variant, confirmText, title, cancelText, s
     });
 }
 
-let cachedQuickSwitcherOpener: (() => void) | null | undefined;
+let cachedQuickSwitcherOpener: (() => void) | undefined;
 
 function resolveQuickSwitcherOpener(): (() => void) | null {
     if (cachedQuickSwitcherOpener !== undefined) return cachedQuickSwitcherOpener;
@@ -290,7 +290,6 @@ function resolveQuickSwitcherOpener(): (() => void) | null {
     } catch {
         // Fall through to native DOM / keyboard / Flux fallback
     }
-    cachedQuickSwitcherOpener = null;
     return null;
 }
 
@@ -304,6 +303,7 @@ export function openQuickSwitcher() {
             opener();
             return;
         } catch {
+            cachedQuickSwitcherOpener = undefined;
             // Fall through to fallbacks below
         }
     }
@@ -325,7 +325,9 @@ export function openQuickSwitcher() {
         bubbles: true,
         cancelable: true
     });
-    document.dispatchEvent(evt);
-    window.dispatchEvent(evt);
-    FluxDispatcher.dispatch({ type: "QUICKSWITCHER_SHOW", query: "", queryMode: null });
+    const target = (document.activeElement as HTMLElement | null) ?? document.body;
+    target?.dispatchEvent(evt);
+    if (!evt.defaultPrevented) {
+        FluxDispatcher.dispatch({ type: "QUICKSWITCHER_SHOW", query: "", queryMode: null });
+    }
 }

@@ -376,7 +376,28 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
             preferSpotifyConnect: { description: "Spotify açıkken Discord Spotify Connect API'sini (çalma listesi + ses/karıştır/tekrar) tercih et." },
             showVolume: { description: "Ses seviyesi kontrolünü göster." },
             showPlaylists: { description: "Çalma listesi seçici butonunu göster." },
-            showLyrics: { description: "Şarkı sözleri (senkron karaoke) butonunu göster." }
+            showLyrics: { description: "Şarkı sözleri (senkron karaoke) butonunu göster." },
+            autoDuckEnabled: {
+                name: "Konuşurken Müziği Otomatik Kıs (Auto-Duck)",
+                description: "Sesli kanalda biri konuşurken müzik sesini otomatik olarak düşürür, sessizlik olunca geri yükseltir."
+            },
+            autoDuckLevel: {
+                name: "Kısma Ses Seviyesi (%)",
+                description: "Sesli sohbette konuşma algılandığında müziğin düşürüleceği hedef ses yüzdesi."
+            },
+            autoDuckTrigger: {
+                name: "Otomatik Kısma Tetikleyicisi",
+                description: "Kim konuştuğunda müziğin sesi kısılsın?",
+                options: {
+                    others: "Başkaları konuştuğunda (Önerilen)",
+                    anyone: "Herhangi biri konuştuğunda (ben dâhil)",
+                    self: "Yalnızca ben konuştuğumda"
+                }
+            },
+            autoDuckReleaseMs: {
+                name: "Geri Yükseltme Gecikmesi (ms)",
+                description: "Konuşma bittikten sonra müziğin eski seviyesine dönmesi için beklenecek sessizlik süresi."
+            }
         }
     },
     NoTrack: {
@@ -486,6 +507,14 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
         description: "Etiketler, rol değişimleri, moderasyon radarı, ses günlüğü, ekran kayıtları, hesap güvenliği ve performans verilerini tek yerel merkezde toplar.",
         settings: {
             notify: { description: "Yeni Ewog raporu geldiğinde masaüstü bildirimi göster (kapalıyken de raporlar kaydedilir)." },
+            suppressStartupBurst: {
+                name: "Başlangıç Bildirim Selini Engelle",
+                description: "Discord açılırken kapalı kaldığı sürede biriken raporların tek tek bildirim patlatmasını önler (raporlar yine kaydedilir)."
+            },
+            showStartupSummary: {
+                name: "Başlangıçta Tek Özet Bildirim Göster",
+                description: "Discord kapalıyken biriken raporları açılışta tek bir özet bildirimde toplar (tamamen sessiz açılış için kapat)."
+            },
             muteWhileGaming: { description: "Bir oyun oynarken masaüstü bildirimlerini otomatik olarak sustur." },
             vipBypassGameMute: { description: "Her zaman bildir (VIP) olarak işaretlenen kişilerin oyundayken de bildirim göndermesine izin ver." },
             muteWhenDnd: { description: "Discord durumun Rahatsız Etmeyin (DND) iken bildirimleri sustur." },

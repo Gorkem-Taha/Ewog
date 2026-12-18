@@ -330,6 +330,10 @@ function scheduleSave() {
 }
 
 async function persistNow() {
+    if (!useVoiceLog.getState().loaded) {
+        scheduleSave();
+        return;
+    }
     try {
         await DataStore.set(STORAGE_KEY, useVoiceLog.getState().threads);
     } catch (error) {
@@ -384,7 +388,7 @@ export function loadVoiceLogs(): Promise<void> {
                 threads: pruned,
                 loaded: true
             });
-            if (changed) scheduleSave();
+            if (changed || Object.keys(current).length > 0) scheduleSave();
         })
         .catch(error => {
             logger.warn("Failed to load voice activity log.", error);
@@ -468,6 +472,36 @@ export function appendVoiceEvent(input: AppendVoiceEventInput, options?: AppendV
     useVoiceLog.setState({ threads: nextThreads });
     scheduleSave();
     return event;
+}
+
+export function clearChannelEventsSince(channelId: string, sinceMs: number) {
+    const prevThreads = useVoiceLog.getState().threads;
+    const existing = prevThreads[channelId];
+    if (!existing) return;
+
+    const kept = existing.events.filter(ev => ev.time < sinceMs);
+    if (kept.length === existing.events.length) return;
+
+    const prefix = `${channelId}:`;
+    for (const key of recentPresenceHits.keys()) {
+        if (key.startsWith(prefix)) recentPresenceHits.delete(key);
+    }
+
+    const nextThreads = { ...prevThreads };
+    if (kept.length === 0) {
+        delete nextThreads[channelId];
+    } else {
+        const last = kept[kept.length - 1];
+        nextThreads[channelId] = {
+            ...existing,
+            lastTime: last.time,
+            trollCount: kept.reduce((sum, ev) => sum + (ev.troll ? 1 : 0), 0),
+            events: kept
+        };
+    }
+
+    useVoiceLog.setState({ threads: nextThreads });
+    scheduleSave();
 }
 
 export function clearChannelThread(channelId: string) {

@@ -139,6 +139,19 @@ let pendingFrame: number | null = null;
 let holdTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingHoldImg: HTMLImageElement | null = null;
 let suppressClickUntil = 0;
+let wheelListenerAttached = false;
+
+function attachWheelListener() {
+    if (wheelListenerAttached) return;
+    document.addEventListener("wheel", handleWheel, { passive: false, capture: true });
+    wheelListenerAttached = true;
+}
+
+function detachWheelListener() {
+    if (!wheelListenerAttached) return;
+    document.removeEventListener("wheel", handleWheel, true);
+    wheelListenerAttached = false;
+}
 
 function isZoomableImage(img: HTMLImageElement, requireLightbox: boolean): boolean {
     if (!img.isConnected) return false;
@@ -267,6 +280,7 @@ function activateLens(mode: ActiveMode, img: HTMLImageElement, x: number, y: num
         currentZoom = lodash.clamp(Number(settings.plain.defaultZoom) || 2.5, MIN_ZOOM, MAX_ZOOM);
     }
 
+    attachWheelListener();
     scheduleLensRender();
 }
 
@@ -280,6 +294,7 @@ function clearHoldTimer() {
 
 function deactivateLens() {
     clearHoldTimer();
+    detachWheelListener();
     activeMode = null;
     activeImg = null;
 
@@ -440,7 +455,6 @@ export default definePlugin({
         document.addEventListener("mouseup", handleMouseUp, true);
         document.addEventListener("click", handleClickCapture, true);
         document.addEventListener("mousemove", handleMouseMove, true);
-        document.addEventListener("wheel", handleWheel, { passive: false, capture: true });
         document.addEventListener("keydown", handleKeyDown, true);
         document.addEventListener("keyup", handleKeyUp, true);
         document.addEventListener("dragstart", handleDragStart, true);
@@ -452,13 +466,13 @@ export default definePlugin({
         document.removeEventListener("mouseup", handleMouseUp, true);
         document.removeEventListener("click", handleClickCapture, true);
         document.removeEventListener("mousemove", handleMouseMove, true);
-        document.removeEventListener("wheel", handleWheel, true);
         document.removeEventListener("keydown", handleKeyDown, true);
         document.removeEventListener("keyup", handleKeyUp, true);
         document.removeEventListener("dragstart", handleDragStart, true);
         window.removeEventListener("blur", handleWindowBlur);
         suppressClickUntil = 0;
         hasPointer = false;
+        detachWheelListener();
         deactivateLens();
     }
 });

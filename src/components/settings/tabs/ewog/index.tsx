@@ -256,8 +256,8 @@ function CreatorShowcaseCard() {
                         </div>
                         <span className="ewog-creator-subtitle">
                             {t(
-                                "Open-source Discord client mod with 86 built-in plugins & Discord Data Lab. Explore my other projects, releases, and source code.",
-                                "86 yerleşik eklenti ve Discord Veri Laboratuvarı içeren açık kaynak Discord istemcisi. Diğer projelerime, sürümlere ve kaynak koduna buradan ulaşabilirsin.",
+                                "Open-source Discord client mod with 87 built-in plugins & Discord Data Lab. Explore my other projects, releases, and source code.",
+                                "87 yerleşik eklenti ve Discord Veri Laboratuvarı içeren açık kaynak Discord istemcisi. Diğer projelerime, sürümlere ve kaynak koduna buradan ulaşabilirsin.",
                                 lang
                             )}
                         </span>

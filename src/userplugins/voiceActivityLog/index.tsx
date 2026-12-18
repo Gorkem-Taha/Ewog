@@ -36,6 +36,7 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent, RefObject } from "re
 
 import {
     appendVoiceEvent,
+    clearChannelEventsSince,
     clearChannelThread,
     flushVoiceLogs,
     formatEventAsText,
@@ -148,6 +149,15 @@ function setPrevState(userId: string, state: TrackedVoiceState) {
 
 let myJoinedAt = 0;
 let myCurrentChannelId: string | null = null;
+const sessionListeners = new Set<() => void>();
+const RETENTION_PRUNE_INTERVAL_MS = 30 * 60 * 1000;
+let retentionPruneTimer: ReturnType<typeof setInterval> | null = null;
+
+function setMySession(channelId: string | null, joinedAt: number) {
+    myCurrentChannelId = channelId;
+    myJoinedAt = joinedAt;
+    for (const listener of sessionListeners) listener();
+}
 
 function toTrackedState(state: VoiceState): TrackedVoiceState {
     return {
@@ -172,7 +182,10 @@ function seedChannelStates(channelId: string, excludeUserId?: string) {
 
 function seedFromVoiceStateStore() {
     prevStates.clear();
-    myCurrentChannelId = SelectedChannelStore.getVoiceChannelId() ?? RTCConnectionStore.getChannelId() ?? null;
+    const activeChannelId = SelectedChannelStore.getVoiceChannelId() ?? RTCConnectionStore.getChannelId() ?? null;
+    if (activeChannelId !== myCurrentChannelId || (activeChannelId && myJoinedAt === 0) || (!activeChannelId && myJoinedAt !== 0)) {
+        setMySession(activeChannelId, activeChannelId ? Date.now() : 0);
+    }
 
     // In default "current" scope, only seed the connected voice channel (avoids scanning every guild on startup)
     if (settings.store.trackScope !== "all") {
@@ -265,14 +278,15 @@ function recordVoiceEvent(
 function handleVoiceStateUpdates({ voiceStates }: { voiceStates: VoiceState[]; }) {
     if (!Array.isArray(voiceStates) || voiceStates.length === 0) return;
 
-    const myChannelId = SelectedChannelStore.getVoiceChannelId() ?? RTCConnectionStore.getChannelId() ?? myCurrentChannelId;
-    const trackAll = settings.store.trackScope === "all";
-    // Skip all background guild voice traffic when not in voice and tracking only current channel
-    if (!trackAll && !myChannelId) return;
-
     const myId = UserStore.getCurrentUser()?.id;
+    let myChannelId = SelectedChannelStore.getVoiceChannelId() ?? RTCConnectionStore.getChannelId() ?? myCurrentChannelId;
+    const trackAll = settings.store.trackScope === "all";
+    const hasSelfUpdate = Boolean(myId && voiceStates.some(s => s?.userId === myId));
+    // Skip all background guild voice traffic when not in voice and tracking only current channel
+    if (!trackAll && !myChannelId && !hasSelfUpdate) return;
+
     const now = Date.now();
-    const suppressInitialJoinBurst = now - myJoinedAt < 1500;
+    let suppressInitialJoinBurst = now - myJoinedAt < 1500;
 
     for (const state of voiceStates) {
         const userId = state?.userId;
@@ -281,6 +295,22 @@ function handleVoiceStateUpdates({ voiceStates }: { voiceStates: VoiceState[]; }
         const prev = prevStates.get(userId);
         const prevChannelId = prev ? prev.channelId : (state.oldChannelId ?? null);
         const nextChannelId = state.channelId ?? null;
+
+        if (userId === myId && prevChannelId !== nextChannelId) {
+            if (nextChannelId && nextChannelId !== myCurrentChannelId && !trackAll) {
+                const myPrev = prevStates.get(myId);
+                prevStates.clear();
+                if (myPrev) prevStates.set(myId, myPrev);
+                seedChannelStates(nextChannelId, myId);
+            }
+            if (!nextChannelId || nextChannelId !== myCurrentChannelId || myJoinedAt === 0) {
+                setMySession(nextChannelId, nextChannelId ? now : 0);
+            }
+            if (nextChannelId) {
+                myChannelId = nextChannelId;
+                suppressInitialJoinBurst = true;
+            }
+        }
 
         if (!trackAll && prevChannelId !== myChannelId && nextChannelId !== myChannelId) {
             continue;
@@ -630,6 +660,14 @@ function VoiceLogHeaderButtonInner() {
         setScope(drawerDefaultScope === "all" ? "all" : "session");
     }, [channelId, drawerDefaultScope]);
 
+    useEffect(() => {
+        const syncSession = () => {
+            if (myJoinedAt > 0) setSessionStartAt(myJoinedAt);
+        };
+        sessionListeners.add(syncSession);
+        return () => { sessionListeners.delete(syncSession); };
+    }, []);
+
     const thread = useVoiceLog(s => (channelId ? s.threads[channelId] : undefined));
 
     const isBtnVisible = Boolean(
@@ -705,19 +743,41 @@ function VoiceLogHeaderButtonInner() {
     }
 
     function handleClear() {
-        if (totalVisibleCount === 0) return;
+        const isSessionScope = scope === "session";
+        const count = isSessionScope ? totalVisibleCount : allHistoryCount;
+        if (count === 0) return;
+
         Alerts.show({
-            title: t("Clear this channel's log?", "Bu kanalın günlüğü temizlensin mi?", lang),
-            body: t(
-                `${totalVisibleCount} events in "${channelName}" will be permanently deleted.`,
-                `"${channelName}" kanalındaki ${totalVisibleCount} hareket kalıcı olarak silinecek.`,
-                lang
-            ),
+            title: isSessionScope
+                ? t("Clear this session's log?", "Bu oturumun günlüğü temizlensin mi?", lang)
+                : t("Clear this channel's log?", "Bu kanalın günlüğü temizlensin mi?", lang),
+            body: isSessionScope
+                ? t(
+                    `${totalVisibleCount} events from this session in "${channelName}" will be permanently deleted.`,
+                    `"${channelName}" kanalında bu oturumdaki ${totalVisibleCount} hareket kalıcı olarak silinecek.`,
+                    lang
+                )
+                : t(
+                    `${allHistoryCount} events in "${channelName}" will be permanently deleted.`,
+                    `"${channelName}" kanalındaki ${allHistoryCount} hareket kalıcı olarak silinecek.`,
+                    lang
+                ),
             confirmText: t("Clear", "Temizle", lang),
             cancelText: t("Cancel", "Vazgeç", lang),
             onConfirm: () => {
-                clearChannelThread(channelId);
-                showToast({ text: t(`Cleared log for "${channelName}".`, `"${channelName}" günlüğü temizlendi.`, lang), variant: "success" });
+                if (isSessionScope) {
+                    clearChannelEventsSince(channelId, sessionStartAt - 2_000);
+                    showToast({
+                        text: t(`Cleared session log for "${channelName}".`, `"${channelName}" oturum günlüğü temizlendi.`, lang),
+                        variant: "success"
+                    });
+                } else {
+                    clearChannelThread(channelId);
+                    showToast({
+                        text: t(`Cleared log for "${channelName}".`, `"${channelName}" günlüğü temizlendi.`, lang),
+                        variant: "success"
+                    });
+                }
             }
         });
     }
@@ -819,11 +879,14 @@ export default definePlugin({
                 prevStates.clear();
                 if (myId && myPrev) prevStates.set(myId, myPrev);
             }
-            if (channelId && channelId !== prevChannel) {
-                myJoinedAt = Date.now();
+            if (channelId === null) {
+                setMySession(null, 0);
+            } else if (channelId !== prevChannel) {
+                setMySession(channelId, Date.now());
                 seedChannelStates(channelId, myId);
+            } else {
+                myCurrentChannelId = channelId;
             }
-            myCurrentChannelId = channelId ?? null;
         },
 
         VOICE_STATE_UPDATES(event: { voiceStates: VoiceState[]; }) {
@@ -837,13 +900,20 @@ export default definePlugin({
             pruneOldVoiceLogs(typeof settings.store.retentionDays === "number" ? settings.store.retentionDays : 7);
         });
         seedFromVoiceStateStore();
+        if (retentionPruneTimer !== null) clearInterval(retentionPruneTimer);
+        retentionPruneTimer = setInterval(() => {
+            pruneOldVoiceLogs(typeof settings.store.retentionDays === "number" ? settings.store.retentionDays : 7);
+        }, RETENTION_PRUNE_INTERVAL_MS);
     },
 
     stop() {
+        if (retentionPruneTimer !== null) {
+            clearInterval(retentionPruneTimer);
+            retentionPruneTimer = null;
+        }
         prevStates.clear();
         resetTrollTracker();
-        myJoinedAt = 0;
-        myCurrentChannelId = null;
+        setMySession(null, 0);
 
         void flushVoiceLogs();
         resetLoadState();

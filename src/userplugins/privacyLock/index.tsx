@@ -47,6 +47,7 @@ const Native = EwogNative.pluginHelpers.PrivacyLock as PluginNative<typeof impor
 
 let root: Root | undefined;
 let systemTimer: ReturnType<typeof setInterval> | undefined;
+let checkingSystemLock = false;
 let container: HTMLDivElement | undefined;
 let lastActivity = Date.now();
 let idleTimer: ReturnType<typeof setInterval> | undefined;
@@ -128,8 +129,17 @@ function onVisibility() {
 }
 
 async function checkSystemLock() {
-    if (!settings.store.systemLock || !useLock.getState().hasPin || useLock.getState().locked) return;
-    if (await Native.isSystemLocked()) lock();
+    if (checkingSystemLock) return;
+    const { hasPin, locked } = useLock.getState();
+    if (!settings.store.systemLock || !hasPin || locked) return;
+    checkingSystemLock = true;
+    try {
+        if (await Native.isSystemLocked() && systemTimer) lock();
+    } catch {
+        // Ignore transient native lock check errors
+    } finally {
+        checkingSystemLock = false;
+    }
 }
 
 function checkIdle() {
@@ -333,6 +343,7 @@ export default definePlugin({
         window.addEventListener("keydown", onActivity, { passive: true });
         window.addEventListener("wheel", onActivity, { passive: true });
         document.addEventListener("visibilitychange", onVisibility);
+        void Native.initSystemLockMonitor?.();
         idleTimer = setInterval(checkIdle, 15_000);
         systemTimer = setInterval(checkSystemLock, 10_000);
         for (const { id, render, priority, icon } of HEADER_BUTTONS) addHeaderBarButton(id, render, priority, icon);

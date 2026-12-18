@@ -36,7 +36,10 @@
     border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
     background: var(--einbox-bubble, rgba(255, 255, 255, 0.04));
     cursor: pointer;
-    transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.12s ease;
+    transition:
+        border-color 0.14s ease,
+        background-color 0.14s ease,
+        transform 0.12s ease;
 }
 
 .vc-eaffinity-stat-card:hover {
@@ -47,7 +50,11 @@
 
 .vc-eaffinity-stat-card.vc-eaffinity-active {
     border-color: color-mix(in srgb, var(--eaffinity-accent) 68%, transparent);
-    background: color-mix(in srgb, var(--eaffinity-accent) 16%, var(--einbox-bubble, rgba(255, 255, 255, 0.04)));
+    background: color-mix(
+        in srgb,
+        var(--eaffinity-accent) 16%,
+        var(--einbox-bubble, rgba(255, 255, 255, 0.04))
+    );
 }
 
 .vc-eaffinity-stat-label {
@@ -116,7 +123,10 @@
     font-weight: 700;
     color: var(--einbox-muted, #949ba4);
     cursor: pointer;
-    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        color 0.14s ease;
 }
 
 .vc-eaffinity-tab:hover {
@@ -178,7 +188,10 @@
     font-weight: 600;
     color: var(--einbox-muted, #949ba4);
     cursor: pointer;
-    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    transition:
+        background-color 0.12s ease,
+        border-color 0.12s ease,
+        color 0.12s ease;
 }
 
 .vc-eaffinity-sort-pill:hover {
@@ -216,7 +229,9 @@
     border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
     background: var(--einbox-bubble, rgba(255, 255, 255, 0.04));
     contain: layout style;
-    transition: border-color 0.14s ease, background-color 0.14s ease;
+    transition:
+        border-color 0.14s ease,
+        background-color 0.14s ease;
 }
 
 .vc-eaffinity-user-card:hover {

@@ -213,12 +213,18 @@ export function keyboardEventToAccelerator(event: KeyboardEvent): string | null 
     return mods.length ? `${mods.join("+")}+${key}` : key;
 }
 
+const NON_SHIFT_MODIFIERS = new Set([
+    "Control", "Ctrl", "Alt", "Super", "Meta", "Command", "CommandOrControl"
+]);
+
 export function isGlobalSafeAccelerator(accelerator: string): boolean {
     if (!accelerator) return false;
-    const parts = accelerator.split("+").filter(Boolean);
+    const parts = accelerator.split("+").map(p => p.trim()).filter(Boolean);
     if (parts.length === 0) return false;
-    if (parts.length >= 2) return true;
-    return STANDALONE_SAFE.has(parts[0]);
+    const key = parts[parts.length - 1];
+    if (STANDALONE_SAFE.has(key)) return true;
+    const mods = parts.slice(0, -1);
+    return mods.some(mod => NON_SHIFT_MODIFIERS.has(mod));
 }
 
 export function formatAcceleratorLabel(accelerator: string): string {
@@ -341,6 +347,10 @@ export function executeKeybindAction(actionId: KeybindActionId, showFeedback: bo
             break;
         }
         case "openReportsHub": {
+            if (!isPluginEnabled("ReportsHub")) {
+                notifyAction(showFeedback, t("Enable ReportsHub plugin first.", "Önce ReportsHub eklentisini etkinleştir.", lang), "default");
+                return;
+            }
             NavigationRouter.transitionTo(REPORTS_ROUTE);
             break;
         }

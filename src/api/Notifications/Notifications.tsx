@@ -9,6 +9,7 @@ import { openNotificationLogModal, persistNotification } from "./notificationLog
 
 const NotificationQueue = new Queue();
 const MAX_QUEUED_POPUPS = 4;
+const MAX_ACTIVE_NATIVE = 4;
 
 let reactRoot: Root;
 let id = 42;
@@ -124,6 +125,10 @@ export async function showNotification(data: NotificationData) {
 
     if (shouldBeNative() && await requestPermission()) {
         if (previewsHidden || version !== previewVersion) return;
+        if (nativePreviews.size >= MAX_ACTIVE_NATIVE) {
+            if (!WindowStore.isFocused()) missedCount++;
+            return;
+        }
         const { title, body, icon, image, onClick = null, onClose = null } = data;
         const n = new Notification(title, {
             body,
@@ -142,7 +147,7 @@ export async function showNotification(data: NotificationData) {
         if (!WindowStore.isFocused()) missedCount++;
     } else {
         if (queuedCount >= MAX_QUEUED_POPUPS) {
-            missedCount++;
+            if (!WindowStore.isFocused()) missedCount++;
             return;
         }
         queuedCount++;

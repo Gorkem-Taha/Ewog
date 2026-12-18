@@ -35,7 +35,11 @@
     border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
     background: linear-gradient(
         135deg,
-        color-mix(in srgb, var(--modcenter-accent) 12%, var(--einbox-bubble, rgba(255, 255, 255, 0.04))),
+        color-mix(
+            in srgb,
+            var(--modcenter-accent) 12%,
+            var(--einbox-bubble, rgba(255, 255, 255, 0.04))
+        ),
         var(--einbox-bubble, rgba(255, 255, 255, 0.03))
     );
 }
@@ -55,7 +59,9 @@
     overflow: hidden;
     cursor: pointer;
     border: 1px solid rgba(255, 255, 255, 0.14);
-    transition: transform 0.14s ease, border-color 0.14s ease;
+    transition:
+        transform 0.14s ease,
+        border-color 0.14s ease;
 }
 
 .vc-modcenter-guild-icon-btn:hover {
@@ -126,7 +132,9 @@
     padding: 2px 6px;
     border-radius: 6px;
     background: rgba(255, 255, 255, 0.05);
-    transition: background-color 0.14s ease, color 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        color 0.14s ease;
 }
 
 .vc-modcenter-id-copy:hover {
@@ -228,7 +236,10 @@
     font-weight: 700;
     color: var(--einbox-muted, #949ba4);
     cursor: pointer;
-    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        color 0.14s ease;
 }
 
 .vc-modcenter-tab:hover {
@@ -334,7 +345,10 @@
     font-weight: 600;
     color: var(--einbox-muted, #949ba4);
     cursor: pointer;
-    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        color 0.14s ease;
 }
 
 .vc-modcenter-chip:hover {
@@ -362,7 +376,9 @@
     border-radius: 12px;
     border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
     background: var(--einbox-bubble, rgba(255, 255, 255, 0.04));
-    transition: border-color 0.14s ease, background-color 0.14s ease;
+    transition:
+        border-color 0.14s ease,
+        background-color 0.14s ease;
 }
 
 .vc-modcenter-member-card:hover {

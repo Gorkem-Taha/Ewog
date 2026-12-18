@@ -19,7 +19,11 @@
     padding: 6px 10px;
     border-top: 1px solid rgba(255, 255, 255, 0.07);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    background: color-mix(in srgb, var(--ewog-bar, var(--background-secondary-alt, #18191e)) 90%, rgba(255, 255, 255, 0.03));
+    background: color-mix(
+        in srgb,
+        var(--ewog-bar, var(--background-secondary-alt, #18191e)) 90%,
+        rgba(255, 255, 255, 0.03)
+    );
     color: var(--ewog-text, var(--text-normal, #f2f3f5));
     font-family: var(--main-font, var(--font-primary));
     animation: vc-eyayinizle-in 0.16s cubic-bezier(0.22, 1, 0.36, 1);
@@ -96,7 +100,12 @@
     height: 28px;
     padding: 0;
     margin: 0;
-    border: 2px solid color-mix(in srgb, var(--ewog-accent, var(--brand-500, #5865f2)) 45%, rgba(255, 255, 255, 0.24));
+    border: 2px solid
+        color-mix(
+            in srgb,
+            var(--ewog-accent, var(--brand-500, #5865f2)) 45%,
+            rgba(255, 255, 255, 0.24)
+        );
     border-radius: 50%;
     background: var(--background-tertiary, #23252d);
     overflow: hidden;
@@ -111,7 +120,8 @@
 .vc-eyayinizle-avatar-btn:hover {
     transform: scale(1.1);
     border-color: var(--ewog-accent, var(--brand-500, #5865f2));
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ewog-accent, var(--brand-500, #5865f2)) 32%, transparent);
+    box-shadow: 0 0 0 2px
+        color-mix(in srgb, var(--ewog-accent, var(--brand-500, #5865f2)) 32%, transparent);
     z-index: 2;
 }
 

@@ -4,7 +4,7 @@ import { Logger } from "@utils/Logger";
 import { classes } from "@utils/misc";
 import { findComponentByCodeLazy, findCssClassesLazy } from "@webpack";
 import { Clickable, ContextMenuApi, Menu, showToast, Tooltip, useEffect, useRef, useState } from "@webpack/common";
-import type { ComponentType, JSX, MouseEvent, MouseEventHandler, ReactNode, WheelEvent } from "react";
+import type { ComponentType, CSSProperties, JSX, MouseEvent, MouseEventHandler, ReactNode } from "react";
 
 import { Settings, useSettings } from "./Settings";
 
@@ -309,46 +309,68 @@ function HeaderBarButtons() {
         return () => { headerBarListeners.delete(listener); };
     }, []);
 
-    // Re-sync scroll offset when toggling fullscreen or resizing the window (prevents Windows exit-fullscreen drift)
+    const sorted = sortOrderedButtons(
+        Array.from(headerBarButtons).filter(([id]) => buttonSettings?.[id]?.enabled !== false),
+        buttonOrder
+    );
+    const hasButtons = sorted.length > 0;
+
+    // Re-sync scroll offset on resize/fullscreen/layout changes and handle horizontal wheel scrolling with passive: false
     useEffect(() => {
+        const rail = railRef.current;
+        if (!hasButtons || !rail) return;
+
+        let rafId: number | null = null;
         const syncRail = () => {
-            const rail = railRef.current;
-            if (!rail) return;
             if (rail.scrollWidth <= rail.clientWidth + 1) {
                 rail.scrollLeft = 0;
             } else if (rail.scrollLeft > rail.scrollWidth - rail.clientWidth) {
                 rail.scrollLeft = Math.max(0, rail.scrollWidth - rail.clientWidth);
             }
         };
-        window.addEventListener("resize", syncRail, { passive: true });
-        document.addEventListener("fullscreenchange", syncRail);
-        return () => {
-            window.removeEventListener("resize", syncRail);
-            document.removeEventListener("fullscreenchange", syncRail);
+        const scheduleSyncRail = () => {
+            if (rafId !== null) cancelAnimationFrame(rafId);
+            rafId = requestAnimationFrame(() => {
+                rafId = null;
+                syncRail();
+            });
         };
-    }, []);
 
-    const handleWheel = (e: WheelEvent<HTMLDivElement>) => {
-        const rail = railRef.current;
-        if (!rail || rail.scrollWidth <= rail.clientWidth) return;
-        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-            rail.scrollLeft += e.deltaY;
-            e.preventDefault();
+        const handleWheel = (e: globalThis.WheelEvent) => {
+            if (rail.scrollWidth <= rail.clientWidth) return;
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                rail.scrollLeft += e.deltaY;
+                e.preventDefault();
+            }
+        };
+
+        rail.addEventListener("wheel", handleWheel, { passive: false });
+        window.addEventListener("resize", scheduleSyncRail, { passive: true });
+        document.addEventListener("fullscreenchange", scheduleSyncRail);
+
+        let ro: ResizeObserver | null = null;
+        if (typeof ResizeObserver !== "undefined") {
+            ro = new ResizeObserver(scheduleSyncRail);
+            ro.observe(rail);
         }
-    };
 
-    const sorted = sortOrderedButtons(
-        Array.from(headerBarButtons).filter(([id]) => buttonSettings?.[id]?.enabled !== false),
-        buttonOrder
-    );
+        scheduleSyncRail();
 
-    if (sorted.length === 0) return null;
+        return () => {
+            if (rafId !== null) cancelAnimationFrame(rafId);
+            rail.removeEventListener("wheel", handleWheel);
+            window.removeEventListener("resize", scheduleSyncRail);
+            document.removeEventListener("fullscreenchange", scheduleSyncRail);
+            ro?.disconnect();
+        };
+    }, [hasButtons]);
+
+    if (!hasButtons) return null;
 
     return (
         <div
             ref={railRef}
             className="vc-headerbar-buttons-rail"
-            onWheel={handleWheel}
             style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -358,14 +380,20 @@ function HeaderBarButtons() {
                 gap: 4,
                 overflowX: "auto",
                 overflowY: "hidden",
-                scrollbarWidth: "none"
-            }}
+                scrollbarWidth: "none",
+                WebkitAppRegion: "no-drag"
+            } as CSSProperties}
         >
             {sorted.map(([id, { render: Button }]) => (
                 <span
                     key={id}
                     className="vc-headerbar-btn-wrap"
-                    style={{ display: "inline-flex", alignItems: "center", flexShrink: 0 }}
+                    style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        flexShrink: 0,
+                        WebkitAppRegion: "no-drag"
+                    } as CSSProperties}
                     onContextMenu={e => openButtonContextMenu(e, id, false)}
                 >
                     <ErrorBoundary noop onError={e => logger.error(`Failed to render header bar button: ${id}`, e.error)}>

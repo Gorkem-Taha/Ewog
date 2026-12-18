@@ -362,7 +362,22 @@ export function MusicPlayerCard({
     const selectedIdRef = useRef<string | null>(selectedId);
     selectedIdRef.current = selectedId;
 
+    const [isPageVisible, setIsPageVisible] = useState(() => !document.hidden);
+    const spPlayingRef = useRef(spPlaying);
+    spPlayingRef.current = spPlaying;
+    const isAnyPlayingRef = useRef(false);
+    isAnyPlayingRef.current = Boolean(spPlaying || mprisState.players.some(p => p.status === "Playing"));
+
     const triggerPollRef = useRef<(delayMs?: number) => void>(() => {});
+
+    // Track document visibility so seek interpolation stops completely while hidden
+    useEffect(() => {
+        const onVisibilityChange = () => {
+            setIsPageVisible(!document.hidden);
+        };
+        document.addEventListener("visibilitychange", onVisibilityChange);
+        return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+    }, []);
 
     // Load persisted pinned playlists once
     useEffect(() => {
@@ -377,7 +392,7 @@ export function MusicPlayerCard({
         return () => { mounted = false; };
     }, []);
 
-    // Adaptive Linux MPRIS2 polling loop
+    // Adaptive MPRIS2 / Windows GSMTC polling loop
     useEffect(() => {
         const native = getNative();
         if (!native) return;
@@ -386,24 +401,40 @@ export function MusicPlayerCard({
         let timer: ReturnType<typeof setTimeout> | undefined;
         let inFlight = false;
 
+        const clearTimer = () => {
+            if (timer !== undefined) {
+                clearTimeout(timer);
+                timer = undefined;
+            }
+        };
+
         const scheduleNext = (delayMs?: number) => {
             if (cancelled) return;
-            if (timer !== undefined) clearTimeout(timer);
+            clearTimer();
+            if (document.hidden && !isAnyPlayingRef.current) return;
             const wait = delayMs ?? (document.hidden ? 6000 : 2000);
-            timer = setTimeout(() => { void pollNow(); }, wait);
+            timer = setTimeout(() => {
+                timer = undefined;
+                void pollNow();
+            }, wait);
         };
 
         const pollNow = async () => {
             if (cancelled || inFlight) return;
+            if (document.hidden && !isAnyPlayingRef.current) return;
             inFlight = true;
             try {
                 const pref = selectedIdRef.current && selectedIdRef.current !== "spotify-connect"
                     ? selectedIdRef.current
                     : undefined;
                 const result = await native.pollState(pref);
-                if (!cancelled) setMprisState(result);
+                if (!cancelled) {
+                    const mprisPlaying = result.players.some(p => p.status === "Playing");
+                    isAnyPlayingRef.current = Boolean(spPlayingRef.current || mprisPlaying);
+                    setMprisState(result);
+                }
             } catch {
-                // Keep last known state or silently ignore transient D-Bus errors
+                // Keep last known state or silently ignore transient native errors
             } finally {
                 inFlight = false;
                 scheduleNext();
@@ -415,15 +446,26 @@ export function MusicPlayerCard({
         };
 
         const onVisibility = () => {
-            if (!document.hidden) scheduleNext(150);
+            if (document.hidden) {
+                if (!isAnyPlayingRef.current) clearTimer();
+                return;
+            }
+            clearTimer();
+            if (inFlight) {
+                scheduleNext(150);
+            } else {
+                void pollNow();
+            }
         };
 
         document.addEventListener("visibilitychange", onVisibility);
-        void pollNow();
+        if (!document.hidden || isAnyPlayingRef.current) {
+            void pollNow();
+        }
 
         return () => {
             cancelled = true;
-            if (timer !== undefined) clearTimeout(timer);
+            clearTimer();
             document.removeEventListener("visibilitychange", onVisibility);
             triggerPollRef.current = () => {};
         };
@@ -528,12 +570,13 @@ export function MusicPlayerCard({
     const isLyricsEnabled = lyricsOpen && showLyrics;
     const isLyricsVisible = isLyricsEnabled && !hasTempPopout;
     useEffect(() => {
-        if (!active || !active.isPlaying || draggingPosMs !== null) return;
+        if (!isPageVisible || !active || !active.isPlaying || draggingPosMs !== null) return;
         if (active.durationMs <= 0 && !isLyricsVisible) return;
 
         const tickMs = isLyricsVisible ? 300 : 1000;
         let lastTick = Date.now();
         const id = setInterval(() => {
+            if (document.hidden) return;
             const now = Date.now();
             const delta = Math.max(0, now - lastTick);
             lastTick = now;
@@ -543,7 +586,7 @@ export function MusicPlayerCard({
             });
         }, tickMs);
         return () => clearInterval(id);
-    }, [active?.id, active?.isPlaying, active?.durationMs, draggingPosMs, isLyricsVisible]);
+    }, [isPageVisible, active?.id, active?.isPlaying, active?.durationMs, draggingPosMs, isLyricsVisible]);
 
     // Track key for deduplicated lyrics fetching & caching
     const lyricsTrackKey = active && (active.title || active.artist)

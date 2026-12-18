@@ -68,7 +68,11 @@
 .vc-userintel-accent-strip {
     height: 28px;
     width: 100%;
-    background: linear-gradient(135deg, color-mix(in srgb, var(--ui-accent) 45%, var(--ui-surface-card)), var(--ui-surface-card));
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--ui-accent) 45%, var(--ui-surface-card)),
+        var(--ui-surface-card)
+    );
 }
 
 .vc-userintel-hero-body {
@@ -104,7 +108,9 @@
     object-fit: cover;
     display: block;
     background: var(--ui-surface-card);
-    transition: transform 0.15s ease, filter 0.15s ease;
+    transition:
+        transform 0.15s ease,
+        filter 0.15s ease;
 }
 
 .vc-userintel-avatar-wrap:hover .vc-userintel-avatar {
@@ -167,7 +173,9 @@
     background: var(--ui-surface-card);
     border: 1px solid var(--ui-border);
     cursor: pointer;
-    transition: background-color 0.12s ease, border-color 0.12s ease;
+    transition:
+        background-color 0.12s ease,
+        border-color 0.12s ease;
 }
 
 .vc-userintel-copy-id:hover {
@@ -355,7 +363,9 @@
     font-weight: 600;
     color: var(--ui-muted);
     cursor: pointer;
-    transition: background-color 0.14s ease, color 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        color 0.14s ease;
     text-align: center;
 }
 
@@ -459,7 +469,9 @@
     border: 1px solid var(--ui-border);
     background: var(--ui-surface-card);
     cursor: pointer;
-    transition: border-color 0.14s ease, background-color 0.14s ease;
+    transition:
+        border-color 0.14s ease,
+        background-color 0.14s ease;
 }
 
 .vc-userintel-connection-card:hover {

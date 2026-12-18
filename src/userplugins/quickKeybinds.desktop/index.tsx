@@ -6,6 +6,7 @@ import { definePluginSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import type { RenderModalProps } from "@ewog/discord-types";
+import { isLocked } from "@userplugins/privacyLock/state";
 import { EwogDevs } from "@utils/constants";
 import { Logger } from "@utils/Logger";
 import definePlugin, { type IconProps, OptionType, type PluginNative } from "@utils/types";
@@ -30,6 +31,8 @@ const TRIGGER_DEDUP_MS = 160;
 const MODAL_KEY = "ewog-quick-keybinds-modal";
 
 let activePlugin = false;
+let triggerLoopGen = 0;
+let syncSeq = 0;
 let recordingAction: KeybindActionId | null = null;
 let globalStatuses: Record<string, GlobalKeybindStatus> = {};
 const statusListeners = new Set<() => void>();
@@ -116,18 +119,20 @@ function saveBindings(next: KeybindMap) {
 }
 
 async function syncNativeKeybinds() {
+    const seq = ++syncSeq;
     if (!activePlugin || !Native?.syncGlobalKeybinds) {
         globalStatuses = {};
         notifyStatusListeners();
         return;
     }
 
-    if (!settings.store.enableGlobalShortcuts) {
+    if (recordingAction !== null || !settings.store.enableGlobalShortcuts) {
         try {
             await Native.syncGlobalKeybinds([]);
         } catch (err) {
             logger.warn("Failed clearing global shortcuts", err);
         }
+        if (seq !== syncSeq) return;
         globalStatuses = {};
         notifyStatusListeners();
         return;
@@ -144,8 +149,10 @@ async function syncNativeKeybinds() {
 
     try {
         const res = await Native.syncGlobalKeybinds(entries);
+        if (seq !== syncSeq) return;
         globalStatuses = res?.results ?? {};
     } catch (err) {
+        if (seq !== syncSeq) return;
         logger.warn("Failed syncing global shortcuts", err);
         globalStatuses = {};
     }
@@ -153,7 +160,7 @@ async function syncNativeKeybinds() {
 }
 
 function fireAction(actionId: KeybindActionId) {
-    if (recordingAction) return;
+    if (recordingAction || isLocked()) return;
     const now = Date.now();
     const prev = lastTriggeredAt.get(actionId) ?? 0;
     if (now - prev < TRIGGER_DEDUP_MS) return;
@@ -168,16 +175,17 @@ function fireAction(actionId: KeybindActionId) {
 
 async function runGlobalTriggerLoop() {
     if (!Native?.waitNextTrigger) return;
-    while (activePlugin) {
+    const gen = ++triggerLoopGen;
+    while (activePlugin && gen === triggerLoopGen) {
         try {
             const actionId = await Native.waitNextTrigger();
-            if (!activePlugin) break;
+            if (!activePlugin || gen !== triggerLoopGen) break;
             if (!actionId) continue;
             if (KEYBIND_ACTIONS.some(def => def.id === actionId)) {
                 fireAction(actionId as KeybindActionId);
             }
         } catch (err) {
-            if (!activePlugin) break;
+            if (!activePlugin || gen !== triggerLoopGen) break;
             logger.warn("Global keybind listener error", err);
             await new Promise(r => setTimeout(r, 1000));
         }
@@ -193,7 +201,8 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 function handleRendererKeydown(event: KeyboardEvent) {
-    if (!activePlugin || recordingAction || event.repeat || event.isComposing) return;
+    if (!activePlugin || recordingAction || isLocked() || event.repeat || event.isComposing) return;
+    if (event.getModifierState?.("AltGraph")) return;
 
     const accel = keyboardEventToAccelerator(event);
     if (!accel) return;
@@ -249,8 +258,15 @@ function KeybindsPanel() {
 
     useEffect(() => {
         recordingAction = recording;
+        if (recording !== null) {
+            ++syncSeq;
+            void Native?.syncGlobalKeybinds?.([]).catch(() => {});
+        }
         return () => {
             if (recordingAction === recording) recordingAction = null;
+            if (recording !== null) {
+                void syncNativeKeybinds();
+            }
         };
     }, [recording]);
 
@@ -260,6 +276,8 @@ function KeybindsPanel() {
         const onKeyDown = (event: KeyboardEvent) => {
             event.preventDefault();
             event.stopPropagation();
+
+            if (event.getModifierState?.("AltGraph")) return;
 
             if (event.code === "Escape") {
                 setRecording(null);
@@ -310,8 +328,8 @@ function KeybindsPanel() {
         if (nextGlobal && !isGlobalSafeAccelerator(item.accelerator)) {
             showToast({
                 text: t(
-                    "Global shortcuts need a modifier (Ctrl/Alt/Shift) or a Function key (F1–F24).",
-                    "Global kısayollar için bir değiştirici tuş (Ctrl/Alt/Shift) veya F1–F24 tuşu gerekir.",
+                    "Global shortcuts need Ctrl, Alt, or Win/Meta (not Shift alone) or a Function key (F1–F24).",
+                    "Global kısayollar için Ctrl, Alt veya Win/Meta (tek başına Shift hariç) ya da F1–F24 tuşu gerekir.",
                     lang
                 ),
                 variant: "default"
@@ -393,14 +411,17 @@ function KeybindsPanel() {
                                         <button
                                             type="button"
                                             className={`ewog-kb-scope-btn${isGlobalActive ? " ewog-kb-global-on" : hasGlobalConflict ? " ewog-kb-global-err" : ""}`}
+                                            style={!enableGlobalShortcuts && item.global ? { opacity: 0.65 } : undefined}
                                             onClick={() => toggleScope(def)}
                                             title={
-                                                item.global
-                                                    ? t("Global: works outside Discord (click to switch to In-App only)", "Global: oyunlarda/arka planda çalışır (sadece uygulama içi için tıkla)", lang)
-                                                    : t("In-App only: works when Discord is focused (click to enable Global)", "Sadece Discord odaklıyken çalışır (Global yapmak için tıkla)", lang)
+                                                !enableGlobalShortcuts && item.global
+                                                    ? t("Global shortcuts are disabled in settings — running In-App only (click to switch to In-App)", "Genel global kısayollar ayarlardan kapalı — yalnızca uygulama içi çalışıyor (Uyg. İçi yapmak için tıkla)", lang)
+                                                    : item.global
+                                                        ? t("Global: works outside Discord (click to switch to In-App only)", "Global: oyunlarda/arka planda çalışır (sadece uygulama içi için tıkla)", lang)
+                                                        : t("In-App only: works when Discord is focused (click to enable Global)", "Sadece Discord odaklıyken çalışır (Global yapmak için tıkla)", lang)
                                             }
                                         >
-                                            {item.global
+                                            {enableGlobalShortcuts && item.global
                                                 ? t("Global", "Global", lang)
                                                 : t("In-App", "Uyg. İçi", lang)}
                                         </button>
@@ -534,6 +555,8 @@ export default definePlugin({
 
     stop() {
         activePlugin = false;
+        triggerLoopGen++;
+        syncSeq++;
         recordingAction = null;
         window.removeEventListener("keydown", handleRendererKeydown, true);
         globalStatuses = {};

@@ -8,6 +8,15 @@ export const VIEW_META = {
         preview: "Badges, account details & security shield",
         previewTr: "Rozetler, hesap detayları ve güvenlik kalkanı"
     },
+    doctor: {
+        plugin: "ReportsHub",
+        name: "Ewog Doctor",
+        nameTr: "Ewog Doktoru",
+        icon: "🩺",
+        color: "#10b981",
+        preview: "Self-diagnostics, plugin faults, patch & selector health",
+        previewTr: "Sistem tanılama, eklenti hataları, yama ve seçici sağlığı"
+    },
     notificationSettings: {
         plugin: "ReportsHub",
         name: "Notification Settings",

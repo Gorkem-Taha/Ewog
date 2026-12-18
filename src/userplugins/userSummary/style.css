@@ -18,7 +18,9 @@
     overflow-wrap: anywhere;
 }
 
-.vc-ekozeti-identity small, .vc-ekozeti-muted, .vc-ekozeti-details summary {
+.vc-ekozeti-identity small,
+.vc-ekozeti-muted,
+.vc-ekozeti-details summary {
     color: var(--text-muted);
 }
 

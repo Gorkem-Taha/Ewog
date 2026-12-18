@@ -1,6 +1,6 @@
 # Ewog
 
-Ewog is a Discord desktop client mod for Windows 10/11 and Linux, built on the Equicord/Vencord loader. It adds 86 plugins of its own, a redesigned interface, local activity reports, and an English/Turkish UI you can switch without restarting.
+Ewog is a Discord desktop client mod for Windows 10/11 and Linux, built on the Equicord/Vencord loader. It adds 87 plugins of its own, a redesigned interface, local activity reports, and an English/Turkish UI you can switch without restarting.
 
 [Download](https://github.com/Gorkem-Taha/Ewog/releases/latest) · [Install](#install) · [Plugins](#plugins) · [Privacy](#privacy-and-network-access) · [Build from source](#build-from-source) · [Türkçe](#türkçe)
 
@@ -19,7 +19,7 @@ Ewog starts in English. To change the language, open **Settings → Ewog → Lan
 
 ## Install
 
-Download the installer from the [latest release](https://github.com/Gorkem-Taha/Ewog/releases/latest). It contains Ewog, all 86 plugins, and the OWog theme, so you do not need Git or Node.js. The installer's own menu is currently in Turkish; the option numbers are explained below.
+Download the installer from the [latest release](https://github.com/Gorkem-Taha/Ewog/releases/latest). It contains Ewog, all 87 plugins, and the OWog theme, so you do not need Git or Node.js. The installer's own menu is currently in Turkish; the option numbers are explained below.
 
 **Windows 10/11:** run `EwogSetup.exe`. If SmartScreen appears, choose **More info → Run anyway**.
 
@@ -47,7 +47,7 @@ The installer closes Discord, installs Ewog, and enables the theme. After that, 
 
 ## Plugins
 
-All 86 plugins live in `src/userplugins/` and can be turned on, off, or configured in **Settings → Ewog → Plugins**. The **Default** column shows the state on a fresh install. `ReportsHub` is enabled automatically by the plugins that depend on it.
+All 87 plugins live in `src/userplugins/` and can be turned on, off, or configured in **Settings → Ewog → Plugins**. The **Default** column shows the state on a fresh install. `ReportsHub` is enabled automatically by the plugins that depend on it.
 
 <details>
 <summary><b>Performance, client, and inspection</b> (11)</summary>
@@ -96,11 +96,12 @@ All 86 plugins live in `src/userplugins/` and can be turned on, off, or configur
 </details>
 
 <details>
-<summary><b>Voice, streaming, music, and recording</b> (14)</summary>
+<summary><b>Voice, streaming, music, and recording</b> (15)</summary>
 
 | Plugin | Default | Description |
 | --- | :---: | --- |
-| **MusicControls** | On | Adds a music player for Spotify and system media sessions, with playlists and synced lyrics from LRCLIB. |
+| **MusicControls** | On | Adds a music player for Spotify and system media sessions, with playlists, synced lyrics from LRCLIB, and optional speech Auto-Ducking. |
+| **QuickKeybinds** | On | Assigns custom global (in-game) or in-app keyboard shortcuts for self-mute, deafen, camera toggle, voice disconnect, Push-to-Talk, Krisp, Stream Privacy, and Ewog panels. |
 | **VoiceActivityLog** | On | Logs joins, leaves, moves, mutes, cameras, and streams per channel, and flags rapid join/leave behavior. |
 | **ScreenRecorder** | On | Takes screenshots with `Alt+Shift+S` and records `.webm` video with `Alt+Shift+R`, with separate microphone and system audio options. |
 | **VoiceIndicators** | On | Shows who is in voice across chat, member lists, DMs, and profiles. Clicking opens the channel without joining. |
@@ -122,7 +123,7 @@ All 86 plugins live in `src/userplugins/` and can be turned on, off, or configur
 
 | Plugin | Default | Description |
 | --- | :---: | --- |
-| **ReportsHub** | On | Central page for reports, account security, watchlists, search, bookmarks, and the other local tools. |
+| **ReportsHub** | On | Central page for reports, account security, watchlists, search, bookmarks, Ewog Doctor diagnostics, and the other local tools. |
 | **AccountGuard** | On | Blocks risky downloads, disguised files, known phishing and IP-logging links, and high-risk OAuth2 requests. Also stops you from sending a token by mistake. |
 | **QuickTranslate** | On | Translates messages and your own drafts with Google Translate when you click the button. |
 | **MessageBookmarks** | On | Saves messages with titles, tags, and notes. |
@@ -205,7 +206,7 @@ Ewog does not collect telemetry and has no server of its own. Reports, logs, and
 
 | Service | When | What is sent |
 | --- | --- | --- |
-| GitHub | At startup and when you check for updates | A request for release information. You can turn off the `AutoUpdater` check, but the separate core updater inherited from Vencord/Equicord still checks at startup. |
+| GitHub | At startup and when you check for updates | A request for release information through `AutoUpdater` (can be disabled in plugin settings; standalone installer builds disable the legacy upstream updater). |
 | ClearVision (GitHub Pages) and Imgur | When the bundled OWog theme is enabled, which the installer does by default | Requests for stylesheets and the background image |
 | LRCLIB | When the lyrics panel is open | Track title, artist, album, and duration |
 | Google Translate | When you translate a message or draft | The text being translated |
@@ -220,13 +221,14 @@ The `AutoUpdater` GitHub token and the remembered `AutoBackup` password are encr
 
 ## Platform differences
 
-All 86 plugins work on Windows and Linux. These features use different system integrations:
+All 87 plugins work on Windows and Linux. These features use different system integrations:
 
 | Feature | Linux | Windows 10/11 |
 | --- | --- | --- |
 | Desktop wallpaper sync | Caelestia, swww/awww, hyprpaper, mpvpaper, KDE, GNOME, XFCE, feh, nitrogen | Windows wallpaper (including the cached copy), Lively Wallpaper, Wallpaper Engine |
-| Music player | MPRIS2 through `gdbus`, Spotify Connect | Windows media sessions (GSMTC), Spotify Connect |
-| Player volume | Available | Spotify Connect only |
+| Music player | MPRIS2 through `gdbus`, Spotify Connect | Persistent Windows GSMTC session worker, Spotify Connect |
+| Player volume & Auto-Duck | Available (MPRIS2 + Spotify Connect) | Spotify Connect |
+| Global keybinds (`QuickKeybinds`) | X11 / XWayland (In-App on native Wayland) | Native Windows global shortcuts (works in games) |
 | Screenshots and recordings | `~/Pictures/Ewog`, `~/Videos/Ewog` | `%USERPROFILE%\Pictures\Ewog`, `%USERPROFILE%\Videos\Ewog` |
 | Secret storage | System keyring | Windows DPAPI |
 
@@ -266,7 +268,7 @@ Developed by [Görkem Taha (OWog)](https://owog.dev).
 
 ## Türkçe
 
-Ewog, Windows 10/11 ve Linux için geliştirilmiş bir Discord masaüstü istemci modudur. Equicord/Vencord altyapısını kullanır; üzerine 86 özgün eklenti, yenilenmiş bir arayüz, bilgisayarında tutulan raporlar ve yeniden başlatmadan değiştirilebilen İngilizce/Türkçe dil desteği ekler.
+Ewog, Windows 10/11 ve Linux için geliştirilmiş bir Discord masaüstü istemci modudur. Equicord/Vencord altyapısını kullanır; üzerine 87 özgün eklenti, yenilenmiş bir arayüz, bilgisayarında tutulan raporlar ve yeniden başlatmadan değiştirilebilen İngilizce/Türkçe dil desteği ekler.
 
 > [!WARNING]
 > Ewog resmî bir Discord ürünü değildir; Discord ile bağlantısı yoktur ve Discord tarafından onaylanmamıştır. Discord istemcisini değiştirmek [Discord Hizmet Koşulları'na](https://discord.com/terms) aykırıdır. `HiddenChannels`, `MessageLogger` ve `VoiceFollow` gibi eklentiler ek risk taşıyabilir. Kullanım sorumluluğu sana aittir.
@@ -303,7 +305,7 @@ Discord odakta değilken arka plan videoları, Aurora efekti ve animasyonlar dur
 
 Ewog telemetri toplamaz ve kendine ait bir sunucusu yoktur. Raporlar ve istatistikler bilgisayarında kalır. Bazı özellikler ilgili servislere istek gönderir:
 
-- Güncelleme denetimi açılışta GitHub'a bağlanır. `AutoUpdater` denetimi kapatılabilir, ancak Vencord/Equicord'dan gelen ayrı çekirdek güncelleyici açılışta yine denetim yapar.
+- Güncelleme denetimi `AutoUpdater` üzerinden açılışta GitHub'a bağlanır (eklenti ayarlarından kapatılabilir; kurucu sürümlerinde eski çekirdek güncelleyici devre dışıdır).
 - Kurulumla etkinleşen OWog teması, stil dosyalarını ClearVision'dan (GitHub Pages), arka plan görselini Imgur'dan yükler.
 - Şarkı sözü paneli açıkken parça bilgileri LRCLIB'e gönderilir.
 - Çeviri düğmesine bastığında ilgili metin Google Translate'e gönderilir.

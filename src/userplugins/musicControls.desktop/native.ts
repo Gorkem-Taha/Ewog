@@ -1,5 +1,5 @@
-import { execFile } from "child_process";
-import type { IpcMainInvokeEvent } from "electron";
+import { type ChildProcessWithoutNullStreams, execFile, spawn } from "child_process";
+import { app, type IpcMainInvokeEvent } from "electron";
 import { readFile, stat } from "fs/promises";
 import { fileURLToPath } from "url";
 import { promisify } from "util";
@@ -11,7 +11,10 @@ const execFileAsync = promisify(execFile);
 const GDBUS_TIMEOUT_MS = 2500;
 const GDBUS_MAX_BUFFER = 1024 * 1024;
 const WIN_PS_TIMEOUT_MS = 3500;
+const WIN_PS_FIRST_TIMEOUT_MS = 6000;
 const WIN_PS_MAX_BUFFER = 2 * 1024 * 1024;
+const WIN_PS_BACKOFF_BASE_MS = 1000;
+const WIN_PS_BACKOFF_MAX_MS = 30_000;
 const MAX_PLAYERS = 8;
 const MAX_ART_BYTES = 512 * 1024;
 const MAX_ART_CACHE = 24;
@@ -708,12 +711,37 @@ function deriveWinIdentity(appId: string): string {
     return candidate.charAt(0).toUpperCase() + candidate.slice(1);
 }
 
-const WIN_PS_PREAMBLE = [
+interface WinGsmtcWorkerResponse extends WinGsmtcPollRaw {
+    id?: unknown;
+    ok?: unknown;
+}
+
+type WinGsmtcCommandPayload =
+    | { cmd: "poll"; preferredBus: string; preferredApp: string; }
+    | { cmd: "control"; targetBus: string; targetApp: string; action: MprisControlAction; }
+    | { cmd: "setPosition"; targetBus: string; targetApp: string; ticks: string; }
+    | { cmd: "setShuffle"; targetBus: string; targetApp: string; shuffle: boolean; }
+    | { cmd: "setLoop"; targetBus: string; targetApp: string; loopMode: "None" | "List" | "Track"; };
+
+interface WinPendingRequest {
+    id: number;
+    resolve: (res: WinGsmtcWorkerResponse) => void;
+    reject: (err: Error) => void;
+    timer: ReturnType<typeof setTimeout>;
+}
+
+const WIN_PS_WORKER_SCRIPT = [
     "$ErrorActionPreference = 'Stop'",
+    "Remove-Item Env:EWOG_GSMTC_SCRIPT -ErrorAction SilentlyContinue",
+    "[Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)",
     "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)",
     "$OutputEncoding = [System.Text.UTF8Encoding]::new($false)",
     "Add-Type -AssemblyName System.Runtime.WindowsRuntime",
     "$tMgr = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime]",
+    "$tProps = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType=WindowsRuntime]",
+    "$tStream = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType=WindowsRuntime]",
+    "$null = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType=WindowsRuntime]",
+    "$null = [Windows.Media.MediaPlaybackAutoRepeatMode, Windows.Media, ContentType=WindowsRuntime]",
     "$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {",
     "    $_.Name -eq 'AsTask' -and",
     "    $_.IsGenericMethod -and",
@@ -738,14 +766,25 @@ const WIN_PS_PREAMBLE = [
     "    if ($clean.Length -gt 140) { $clean = $clean.Substring(0, 140) }",
     "    if (-not $clean) { $clean = 'unknown' }",
     "    return 'win.gsmtc.' + $clean",
-    "}"
-].join("\n");
-
-const WIN_PS_FIND_SESSION = [
-    "function Find-Session($mgr) {",
-    "    $targetBus = $env:EWOG_TARGET_BUS",
-    "    $targetApp = $env:EWOG_TARGET_APP",
-    "    $sessions = $mgr.GetSessions()",
+    "}",
+    "$script:cachedMgr = $null",
+    "function Get-SessionManager {",
+    "    if ($null -ne $script:cachedMgr) { return $script:cachedMgr }",
+    "    $script:cachedMgr = Await-WinRt ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) $tMgr 2000",
+    "    return $script:cachedMgr",
+    "}",
+    "function Get-AllSessions($mgr) {",
+    "    try {",
+    "        return $mgr.GetSessions()",
+    "    } catch {",
+    "        $script:cachedMgr = $null",
+    "        $fresh = Get-SessionManager",
+    "        if ($null -eq $fresh) { return $null }",
+    "        return $fresh.GetSessions()",
+    "    }",
+    "}",
+    "function Find-Session($mgr, [string]$targetBus, [string]$targetApp) {",
+    "    $sessions = Get-AllSessions $mgr",
     "    if ($sessions -and $sessions.Count -gt 0) {",
     "        if ($targetBus) {",
     "            $counts = @{}",
@@ -767,22 +806,22 @@ const WIN_PS_FIND_SESSION = [
     "            }",
     "        }",
     "    }",
-    "    return $mgr.GetCurrentSession()",
-    "}"
-].join("\n");
-
-const WIN_PS_POLL_SCRIPT = [
-    WIN_PS_PREAMBLE,
-    "try {",
-    "    $tProps = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType=WindowsRuntime]",
-    "    $tStream = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType=WindowsRuntime]",
-    "    $null = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType=WindowsRuntime]",
-    "    $mgr = Await-WinRt ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) $tMgr 2000",
+    "    $activeMgr = if ($null -ne $script:cachedMgr) { $script:cachedMgr } else { $mgr }",
+    "    if ($null -eq $activeMgr) { return $null }",
+    "    return $activeMgr.GetCurrentSession()",
+    "}",
+    "function Write-JsonResponse($obj) {",
+    "    $json = ($obj | ConvertTo-Json -Depth 4 -Compress) -replace '[\\r\\n]+', ''",
+    "    [Console]::Out.WriteLine($json)",
+    "    [Console]::Out.Flush()",
+    "}",
+    "function Handle-Poll($reqId, [string]$prefBus, [string]$prefApp) {",
+    "    $mgr = Get-SessionManager",
     "    if ($null -eq $mgr) {",
-    "        Write-Output '{\"available\":false,\"sessions\":[]}'",
-    "        exit 0",
+    "        Write-JsonResponse ([ordered]@{ id = $reqId; ok = $true; available = $false; sessions = @() })",
+    "        return",
     "    }",
-    "    $rawSessions = $mgr.GetSessions()",
+    "    $rawSessions = Get-AllSessions $mgr",
     "    $items = New-Object System.Collections.ArrayList",
     "    $propsRefs = New-Object System.Collections.ArrayList",
     "    $counts = @{}",
@@ -873,8 +912,6 @@ const WIN_PS_POLL_SCRIPT = [
     "        }",
     "    }",
     "    $activeIdx = -1",
-    "    $prefBus = $env:EWOG_PREFERRED_BUS",
-    "    $prefApp = $env:EWOG_PREFERRED_APP",
     "    if ($items.Count -gt 0) {",
     "        if ($prefBus) {",
     "            for ($i = 0; $i -lt $items.Count; $i++) {",
@@ -941,110 +978,217 @@ const WIN_PS_POLL_SCRIPT = [
     "            }",
     "        }",
     "    }",
-    "    $out = [ordered]@{",
-    "        available = $true",
-    "        sessions  = @($items)",
-    "    }",
-    "    Write-Output ($out | ConvertTo-Json -Depth 4 -Compress)",
-    "} catch {",
-    "    Write-Output '{\"available\":false,\"sessions\":[]}'",
-    "}"
-].join("\n");
-
-const WIN_PS_CONTROL_SCRIPT = [
-    WIN_PS_PREAMBLE,
-    WIN_PS_FIND_SESSION,
-    "try {",
-    "    $mgr = Await-WinRt ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) $tMgr 2000",
-    "    if ($null -eq $mgr) { Write-Output '0'; exit 0 }",
-    "    $s = Find-Session $mgr",
-    "    if ($null -eq $s) { Write-Output '0'; exit 0 }",
-    "    $ok = $false",
-    "    switch ($env:EWOG_ACTION) {",
-    "        'PlayPause' {",
-    "            $ok = Await-WinRt ($s.TryTogglePlayPauseAsync()) ([bool]) 1500",
-    "            if (-not $ok) {",
-    "                $pb = $s.GetPlaybackInfo()",
-    "                if ($pb -and [string]$pb.PlaybackStatus -eq 'Playing') {",
-    "                    $ok = Await-WinRt ($s.TryPauseAsync()) ([bool]) 1500",
-    "                } else {",
-    "                    $ok = Await-WinRt ($s.TryPlayAsync()) ([bool]) 1500",
+    "    Write-JsonResponse ([ordered]@{ id = $reqId; ok = $true; available = $true; sessions = @($items) })",
+    "}",
+    "while ($true) {",
+    "    $line = [Console]::In.ReadLine()",
+    "    if ($null -eq $line) { break }",
+    "    if ([string]::IsNullOrWhiteSpace($line)) { continue }",
+    "    $reqId = 0",
+    "    try {",
+    "        $req = $line | ConvertFrom-Json",
+    "        if ($null -ne $req.id) { $reqId = [int64]$req.id }",
+    "        $cmd = [string]$req.cmd",
+    "        if ($cmd -eq 'shutdown') { break }",
+    "        if ($cmd -eq 'poll') {",
+    "            Handle-Poll $reqId ([string]$req.preferredBus) ([string]$req.preferredApp)",
+    "            continue",
+    "        }",
+    "        $mgr = Get-SessionManager",
+    "        if ($null -eq $mgr) {",
+    "            Write-JsonResponse ([ordered]@{ id = $reqId; ok = $false })",
+    "            continue",
+    "        }",
+    "        $s = Find-Session $mgr ([string]$req.targetBus) ([string]$req.targetApp)",
+    "        if ($null -eq $s) {",
+    "            Write-JsonResponse ([ordered]@{ id = $reqId; ok = $false })",
+    "            continue",
+    "        }",
+    "        $ok = $false",
+    "        switch ($cmd) {",
+    "            'control' {",
+    "                switch ([string]$req.action) {",
+    "                    'PlayPause' {",
+    "                        $ok = Await-WinRt ($s.TryTogglePlayPauseAsync()) ([bool]) 1500",
+    "                        if (-not $ok) {",
+    "                            $pb = $s.GetPlaybackInfo()",
+    "                            if ($pb -and [string]$pb.PlaybackStatus -eq 'Playing') {",
+    "                                $ok = Await-WinRt ($s.TryPauseAsync()) ([bool]) 1500",
+    "                            } else {",
+    "                                $ok = Await-WinRt ($s.TryPlayAsync()) ([bool]) 1500",
+    "                            }",
+    "                        }",
+    "                    }",
+    "                    'Next' {",
+    "                        $ok = Await-WinRt ($s.TrySkipNextAsync()) ([bool]) 1500",
+    "                    }",
+    "                    'Previous' {",
+    "                        $ok = Await-WinRt ($s.TrySkipPreviousAsync()) ([bool]) 1500",
+    "                    }",
     "                }",
     "            }",
+    "            'setPosition' {",
+    "                $ticks = [int64]0",
+    "                if ([int64]::TryParse([string]$req.ticks, [ref]$ticks) -and $ticks -ge 0) {",
+    "                    $ok = Await-WinRt ($s.TryChangePlaybackPositionAsync($ticks)) ([bool]) 1500",
+    "                }",
+    "            }",
+    "            'setShuffle' {",
+    "                $enabled = [bool]$req.shuffle",
+    "                $ok = Await-WinRt ($s.TryChangeShuffleActiveAsync($enabled)) ([bool]) 1500",
+    "            }",
+    "            'setLoop' {",
+    "                $mode = switch ([string]$req.loopMode) {",
+    "                    'List'  { [Windows.Media.MediaPlaybackAutoRepeatMode]::List }",
+    "                    'Track' { [Windows.Media.MediaPlaybackAutoRepeatMode]::Track }",
+    "                    default { [Windows.Media.MediaPlaybackAutoRepeatMode]::None }",
+    "                }",
+    "                $ok = Await-WinRt ($s.TryChangeAutoRepeatModeAsync($mode)) ([bool]) 1500",
+    "            }",
     "        }",
-    "        'Next' {",
-    "            $ok = Await-WinRt ($s.TrySkipNextAsync()) ([bool]) 1500",
-    "        }",
-    "        'Previous' {",
-    "            $ok = Await-WinRt ($s.TrySkipPreviousAsync()) ([bool]) 1500",
-    "        }",
+    "        Write-JsonResponse ([ordered]@{ id = $reqId; ok = [bool]$ok })",
+    "    } catch {",
+    "        Write-JsonResponse ([ordered]@{ id = $reqId; ok = $false; available = $false; sessions = @() })",
     "    }",
-    "    if ($ok) { Write-Output '1' } else { Write-Output '0' }",
-    "} catch {",
-    "    Write-Output '0'",
     "}"
-].join("\n");
+].map(line => line.trim()).join("\n");
 
-const WIN_PS_SET_POSITION_SCRIPT = [
-    WIN_PS_PREAMBLE,
-    WIN_PS_FIND_SESSION,
-    "try {",
-    "    $ticks = [int64]0",
-    "    if (-not [int64]::TryParse($env:EWOG_POSITION_TICKS, [ref]$ticks) -or $ticks -lt 0) {",
-    "        Write-Output '0'",
-    "        exit 0",
-    "    }",
-    "    $mgr = Await-WinRt ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) $tMgr 2000",
-    "    if ($null -eq $mgr) { Write-Output '0'; exit 0 }",
-    "    $s = Find-Session $mgr",
-    "    if ($null -eq $s) { Write-Output '0'; exit 0 }",
-    "    $ok = Await-WinRt ($s.TryChangePlaybackPositionAsync($ticks)) ([bool]) 1500",
-    "    if ($ok) { Write-Output '1' } else { Write-Output '0' }",
-    "} catch {",
-    "    Write-Output '0'",
-    "}"
-].join("\n");
+let winWorker: ChildProcessWithoutNullStreams | null = null;
+let winWorkerBuffer = "";
+let winWorkerWarm = false;
+let winWorkerQuitting = false;
+let winWorkerQuitHooked = false;
+let winWorkerFailures = 0;
+let winWorkerNextSpawnAt = 0;
+let winNextReqId = 1;
+let winPending: WinPendingRequest | null = null;
+let winWorkerQueue: Promise<void> = Promise.resolve();
 
-const WIN_PS_SET_SHUFFLE_SCRIPT = [
-    WIN_PS_PREAMBLE,
-    WIN_PS_FIND_SESSION,
-    "try {",
-    "    $enabled = $env:EWOG_SHUFFLE -eq '1'",
-    "    $mgr = Await-WinRt ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) $tMgr 2000",
-    "    if ($null -eq $mgr) { Write-Output '0'; exit 0 }",
-    "    $s = Find-Session $mgr",
-    "    if ($null -eq $s) { Write-Output '0'; exit 0 }",
-    "    $ok = Await-WinRt ($s.TryChangeShuffleActiveAsync($enabled)) ([bool]) 1500",
-    "    if ($ok) { Write-Output '1' } else { Write-Output '0' }",
-    "} catch {",
-    "    Write-Output '0'",
-    "}"
-].join("\n");
+function recordWinWorkerFailure() {
+    if (winWorkerQuitting) return;
+    winWorkerFailures++;
+    const backoffMs = Math.min(
+        WIN_PS_BACKOFF_MAX_MS,
+        WIN_PS_BACKOFF_BASE_MS * 2 ** Math.min(winWorkerFailures - 1, 5)
+    );
+    winWorkerNextSpawnAt = Date.now() + backoffMs;
+}
 
-const WIN_PS_SET_LOOP_SCRIPT = [
-    WIN_PS_PREAMBLE,
-    WIN_PS_FIND_SESSION,
-    "try {",
-    "    $null = [Windows.Media.MediaPlaybackAutoRepeatMode, Windows.Media, ContentType=WindowsRuntime]",
-    "    $mode = switch ($env:EWOG_LOOP_MODE) {",
-    "        'List'  { [Windows.Media.MediaPlaybackAutoRepeatMode]::List }",
-    "        'Track' { [Windows.Media.MediaPlaybackAutoRepeatMode]::Track }",
-    "        default { [Windows.Media.MediaPlaybackAutoRepeatMode]::None }",
-    "    }",
-    "    $mgr = Await-WinRt ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) $tMgr 2000",
-    "    if ($null -eq $mgr) { Write-Output '0'; exit 0 }",
-    "    $s = Find-Session $mgr",
-    "    if ($null -eq $s) { Write-Output '0'; exit 0 }",
-    "    $ok = Await-WinRt ($s.TryChangeAutoRepeatModeAsync($mode)) ([bool]) 1500",
-    "    if ($ok) { Write-Output '1' } else { Write-Output '0' }",
-    "} catch {",
-    "    Write-Output '0'",
-    "}"
-].join("\n");
+function rejectPendingWinRequest(message: string) {
+    const pending = winPending;
+    if (!pending) return;
+    winPending = null;
+    clearTimeout(pending.timer);
+    pending.reject(new Error(message));
+}
 
-async function execPowerShell(script: string, extraEnv?: Record<string, string>): Promise<string> {
-    const env = extraEnv ? { ...process.env, ...extraEnv } : process.env;
-    const { stdout } = await execFileAsync(
+function disposeWinWorker(reason: string, isQuitting = false) {
+    if (isQuitting) {
+        winWorkerQuitting = true;
+    }
+
+    rejectPendingWinRequest(reason);
+
+    const child = winWorker;
+    winWorker = null;
+    winWorkerBuffer = "";
+    winWorkerWarm = false;
+
+    if (!child) return;
+
+    try {
+        if (!child.stdin.destroyed && child.stdin.writable) {
+            child.stdin.end();
+        }
+    } catch {
+        // Ignore pipe shutdown errors
+    }
+
+    try {
+        if (!child.killed) {
+            child.kill();
+        }
+    } catch {
+        // Ignore termination errors
+    }
+}
+
+function ensureWinQuitHook() {
+    if (winWorkerQuitHooked) return;
+    winWorkerQuitHooked = true;
+    app.once("will-quit", () => {
+        disposeWinWorker("Application is quitting", true);
+    });
+}
+
+function handleWinWorkerExit(child: ChildProcessWithoutNullStreams) {
+    if (winWorker !== child) return;
+    winWorker = null;
+    winWorkerBuffer = "";
+    winWorkerWarm = false;
+    rejectPendingWinRequest("Windows GSMTC worker exited unexpectedly");
+    recordWinWorkerFailure();
+}
+
+function processWinWorkerStdout(child: ChildProcessWithoutNullStreams, chunk: string) {
+    if (winWorker !== child) return;
+
+    winWorkerBuffer += chunk;
+    if (winWorkerBuffer.length > WIN_PS_MAX_BUFFER) {
+        disposeWinWorker("Windows GSMTC worker output exceeded buffer limit");
+        recordWinWorkerFailure();
+        return;
+    }
+
+    let nlIdx = winWorkerBuffer.indexOf("\n");
+    while (nlIdx !== -1) {
+        const rawLine = winWorkerBuffer.slice(0, nlIdx);
+        winWorkerBuffer = winWorkerBuffer.slice(nlIdx + 1);
+        nlIdx = winWorkerBuffer.indexOf("\n");
+
+        const cleaned = rawLine.replace(/\r$/, "").replace(/^\uFEFF/, "").trim();
+        if (!cleaned) continue;
+
+        const jsonStart = cleaned.indexOf("{");
+        if (jsonStart === -1) continue;
+
+        let parsed: WinGsmtcWorkerResponse;
+        try {
+            parsed = JSON.parse(cleaned.slice(jsonStart)) as WinGsmtcWorkerResponse;
+        } catch {
+            continue;
+        }
+
+        if (!parsed || typeof parsed !== "object") continue;
+
+        const pending = winPending;
+        if (pending && Number(parsed.id) === pending.id) {
+            winPending = null;
+            clearTimeout(pending.timer);
+            winWorkerWarm = true;
+            winWorkerFailures = 0;
+            winWorkerNextSpawnAt = 0;
+            pending.resolve(parsed);
+        }
+    }
+}
+
+function ensureWinWorker(): ChildProcessWithoutNullStreams {
+    if (winWorkerQuitting) {
+        throw new Error("Windows GSMTC worker is shutting down");
+    }
+
+    if (winWorker && !winWorker.killed && winWorker.exitCode === null) {
+        return winWorker;
+    }
+
+    if (Date.now() < winWorkerNextSpawnAt) {
+        throw new Error("Windows GSMTC worker respawn backoff active");
+    }
+
+    ensureWinQuitHook();
+
+    const child = spawn(
         "powershell.exe",
         [
             "-NoProfile",
@@ -1054,16 +1198,77 @@ async function execPowerShell(script: string, extraEnv?: Record<string, string>)
             "-ExecutionPolicy",
             "Bypass",
             "-Command",
-            script
+            "& ([ScriptBlock]::Create($env:EWOG_GSMTC_SCRIPT))"
         ],
         {
-            timeout: WIN_PS_TIMEOUT_MS,
-            maxBuffer: WIN_PS_MAX_BUFFER,
+            stdio: ["pipe", "pipe", "pipe"],
             windowsHide: true,
-            env
+            env: {
+                ...process.env,
+                EWOG_GSMTC_SCRIPT: WIN_PS_WORKER_SCRIPT
+            }
         }
     );
-    return stdout;
+
+    winWorker = child;
+    winWorkerBuffer = "";
+    winWorkerWarm = false;
+
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+        processWinWorkerStdout(child, chunk);
+    });
+    child.stderr.resume();
+    child.stdin.on("error", () => {
+        // Handled through worker exit/close lifecycle
+    });
+    child.on("error", () => {
+        handleWinWorkerExit(child);
+    });
+    child.on("exit", () => {
+        handleWinWorkerExit(child);
+    });
+    child.on("close", () => {
+        handleWinWorkerExit(child);
+    });
+
+    return child;
+}
+
+function sendWinWorkerRequest(payload: WinGsmtcCommandPayload): Promise<WinGsmtcWorkerResponse> {
+    const run = async (): Promise<WinGsmtcWorkerResponse> => {
+        const child = ensureWinWorker();
+        const id = winNextReqId++;
+        const timeoutMs = winWorkerWarm ? WIN_PS_TIMEOUT_MS : WIN_PS_FIRST_TIMEOUT_MS;
+        const line = `${JSON.stringify({ id, ...payload })}\n`;
+
+        return new Promise<WinGsmtcWorkerResponse>((resolve, reject) => {
+            const timer = setTimeout(() => {
+                if (winPending?.id !== id) return;
+                disposeWinWorker("Windows GSMTC worker request timed out");
+                recordWinWorkerFailure();
+            }, timeoutMs);
+
+            winPending = { id, resolve, reject, timer };
+
+            try {
+                child.stdin.write(line, "utf8", err => {
+                    if (!err) return;
+                    if (winPending?.id === id) {
+                        disposeWinWorker("Failed to write request to Windows GSMTC worker");
+                        recordWinWorkerFailure();
+                    }
+                });
+            } catch {
+                disposeWinWorker("Failed to write request to Windows GSMTC worker");
+                recordWinWorkerFailure();
+            }
+        });
+    };
+
+    const result = winWorkerQueue.then(run, run);
+    winWorkerQueue = result.then(() => undefined, () => undefined);
+    return result;
 }
 
 async function winPollState(preferredBus?: string): Promise<MprisPollResult> {
@@ -1071,17 +1276,11 @@ async function winPollState(preferredBus?: string): Promise<MprisPollResult> {
     const prefApp = validPrefBus ? (winSessionAumidMap.get(validPrefBus) ?? "") : "";
 
     try {
-        const raw = await execPowerShell(WIN_PS_POLL_SCRIPT, {
-            EWOG_PREFERRED_BUS: validPrefBus,
-            EWOG_PREFERRED_APP: prefApp
+        const parsed = await sendWinWorkerRequest({
+            cmd: "poll",
+            preferredBus: validPrefBus,
+            preferredApp: prefApp
         });
-        const cleaned = raw.replace(/^\uFEFF/, "").trim();
-        const jsonStart = cleaned.indexOf("{");
-        if (jsonStart === -1) {
-            return { available: false, players: [], active: null };
-        }
-
-        const parsed = JSON.parse(cleaned.slice(jsonStart)) as WinGsmtcPollRaw;
         if (!parsed || typeof parsed !== "object" || parsed.available === false) {
             return { available: false, players: [], active: null };
         }
@@ -1204,12 +1403,13 @@ async function winPollState(preferredBus?: string): Promise<MprisPollResult> {
 async function winControl(busName: string, action: MprisControlAction): Promise<boolean> {
     if (!isValidWinBusName(busName)) return false;
     try {
-        const out = await execPowerShell(WIN_PS_CONTROL_SCRIPT, {
-            EWOG_TARGET_BUS: busName,
-            EWOG_TARGET_APP: winSessionAumidMap.get(busName) ?? "",
-            EWOG_ACTION: action
+        const res = await sendWinWorkerRequest({
+            cmd: "control",
+            targetBus: busName,
+            targetApp: winSessionAumidMap.get(busName) ?? "",
+            action
         });
-        return out.replace(/^\uFEFF/, "").trim().endsWith("1");
+        return res.ok === true;
     } catch {
         return false;
     }
@@ -1221,12 +1421,13 @@ async function winSetPosition(busName: string, positionUs: number): Promise<bool
     if (!Number.isSafeInteger(ticks)) return false;
 
     try {
-        const out = await execPowerShell(WIN_PS_SET_POSITION_SCRIPT, {
-            EWOG_TARGET_BUS: busName,
-            EWOG_TARGET_APP: winSessionAumidMap.get(busName) ?? "",
-            EWOG_POSITION_TICKS: String(ticks)
+        const res = await sendWinWorkerRequest({
+            cmd: "setPosition",
+            targetBus: busName,
+            targetApp: winSessionAumidMap.get(busName) ?? "",
+            ticks: String(ticks)
         });
-        return out.replace(/^\uFEFF/, "").trim().endsWith("1");
+        return res.ok === true;
     } catch {
         return false;
     }
@@ -1235,12 +1436,13 @@ async function winSetPosition(busName: string, positionUs: number): Promise<bool
 async function winSetShuffle(busName: string, shuffle: boolean): Promise<boolean> {
     if (!isValidWinBusName(busName)) return false;
     try {
-        const out = await execPowerShell(WIN_PS_SET_SHUFFLE_SCRIPT, {
-            EWOG_TARGET_BUS: busName,
-            EWOG_TARGET_APP: winSessionAumidMap.get(busName) ?? "",
-            EWOG_SHUFFLE: shuffle ? "1" : "0"
+        const res = await sendWinWorkerRequest({
+            cmd: "setShuffle",
+            targetBus: busName,
+            targetApp: winSessionAumidMap.get(busName) ?? "",
+            shuffle
         });
-        return out.replace(/^\uFEFF/, "").trim().endsWith("1");
+        return res.ok === true;
     } catch {
         return false;
     }
@@ -1250,12 +1452,13 @@ async function winSetLoopStatus(busName: string, status: MprisLoopStatus): Promi
     if (!isValidWinBusName(busName)) return false;
     const winMode = status === "Playlist" ? "List" : status === "Track" ? "Track" : "None";
     try {
-        const out = await execPowerShell(WIN_PS_SET_LOOP_SCRIPT, {
-            EWOG_TARGET_BUS: busName,
-            EWOG_TARGET_APP: winSessionAumidMap.get(busName) ?? "",
-            EWOG_LOOP_MODE: winMode
+        const res = await sendWinWorkerRequest({
+            cmd: "setLoop",
+            targetBus: busName,
+            targetApp: winSessionAumidMap.get(busName) ?? "",
+            loopMode: winMode
         });
-        return out.replace(/^\uFEFF/, "").trim().endsWith("1");
+        return res.ok === true;
     } catch {
         return false;
     }

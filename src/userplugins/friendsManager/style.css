@@ -36,7 +36,10 @@
     border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
     background: var(--einbox-bubble, rgba(255, 255, 255, 0.04));
     cursor: pointer;
-    transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.12s ease;
+    transition:
+        border-color 0.14s ease,
+        background-color 0.14s ease,
+        transform 0.12s ease;
 }
 
 .vc-efriends-stat-card:hover {
@@ -47,7 +50,11 @@
 
 .vc-efriends-stat-card.vc-efriends-active {
     border-color: color-mix(in srgb, var(--efriends-accent) 65%, transparent);
-    background: color-mix(in srgb, var(--efriends-accent) 14%, var(--einbox-bubble, rgba(255, 255, 255, 0.04)));
+    background: color-mix(
+        in srgb,
+        var(--efriends-accent) 14%,
+        var(--einbox-bubble, rgba(255, 255, 255, 0.04))
+    );
 }
 
 .vc-efriends-stat-label {
@@ -125,7 +132,10 @@
     font-weight: 700;
     color: var(--einbox-muted, #949ba4);
     cursor: pointer;
-    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        color 0.14s ease;
 }
 
 .vc-efriends-mode-tab:hover {
@@ -220,7 +230,10 @@
     font-weight: 600;
     color: var(--einbox-muted, #949ba4);
     cursor: pointer;
-    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    transition:
+        background-color 0.12s ease,
+        border-color 0.12s ease,
+        color 0.12s ease;
 }
 
 .vc-efriends-chip:hover {
@@ -280,7 +293,9 @@
     border: 1px solid var(--einbox-line, rgba(255, 255, 255, 0.08));
     background: var(--einbox-bubble, rgba(255, 255, 255, 0.04));
     contain: layout style;
-    transition: border-color 0.13s ease, background-color 0.13s ease;
+    transition:
+        border-color 0.13s ease,
+        background-color 0.13s ease;
 }
 
 .vc-efriends-row:hover {
@@ -365,7 +380,9 @@
     font-size: 11px;
     color: var(--einbox-muted, #949ba4);
     cursor: pointer;
-    transition: background-color 0.12s ease, color 0.12s ease;
+    transition:
+        background-color 0.12s ease,
+        color 0.12s ease;
 }
 
 .vc-efriends-id-chip:hover {
@@ -426,7 +443,9 @@
     background: rgba(34, 197, 94, 0.14);
     color: #86efac;
     cursor: pointer;
-    transition: background-color 0.12s ease, border-color 0.12s ease;
+    transition:
+        background-color 0.12s ease,
+        border-color 0.12s ease;
 }
 
 .vc-efriends-pill-voice:hover {

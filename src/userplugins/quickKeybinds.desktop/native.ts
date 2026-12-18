@@ -16,6 +16,20 @@ export interface SyncGlobalResult {
 }
 
 const VALID_MODIFIERS = new Set(["Control", "Ctrl", "Alt", "Shift", "Super", "Meta", "Command", "CommandOrControl"]);
+const NON_SHIFT_MODIFIERS = new Set(["Control", "Alt", "Super", "Command", "CommandOrControl"]);
+const DOM_KEY_TO_ELECTRON: Record<string, string> = {
+    Minus: "-",
+    Equal: "=",
+    BracketLeft: "[",
+    BracketRight: "]",
+    Backslash: "\\",
+    Semicolon: ";",
+    Quote: "'",
+    Comma: ",",
+    Period: ".",
+    Slash: "/",
+    Backquote: "`"
+};
 const SAFE_STANDALONE_KEYS = new Set([
     "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
     "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F21", "F22", "F23", "F24",
@@ -80,14 +94,17 @@ function normalizeAcceleratorForElectron(raw: string): { valid: true; accelerato
         normalizedMods.push(canonical);
     }
 
-    // Prevent bare letters/numbers/Space from hijacking global typing across the OS
-    if (normalizedMods.length === 0 && !SAFE_STANDALONE_KEYS.has(key)) {
-        return { valid: false, reason: "Global shortcuts require a modifier (Ctrl/Alt/Shift) or a Function/Media key." };
+    // Prevent bare keys or Shift-only combos (e.g. Shift+A / Shift+Space) from hijacking global typing across the OS
+    const hasNonShiftMod = normalizedMods.some(mod => NON_SHIFT_MODIFIERS.has(mod));
+    if (!hasNonShiftMod && !SAFE_STANDALONE_KEYS.has(key)) {
+        return { valid: false, reason: "Global shortcuts require Ctrl, Alt, or Super (not Shift alone) or a Function/Media key." };
     }
+
+    const electronKey = DOM_KEY_TO_ELECTRON[key] ?? key;
 
     return {
         valid: true,
-        accelerator: normalizedMods.length ? `${normalizedMods.join("+")}+${key}` : key
+        accelerator: normalizedMods.length ? `${normalizedMods.join("+")}+${electronKey}` : electronKey
     };
 }
 
@@ -144,9 +161,12 @@ export async function syncGlobalKeybinds(
                 registeredAccelerators.add(parsed.accelerator);
                 results[actionId] = { registered: true };
             } else {
+                const isWayland = process.platform === "linux" && process.env.XDG_SESSION_TYPE === "wayland";
                 results[actionId] = {
                     registered: false,
-                    reason: "Shortcut is already used by another app or the OS."
+                    reason: isWayland
+                        ? "Global shortcuts are restricted by Wayland. Use In-App mode or XWayland."
+                        : "Shortcut is already used by another app or the OS."
                 };
             }
         } catch (err) {

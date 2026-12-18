@@ -11,7 +11,11 @@
     gap: 6px;
     padding: 12px 14px;
     border-radius: 12px;
-    background: color-mix(in srgb, var(--ewog-panel, var(--background-secondary, #20222b)) 92%, transparent);
+    background: color-mix(
+        in srgb,
+        var(--ewog-panel, var(--background-secondary, #20222b)) 92%,
+        transparent
+    );
     border: 1px solid rgb(255 255 255 / 10%);
 }
 
@@ -58,14 +62,24 @@
     flex-wrap: wrap;
     padding: 11px 14px;
     border-radius: 11px;
-    background: color-mix(in srgb, var(--ewog-panel-2, var(--background-secondary-alt, #181a22)) 90%, transparent);
+    background: color-mix(
+        in srgb,
+        var(--ewog-panel-2, var(--background-secondary-alt, #181a22)) 90%,
+        transparent
+    );
     border: 1px solid rgb(255 255 255 / 8%);
-    transition: border-color 140ms ease, background-color 140ms ease;
+    transition:
+        border-color 140ms ease,
+        background-color 140ms ease;
 }
 
 .ewog-kb-row.ewog-kb-recording {
     border-color: var(--ewog-accent, #8b5cf6);
-    background: color-mix(in srgb, var(--ewog-accent, #8b5cf6) 14%, var(--background-secondary-alt, #181a22));
+    background: color-mix(
+        in srgb,
+        var(--ewog-accent, #8b5cf6) 14%,
+        var(--background-secondary-alt, #181a22)
+    );
 }
 
 .ewog-kb-info {
@@ -113,7 +127,9 @@
     font-weight: 600;
     text-align: center;
     cursor: pointer;
-    transition: border-color 140ms ease, background 140ms ease;
+    transition:
+        border-color 140ms ease,
+        background 140ms ease;
 }
 
 .ewog-kb-pill:hover {
@@ -135,8 +151,13 @@
 }
 
 @keyframes ewog-kb-pulse {
-    0%, 100% { box-shadow: 0 0 0 0 rgb(139 92 246 / 45%); }
-    50% { box-shadow: 0 0 0 4px rgb(139 92 246 / 0%); }
+    0%,
+    100% {
+        box-shadow: 0 0 0 0 rgb(139 92 246 / 45%);
+    }
+    50% {
+        box-shadow: 0 0 0 4px rgb(139 92 246 / 0%);
+    }
 }
 
 .ewog-kb-scope-btn {
@@ -148,7 +169,10 @@
     font-size: 11.5px;
     font-weight: 600;
     cursor: pointer;
-    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    transition:
+        background 140ms ease,
+        color 140ms ease,
+        border-color 140ms ease;
 }
 
 .ewog-kb-scope-btn.ewog-kb-global-on {
@@ -172,7 +196,10 @@
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
-    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    transition:
+        background 140ms ease,
+        color 140ms ease,
+        border-color 140ms ease;
 }
 
 .ewog-kb-icon-btn:hover {

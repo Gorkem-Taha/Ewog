@@ -1,9 +1,5 @@
 /* Suppress Ewog notification and toast popups while Stream Privacy is active */
-html.vc-eyayin-active
-    :is(
-        #vc-notification-container,
-        #vc-toast-notifications-container
-    ) {
+html.vc-eyayin-active :is(#vc-notification-container, #vc-toast-notifications-container) {
     display: none !important; /* Override notification/toast container display while streaming */
 }
 
@@ -19,11 +15,7 @@ html.vc-eyayin-active
         .vc-emuzik-card,
         .vc-eyayinizle-bar
     ),
-html.vc-eyayin-active[data-eyayin-blur-servers="true"]
-    :is(
-        [class*="guilds_"],
-        .vc-edock-bar
-    ) {
+html.vc-eyayin-active[data-eyayin-blur-servers="true"] :is([class*="guilds_"], .vc-edock-bar) {
     overflow: hidden;
 }
 
@@ -66,7 +58,9 @@ html.vc-eyayin-active
         .vc-esestakip-popover,
         .vc-voicefollow-pill
     ) {
-    filter: blur(var(--vc-eyayin-blur, 10px)) !important; /* Override Discord inline/component filter rules */
+    filter: blur(
+        var(--vc-eyayin-blur, 10px)
+    ) !important; /* Override Discord inline/component filter rules */
     transition: filter 0.16s ease;
 }
 
@@ -81,7 +75,9 @@ html.vc-eyayin-active[data-eyayin-blur-messages="true"]
         [class*="quickswitcher_"],
         .vc-einbox-page
     ) {
-    filter: blur(var(--vc-eyayin-blur, 10px)) !important; /* Override message/accessory filter rules */
+    filter: blur(
+        var(--vc-eyayin-blur, 10px)
+    ) !important; /* Override message/accessory filter rules */
     transition: filter 0.16s ease;
 }
 

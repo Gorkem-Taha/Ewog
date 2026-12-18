@@ -48,7 +48,9 @@
     font-weight: 700;
     color: var(--einbox-muted, var(--text-muted, #949ba4));
     cursor: pointer;
-    transition: background-color 0.14s ease, color 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        color 0.14s ease;
 }
 
 .vc-acthist-period-pill:hover {
@@ -106,7 +108,9 @@
     font-weight: 600;
     color: var(--einbox-muted, var(--text-muted, #949ba4));
     cursor: pointer;
-    transition: background-color 0.14s ease, color 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        color 0.14s ease;
 }
 
 .vc-acthist-tab:hover {
@@ -251,7 +255,9 @@
     min-height: 3px;
     border-radius: 6px 6px 3px 3px;
     background: linear-gradient(180deg, #818cf8, #4f46e5);
-    transition: height 0.2s ease, filter 0.15s ease;
+    transition:
+        height 0.2s ease,
+        filter 0.15s ease;
 }
 
 .vc-acthist-chart-bar-empty {

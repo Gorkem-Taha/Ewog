@@ -62,7 +62,11 @@
 }
 
 .vc-nbt-kpi-nitro {
-    border-color: color-mix(in srgb, var(--nbt-accent) 36%, var(--einbox-line, rgba(255, 255, 255, 0.08)));
+    border-color: color-mix(
+        in srgb,
+        var(--nbt-accent) 36%,
+        var(--einbox-line, rgba(255, 255, 255, 0.08))
+    );
     background: linear-gradient(
         135deg,
         color-mix(in srgb, var(--nbt-accent) 12%, var(--einbox-bubble, rgba(255, 255, 255, 0.04))),
@@ -115,7 +119,9 @@
     font-weight: 600;
     color: var(--einbox-muted, var(--text-muted, #949ba4));
     cursor: pointer;
-    transition: background-color 0.14s ease, color 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        color 0.14s ease;
 }
 
 .vc-nbt-tab:hover {

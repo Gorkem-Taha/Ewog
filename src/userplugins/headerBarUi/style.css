@@ -87,6 +87,10 @@
     -webkit-app-region: no-drag;
 }
 
+.vc-headerbar-btn-wrap:empty {
+    display: none !important;
+}
+
 /* Live compact Voice Status & Ping Pill in HeaderBar */
 .vc-eustbar-voice-pill {
     display: inline-flex;

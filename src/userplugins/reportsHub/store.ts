@@ -471,7 +471,7 @@ function flushStartupSummary() {
         title: hideContent
             ? "Ewog"
             : t(
-                `Ewog · ${total} accumulated reports`,
+                total === 1 ? "Ewog · 1 accumulated report" : `Ewog · ${total} accumulated reports`,
                 `Ewog · ${total} birikmiş rapor`
             ),
         body: hideContent

@@ -2,7 +2,7 @@ import { DATA_DIR, THEMES_DIR } from "@main/utils/constants";
 import { createHash, randomUUID } from "crypto";
 import { app, type IpcMainInvokeEvent, safeStorage, shell } from "electron";
 import { unzipSync } from "fflate";
-import { mkdir, readFile, rename, stat, unlink, writeFile } from "fs/promises";
+import { access, constants as fsConstants, mkdir, readFile, rename, stat, unlink, writeFile } from "fs/promises";
 import { homedir } from "os";
 import { basename, join, resolve } from "path";
 
@@ -28,6 +28,9 @@ const MAX_MANIFEST_BYTES = 1024 * 1024;
 const MAX_REDIRECTS = 5;
 const CHECK_TIMEOUT_MS = 8000;
 const DOWNLOAD_TIMEOUT_MS = 30_000;
+const RENAME_MAX_ATTEMPTS = 3;
+const RENAME_BACKOFF_MS = 150;
+const RELAUNCH_EXIT_FALLBACK_MS = 2500;
 const USER_AGENT = "EwogUpdater/1.0";
 const GITHUB_TOKEN_SECRET_PATH = join(DATA_DIR, "ewog-updater-secret.enc");
 const MAX_TOKEN_LENGTH = 512;
@@ -134,6 +137,51 @@ function getKeyringInfo(): { available: boolean; backend?: string; } {
 
 function isEnoent(error: unknown): boolean {
     return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
+}
+
+function isRetryableFsError(error: unknown): boolean {
+    if (typeof error !== "object" || error === null || !("code" in error)) return false;
+    const { code } = error as { code?: unknown; };
+    return code === "EBUSY" || code === "EPERM";
+}
+
+function delay(ms: number): Promise<void> {
+    return new Promise(resolveDelay => setTimeout(resolveDelay, ms));
+}
+
+async function renameWithRetry(src: string, dest: string): Promise<void> {
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= RENAME_MAX_ATTEMPTS; attempt++) {
+        try {
+            await rename(src, dest);
+            return;
+        } catch (error) {
+            lastError = error;
+            if (!isRetryableFsError(error) || attempt === RENAME_MAX_ATTEMPTS) {
+                throw error;
+            }
+            await delay(RENAME_BACKOFF_MS * attempt);
+        }
+    }
+    throw lastError;
+}
+
+async function resolveDesktopDir(): Promise<string> {
+    if (typeof __dirname === "string" && __dirname) {
+        const candidate = resolve(__dirname);
+        const patcherPath = join(candidate, "patcher.js");
+        try {
+            const info = await stat(patcherPath);
+            if (info.isFile()) {
+                await access(candidate, fsConstants.W_OK);
+                await access(patcherPath, fsConstants.W_OK);
+                return candidate;
+            }
+        } catch {
+            // Fall back to DATA_DIR/dist when __dirname does not hold a writable patcher.js
+        }
+    }
+    return join(DATA_DIR, "dist");
 }
 
 async function readSecretPayload(): Promise<string | null> {
@@ -807,24 +855,82 @@ export async function applyUpdate(
             }
         }
 
-        const desktopDir = join(DATA_DIR, "dist");
+        const desktopDir = await resolveDesktopDir();
         const themeDirs = await getThemeDirectories();
-        let updatedCount = 0;
 
+        interface StagedFile {
+            targetPath: string;
+            tempPath: string;
+            backupPath: string;
+            hadOriginal: boolean;
+            swapped: boolean;
+        }
+
+        const staged: StagedFile[] = [];
+
+        // Phase 1: Stage all verified buffers to temporary files before mutating any live target
         for (const file of verifiedFiles) {
             const targetDirs = file.kind === "desktop" ? [desktopDir] : themeDirs;
             for (const dir of targetDirs) {
                 await mkdir(dir, { recursive: true });
                 const targetPath = join(dir, file.fileName);
                 const tempPath = `${targetPath}.tmp`;
+                const backupPath = `${targetPath}.ewog-bak`;
                 pendingTempFiles.push(tempPath);
                 await writeFile(tempPath, file.buffer);
-                await rename(tempPath, targetPath);
-                const idx = pendingTempFiles.indexOf(tempPath);
+                staged.push({
+                    targetPath,
+                    tempPath,
+                    backupPath,
+                    hadOriginal: false,
+                    swapped: false
+                });
+            }
+        }
+
+        // Phase 2: Swap staged files into place with .ewog-bak backups and full rollback on failure
+        try {
+            for (const entry of staged) {
+                await unlink(entry.backupPath).catch(() => {});
+                try {
+                    await renameWithRetry(entry.targetPath, entry.backupPath);
+                    entry.hadOriginal = true;
+                } catch (backupErr) {
+                    if (!isEnoent(backupErr)) {
+                        throw backupErr;
+                    }
+                    entry.hadOriginal = false;
+                }
+
+                await renameWithRetry(entry.tempPath, entry.targetPath);
+                entry.swapped = true;
+                const idx = pendingTempFiles.indexOf(entry.tempPath);
                 if (idx !== -1) pendingTempFiles.splice(idx, 1);
             }
-            updatedCount++;
+        } catch (swapErr) {
+            for (let i = staged.length - 1; i >= 0; i--) {
+                const entry = staged[i];
+                if (entry.swapped) {
+                    if (entry.hadOriginal) {
+                        await renameWithRetry(entry.backupPath, entry.targetPath).catch(() => {});
+                    } else {
+                        await unlink(entry.targetPath).catch(() => {});
+                    }
+                } else if (entry.hadOriginal) {
+                    await renameWithRetry(entry.backupPath, entry.targetPath).catch(() => {});
+                }
+            }
+            throw swapErr;
         }
+
+        // Phase 3: Remove backups after all targets swapped cleanly
+        for (const entry of staged) {
+            if (entry.hadOriginal) {
+                await unlink(entry.backupPath).catch(() => {});
+            }
+        }
+
+        const updatedCount = verifiedFiles.length;
 
         const version = formatVersionTag(
             (typeof manifest.version === "string" && manifest.version.trim()) || release.tag_name || ""
@@ -849,7 +955,11 @@ export async function applyUpdate(
 
 export function relaunchApp(_event: IpcMainInvokeEvent) {
     app.relaunch();
-    app.exit(0);
+    app.quit();
+    const timer = setTimeout(() => app.exit(0), RELAUNCH_EXIT_FALLBACK_MS);
+    if (typeof timer === "object" && timer !== null && "unref" in timer) {
+        timer.unref();
+    }
 }
 
 export async function openReleasePage(_event: IpcMainInvokeEvent, url: string) {

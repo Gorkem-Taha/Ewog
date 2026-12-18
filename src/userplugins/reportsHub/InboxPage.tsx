@@ -35,6 +35,7 @@ import type { ComponentType, CSSProperties, SVGProps } from "react";
 import { AccountSecurityView } from "./AccountSecurityView";
 import { parseJump, replyTo } from "./actions";
 import { DateFilter } from "./DateFilter";
+import { DoctorView } from "./DoctorView";
 import { exportHistoryFile, importHistoryFile } from "./historyBackup";
 import { NotificationSettingsView } from "./NotificationSettingsView";
 import { PaneHeader } from "./PaneHeader";
@@ -60,6 +61,7 @@ function FriendsManagerPane() {
 
 const SPECIAL_VIEWS = {
     accountSecurity: { ...VIEW_META.accountSecurity, Component: AccountSecurityView },
+    doctor: { ...VIEW_META.doctor, Component: DoctorView },
     notificationSettings: { ...VIEW_META.notificationSettings, Component: NotificationSettingsView },
     watchlistHub: { ...VIEW_META.watchlistHub, Component: WatchlistHubView },
     friendsManager: { ...VIEW_META.friendsManager, Component: FriendsManagerPane },
@@ -99,7 +101,7 @@ type SidebarGroupId = "reports" | "dataLab" | "social" | "media" | "system";
 
 const SOCIAL_VIEWS: readonly SpecialView[] = ["watchlistHub", "friendsManager", "searchAndUsers", "voiceLog"];
 const MEDIA_VIEWS: readonly SpecialView[] = ["bookmarks", "mediaAlbums", "captures", "daily"];
-const SYSTEM_VIEWS: readonly SpecialView[] = ["accountSecurity", "modCenter", "notificationSettings", "automations", "perf", "storageCache"];
+const SYSTEM_VIEWS: readonly SpecialView[] = ["accountSecurity", "doctor", "modCenter", "notificationSettings", "automations", "perf", "storageCache"];
 const DATA_LAB_ORDER: readonly SpecialView[] = [
     "affinityRadar",
     "dataPackageWrapped",

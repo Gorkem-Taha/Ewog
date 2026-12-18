@@ -17,8 +17,8 @@
         "test": "echo \"Error: no test specified\" && exit 1"
     },
     "dependencies": {
-        "@types/node": "catalog:",
         "@ewog/discord-types": "workspace:@ewog/discord-types@^",
+        "@types/node": "catalog:",
         "lodash": "catalog:",
         "moment": "catalog:",
         "ts-pattern": "catalog:",

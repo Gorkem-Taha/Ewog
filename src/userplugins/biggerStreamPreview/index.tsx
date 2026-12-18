@@ -24,6 +24,7 @@ const cl = classNameFactory("vc-biggerstreampreview-");
 
 const HIDE_DELAY_MS = 140;
 const STREAM_PREVIEW_URL_RE = /\/stream-previews?\//i;
+const STREAM_CONTAINER_CLASS_RE = /stream|preview|tile|video|participant/i;
 
 const settings = definePluginSettings({
     showFloatingButton: {
@@ -290,6 +291,32 @@ function showFloatingButtonFor(img: HTMLImageElement, url: string) {
     );
 }
 
+function hasAnyStreams(): boolean {
+    return ApplicationStreamingStore.getAllApplicationStreams().length > 0
+        || ApplicationStreamingStore.getAllActiveStreams().length > 0;
+}
+
+function isLikelyNearStreamPreview(target: EventTarget | null): boolean {
+    if (!(target instanceof Element)) return false;
+    if (target instanceof HTMLImageElement) return true;
+    if (target.closest('[role="menu"]')) return false;
+
+    let node: Element | null = target;
+    for (let depth = 0; depth < 4 && node && node !== document.body; depth++) {
+        if (node instanceof HTMLImageElement) return true;
+        const cls = typeof node.className === "string" ? node.className : "";
+        if (cls && STREAM_CONTAINER_CLASS_RE.test(cls)) {
+            return true;
+        }
+        if (node.querySelector(":scope > img") !== null) {
+            return true;
+        }
+        node = node.parentElement;
+    }
+
+    return false;
+}
+
 function processPointerMove() {
     pendingMoveFrame = null;
     if (!settings.plain.showFloatingButton) {
@@ -299,10 +326,7 @@ function processPointerMove() {
 
     if (pointerInsideOverlay) return;
 
-    const hasStreams =
-        ApplicationStreamingStore.getAllApplicationStreams().length > 0 ||
-        ApplicationStreamingStore.getAllActiveStreams().length > 0;
-    if (!hasStreams) {
+    if (!hasAnyStreams()) {
         if (currentTargetImg) scheduleHide();
         return;
     }
@@ -316,11 +340,28 @@ function processPointerMove() {
 }
 
 function handlePointerMove(e: PointerEvent) {
-    if (!settings.plain.showFloatingButton) return;
-    if (e.target instanceof Element && e.target.closest('[role="dialog"], [aria-modal="true"]')) {
-        if (currentTargetImg) scheduleHide();
+    if (!settings.plain.showFloatingButton) {
+        if (hostEl) unmountFloatingButton();
         return;
     }
+    if (pointerInsideOverlay) return;
+    if (e.target instanceof Element && hostEl && hostEl.contains(e.target)) return;
+
+    const overlayOpen = Boolean(currentTargetImg || hostEl);
+    if (!hasAnyStreams()) {
+        if (overlayOpen) scheduleHide();
+        return;
+    }
+
+    if (e.target instanceof Element && e.target.closest('[role="dialog"], [aria-modal="true"]')) {
+        if (overlayOpen) scheduleHide();
+        return;
+    }
+
+    if (!overlayOpen && !isLikelyNearStreamPreview(e.target)) {
+        return;
+    }
+
     lastMoveX = e.clientX;
     lastMoveY = e.clientY;
     if (pendingMoveFrame !== null) return;
@@ -329,6 +370,7 @@ function handlePointerMove(e: PointerEvent) {
 
 function handleDocumentClick(e: MouseEvent) {
     if (!settings.plain.clickPreviewToEnlarge) return;
+    if (!hasAnyStreams()) return;
     if (e.button !== 0 || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target instanceof Element && hostEl && hostEl.contains(e.target)) return;
     if (e.target instanceof Element && e.target.closest('button, a, [role="menuitem"]')) return;
