@@ -2344,6 +2344,9 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                 targetBars.fill(0);
                 return;
             }
+            if (winAudioCtx?.state === "suspended") {
+                void winAudioCtx.resume().catch(() => {});
+            }
 
             winAnalyser.getByteFrequencyData(winFreqBuf);
             let framePeak = 0;
