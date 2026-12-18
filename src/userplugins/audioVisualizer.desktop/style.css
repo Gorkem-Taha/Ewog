@@ -1,0 +1,52 @@
+#ewog-av-root {
+    position: fixed;
+    inset: 0;
+    z-index: 195;
+    pointer-events: none;
+    contain: strict;
+    overflow: hidden;
+}
+
+.ewog-av-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+    user-select: none;
+    z-index: 195;
+    transform: translateZ(0);
+    backface-visibility: hidden;
+}
+
+.ewog-av-header-btn {
+    position: relative;
+}
+
+.ewog-av-header-btn.ewog-av-on {
+    color: var(--ewog-accent, var(--main-color, #9214c4));
+}
+
+.ewog-av-icon-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+}
+
+.ewog-av-dot {
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 999px;
+    background: var(--ewog-accent, var(--main-color, #9214c4));
+    box-shadow:
+        0 0 0 1.5px var(--background-base-lower, #111216),
+        0 0 6px var(--ewog-accent, var(--main-color, #9214c4));
+    pointer-events: none;
+}

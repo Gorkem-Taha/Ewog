@@ -1,4 +1,5 @@
 import { type EwogLanguage, t } from "@api/EwogI18n";
+import { getAuroraAudioBoost } from "@userplugins/audioVisualizer.desktop/bus";
 import { classNameFactory } from "@utils/css";
 import { useEffect, useRef, useState } from "@webpack/common";
 import type { CSSProperties } from "react";
@@ -106,14 +107,15 @@ precision mediump float;
 uniform float u_time;
 uniform vec2 u_resolution;
 uniform float u_intensity;
+uniform float u_audio;
 uniform vec3 u_base;
 uniform vec3 u_primary;
 uniform vec3 u_secondary;
 uniform vec3 u_accent;
 
 float curtain(vec2 uv, float t, float freq, float phase, float yOffset, float spread) {
-    float wave = sin(uv.x * freq + t + phase) * 0.12
-        + sin(uv.x * (freq * 1.85) - t * 0.72 + phase * 1.7) * 0.065
+    float wave = sin(uv.x * freq + t + phase) * (0.12 + u_audio * 0.055)
+        + sin(uv.x * (freq * 1.85) - t * 0.72 + phase * 1.7) * (0.065 + u_audio * 0.03)
         + cos(uv.x * (freq * 0.55) + t * 0.45) * 0.05;
     float d = uv.y - (yOffset + wave);
     float band = exp(-abs(d) * spread) * smoothstep(-0.32, 0.08, d);
@@ -125,14 +127,16 @@ void main() {
     vec2 uv = gl_FragCoord.xy / u_resolution;
     float aspect = u_resolution.x / max(u_resolution.y, 1.0);
     float t = u_time * 0.55;
+    float audioBoost = clamp(u_audio, 0.0, 1.0);
+    float dynIntensity = u_intensity * (1.0 + audioBoost * 0.42);
 
-    vec3 col = mix(u_base * 0.65, u_base * 1.5, smoothstep(0.0, 1.0, uv.y));
+    vec3 col = mix(u_base * 0.65, u_base * (1.5 + audioBoost * 0.25), smoothstep(0.0, 1.0, uv.y));
 
     vec2 p1 = vec2((uv.x - 0.26 - 0.08 * sin(t * 0.4)) * aspect, uv.y - 0.62 - 0.06 * cos(t * 0.35));
     vec2 p2 = vec2((uv.x - 0.76 + 0.08 * cos(t * 0.32)) * aspect, uv.y - 0.46 + 0.06 * sin(t * 0.42));
     float glow1 = exp(-dot(p1, p1) * 1.65);
     float glow2 = exp(-dot(p2, p2) * 1.85);
-    col += (u_primary * glow1 * 0.28 + u_accent * glow2 * 0.24) * u_intensity;
+    col += (u_primary * glow1 * 0.28 + u_accent * glow2 * 0.24) * dynIntensity;
 
     float c1 = curtain(uv, t * 0.9, 3.1, 0.0, 0.56, 5.2);
     float c2 = curtain(uv, -t * 0.75, 4.3, 2.1, 0.48, 6.0);
@@ -142,7 +146,7 @@ void main() {
         + u_secondary * c2 * 0.68
         + u_accent * c3 * 0.58;
 
-    col += aurora * u_intensity * (0.45 + 0.55 * smoothstep(0.05, 0.85, uv.y));
+    col += aurora * dynIntensity * (0.45 + 0.55 * smoothstep(0.05, 0.85, uv.y));
 
     vec2 vc = uv - 0.5;
     col *= 1.0 - dot(vc, vc) * 0.42;
@@ -163,6 +167,7 @@ interface GlResources {
     uTime: WebGLUniformLocation | null;
     uResolution: WebGLUniformLocation | null;
     uIntensity: WebGLUniformLocation | null;
+    uAudio: WebGLUniformLocation | null;
     uBase: WebGLUniformLocation | null;
     uPrimary: WebGLUniformLocation | null;
     uSecondary: WebGLUniformLocation | null;
@@ -256,6 +261,7 @@ function initGlResources(canvas: HTMLCanvasElement): GlResources | null {
         uTime: gl.getUniformLocation(program, "u_time"),
         uResolution: gl.getUniformLocation(program, "u_resolution"),
         uIntensity: gl.getUniformLocation(program, "u_intensity"),
+        uAudio: gl.getUniformLocation(program, "u_audio"),
         uBase: gl.getUniformLocation(program, "u_base"),
         uPrimary: gl.getUniformLocation(program, "u_primary"),
         uSecondary: gl.getUniformLocation(program, "u_secondary"),
@@ -300,6 +306,7 @@ export function AuroraShader({ preset, speed, intensity, paused, style }: Aurora
             uTime,
             uResolution,
             uIntensity,
+            uAudio,
             uBase,
             uPrimary,
             uSecondary,
@@ -332,6 +339,7 @@ export function AuroraShader({ preset, speed, intensity, paused, style }: Aurora
             gl.uniform1f(uTime, elapsedSec);
             gl.uniform2f(uResolution, canvas.width, canvas.height);
             gl.uniform1f(uIntensity, clampedIntensity);
+            gl.uniform1f(uAudio, getAuroraAudioBoost());
             gl.uniform3fv(uBase, activePreset.base);
             gl.uniform3fv(uPrimary, activePreset.primary);
             gl.uniform3fv(uSecondary, activePreset.secondary);

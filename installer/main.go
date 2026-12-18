@@ -385,7 +385,7 @@ func printBanner() {
 	fmt.Printf("%s%s=====================================================%s\n", colorBold, colorPurple, colorReset)
 	fmt.Printf("%s%s   EWOG KURULUM ARACI  %s(%s · %s/%s)%s\n", colorBold, colorPurple, colorDim, Version, runtime.GOOS, runtime.GOARCH, colorReset)
 	fmt.Printf("%s%s=====================================================%s\n", colorBold, colorPurple, colorReset)
-	fmt.Println("  Ewog + 87 Eklenti + OWog Teması · Tek Dosya Kurucu")
+	fmt.Println("  Ewog + 88 Eklenti + OWog Teması · Tek Dosya Kurucu")
 	fmt.Println()
 }
 

@@ -1,6 +1,6 @@
 # Ewog
 
-Ewog is a Discord desktop client mod for Windows 10/11 and Linux, built on the Equicord/Vencord loader. It adds 87 plugins of its own, a redesigned interface, local activity reports, and an English/Turkish UI you can switch without restarting.
+Ewog is a Discord desktop client mod for Windows 10/11 and Linux, built on the Equicord/Vencord loader. It adds 88 plugins of its own, a redesigned interface, local activity reports, and an English/Turkish UI you can switch without restarting.
 
 [Download](https://github.com/Gorkem-Taha/Ewog/releases/latest) · [Install](#install) · [Plugins](#plugins) · [Privacy](#privacy-and-network-access) · [Build from source](#build-from-source) · [Türkçe](#türkçe)
 
@@ -19,7 +19,7 @@ Ewog starts in English. To change the language, open **Settings → Ewog → Lan
 
 ## Install
 
-Download the installer from the [latest release](https://github.com/Gorkem-Taha/Ewog/releases/latest). It contains Ewog, all 87 plugins, and the OWog theme, so you do not need Git or Node.js. The installer's own menu is currently in Turkish; the option numbers are explained below.
+Download the installer from the [latest release](https://github.com/Gorkem-Taha/Ewog/releases/latest). It contains Ewog, all 88 plugins, and the OWog theme, so you do not need Git or Node.js. The installer's own menu is currently in Turkish; the option numbers are explained below.
 
 **Windows 10/11:** run `EwogSetup.exe`. If SmartScreen appears, choose **More info → Run anyway**.
 
@@ -47,7 +47,7 @@ The installer closes Discord, installs Ewog, and enables the theme. After that, 
 
 ## Plugins
 
-All 87 plugins live in `src/userplugins/` and can be turned on, off, or configured in **Settings → Ewog → Plugins**. The **Default** column shows the state on a fresh install. `ReportsHub` is enabled automatically by the plugins that depend on it.
+All 88 plugins live in `src/userplugins/` and can be turned on, off, or configured in **Settings → Ewog → Plugins**. The **Default** column shows the state on a fresh install. `ReportsHub` is enabled automatically by the plugins that depend on it.
 
 <details>
 <summary><b>Performance, client, and inspection</b> (11)</summary>
@@ -96,11 +96,12 @@ All 87 plugins live in `src/userplugins/` and can be turned on, off, or configur
 </details>
 
 <details>
-<summary><b>Voice, streaming, music, and recording</b> (15)</summary>
+<summary><b>Voice, streaming, music, and recording</b> (16)</summary>
 
 | Plugin | Default | Description |
 | --- | :---: | --- |
 | **MusicControls** | On | Adds a music player for Spotify and system media sessions, with playlists, synced lyrics from LRCLIB, and optional speech Auto-Ducking. |
+| **AudioVisualizer** | On | Real-time FFT audio waves and reactive edge glow along the app borders, bottom Server Dock, MusicControls card, and WebGL Aurora shader (auto-pauses when hidden or gaming). |
 | **QuickKeybinds** | On | Assigns custom global (in-game) or in-app keyboard shortcuts for self-mute, deafen, camera toggle, voice disconnect, Push-to-Talk, Krisp, Stream Privacy, and Ewog panels. |
 | **VoiceActivityLog** | On | Logs joins, leaves, moves, mutes, cameras, and streams per channel, and flags rapid join/leave behavior. |
 | **ScreenRecorder** | On | Takes screenshots with `Alt+Shift+S` and records `.webm` video with `Alt+Shift+R`, with separate microphone and system audio options. |
@@ -221,12 +222,13 @@ The `AutoUpdater` GitHub token and the remembered `AutoBackup` password are encr
 
 ## Platform differences
 
-All 87 plugins work on Windows and Linux. These features use different system integrations:
+All 88 plugins work on Windows and Linux. These features use different system integrations:
 
 | Feature | Linux | Windows 10/11 |
 | --- | --- | --- |
 | Desktop wallpaper sync | Caelestia, swww/awww, hyprpaper, mpvpaper, KDE, GNOME, XFCE, feh, nitrogen | Windows wallpaper (including the cached copy), Lively Wallpaper, Wallpaper Engine |
 | Music player | MPRIS2 through `gdbus`, Spotify Connect | Persistent Windows GSMTC session worker, Spotify Connect |
+| Audio Visualizer (`AudioVisualizer`) | PipeWire / PulseAudio monitor FFT (`parec`) + Rhythmic fallback | Electron desktop audio loopback `AnalyserNode` + Rhythmic fallback |
 | Player volume & Auto-Duck | Available (MPRIS2 + Spotify Connect) | Spotify Connect |
 | Global keybinds (`QuickKeybinds`) | X11 / XWayland (In-App on native Wayland) | Native Windows global shortcuts (works in games) |
 | Screenshots and recordings | `~/Pictures/Ewog`, `~/Videos/Ewog` | `%USERPROFILE%\Pictures\Ewog`, `%USERPROFILE%\Videos\Ewog` |
@@ -268,7 +270,7 @@ Developed by [Görkem Taha (OWog)](https://owog.dev).
 
 ## Türkçe
 
-Ewog, Windows 10/11 ve Linux için geliştirilmiş bir Discord masaüstü istemci modudur. Equicord/Vencord altyapısını kullanır; üzerine 87 özgün eklenti, yenilenmiş bir arayüz, bilgisayarında tutulan raporlar ve yeniden başlatmadan değiştirilebilen İngilizce/Türkçe dil desteği ekler.
+Ewog, Windows 10/11 ve Linux için geliştirilmiş bir Discord masaüstü istemci modudur. Equicord/Vencord altyapısını kullanır; üzerine 88 özgün eklenti, yenilenmiş bir arayüz, bilgisayarında tutulan raporlar ve yeniden başlatmadan değiştirilebilen İngilizce/Türkçe dil desteği ekler.
 
 > [!WARNING]
 > Ewog resmî bir Discord ürünü değildir; Discord ile bağlantısı yoktur ve Discord tarafından onaylanmamıştır. Discord istemcisini değiştirmek [Discord Hizmet Koşulları'na](https://discord.com/terms) aykırıdır. `HiddenChannels`, `MessageLogger` ve `VoiceFollow` gibi eklentiler ek risk taşıyabilir. Kullanım sorumluluğu sana aittir.

@@ -1115,5 +1115,70 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
                 description: "Bir kısayol tetiklendiğinde (susturma, sağırlaştırma, kamera vb.) kısa durum bildirimi göster."
             }
         }
+    },
+    AudioVisualizer: {
+        name: "Ses Dalga Görselleştirici",
+        description: "Çalan müzik veya videonun gerçek ses frekanslarına göre uygulama kenarlarında, alt sunucu dock'unda, müzik kartında ve Aurora arka planında canlı dalga animasyonları oluşturur.",
+        settings: {
+            active: {
+                name: "Görselleştirici Etkin",
+                description: "Canlı ses dalga animasyonlarını aç veya kapat (üst çubuktan da tek tıkla açılıp kapatılabilir)."
+            },
+            captureMode: {
+                name: "Ses Yakalama Modu",
+                description: "Ses seviyelerinin nasıl yakalanacağını seç.",
+                options: {
+                    auto: "Otomatik (Gerçek Sistem Sesi → Ritmik Yedek)",
+                    system: "Yalnızca Gerçek Sistem Sesi (FFT)",
+                    rhythmic: "Yumuşak Ritmik Mod (Ses yakalamasız)"
+                }
+            },
+            visualStyle: {
+                name: "Görsel Stil",
+                description: "Uygulama kenarları ve dock için dalga görünümünü seç.",
+                options: {
+                    wave: "Akıcı Neon Dalga + Kenar Işığı (Önerilen)",
+                    bars: "Frekans Çubukları (Equalizer)",
+                    ambient: "Yumuşak AmbiLight Kenar Parıltısı"
+                }
+            },
+            colorMode: {
+                name: "Renk Modu",
+                description: "Dalgaların hangi renk paletini kullanacağını seç.",
+                options: {
+                    theme: "Tema / Bukalemun Rengine Uyumlu (Önerilen)",
+                    aurora: "Aurora Gradyanı (Mor → Camgöbeği → Pembe)",
+                    rainbow: "Dinamik Gökkuşağı Spektrumu"
+                }
+            },
+            sensitivity: {
+                name: "Ses Hassasiyeti",
+                description: "Dalgaların düşük/yüksek ses seviyelerine tepki çarpanı."
+            },
+            intensity: {
+                name: "Parlaklık ve Opaklık (%)",
+                description: "Kenar ışığı ve dalgaların görünürlük yoğunluğu."
+            },
+            showEdgeGlow: {
+                name: "Uygulama Kenarlarında Göster",
+                description: "Discord penceresinin kenarlarında müziğe duyarlı dalga ve kenar parıltısı göster."
+            },
+            showDockWaves: {
+                name: "Alt Sunucu Dock'unda Göster",
+                description: "Alt sunucu dock'unun çevresinde bas parıltısı ve simetrik dalgalar göster."
+            },
+            showPlayerBars: {
+                name: "Müzik Kartı İçinde Göster",
+                description: "Sol alttaki müzik oynatıcı kartının alt kenarında canlı frekans dalgaları göster."
+            },
+            syncAuroraShader: {
+                name: "Aurora Arka Planına Bas Bağla",
+                description: "CustomBackground'daki WebGL Aurora kuzey ışıklarını müziğin basına göre canlı dalgalandır."
+            },
+            pauseInGames: {
+                name: "Oyunda / LiteMode'da Otomatik Duraklat",
+                description: "Bir oyun çalışırken veya LiteMode aktifken ses yakalamayı ve animasyonları %0 yük için duraklat."
+            }
+        }
     }
 };
