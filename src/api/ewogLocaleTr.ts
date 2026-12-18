@@ -1133,6 +1133,15 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
                     rhythmic: "Yumuşak Ritmik Mod (Ses yakalamasız)"
                 }
             },
+            audioFocus: {
+                name: "Akıllı Ses Odağı",
+                description: "Akıllı Odak, müzik/video çalarken doğrudan o uygulamaya kilitlenir (Linux'ta Discord sesini dışarıda bırakır); müzik kapalıyken sesli sohbette konuşan kişilere otomatik odaklanır.",
+                options: {
+                    smart: "Akıllı Odak (Müzik Çalarken Müzik → Boşta Sesli Sohbet)",
+                    music: "Yalnızca Müzik / Medya (Sesli Sohbeti Yok Say)",
+                    all: "Tüm Sistem Sesi (Hepsi Birlikte)"
+                }
+            },
             visualStyle: {
                 name: "Animasyon Stili",
                 description: "Uygulama kenarları, alt dock ve müzik kartı için animasyon stilini seç.",

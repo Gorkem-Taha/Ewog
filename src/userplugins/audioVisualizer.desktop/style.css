@@ -172,6 +172,66 @@
     color: var(--text-muted, #949ba4);
 }
 
+.ewog-av-pop-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.ewog-av-focus-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(255 255 255 / 6%);
+    border: 1px solid rgba(255 255 255 / 10%);
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--text-muted, #b5bac1);
+    max-width: 145px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ewog-av-focus-dot {
+    width: 5.5px;
+    height: 5.5px;
+    border-radius: 999px;
+    flex: 0 0 auto;
+    background: rgba(255 255 255 / 40%);
+}
+
+.ewog-av-focus-badge.ewog-av-focus-music {
+    color: #bbf7d0;
+    border-color: rgba(74 222 128 / 38%);
+    background: rgba(74 222 128 / 12%);
+}
+
+.ewog-av-focus-badge.ewog-av-focus-music .ewog-av-focus-dot {
+    background: #4ade80;
+    box-shadow: 0 0 6px #4ade80;
+}
+
+.ewog-av-focus-badge.ewog-av-focus-voice {
+    color: #bae6fd;
+    border-color: rgba(56 189 248 / 38%);
+    background: rgba(56 189 248 / 12%);
+}
+
+.ewog-av-focus-badge.ewog-av-focus-voice .ewog-av-focus-dot {
+    background: #38bdf8;
+    box-shadow: 0 0 6px #38bdf8;
+}
+
+.ewog-av-focus-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+}
+
 .ewog-av-style-grid {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));

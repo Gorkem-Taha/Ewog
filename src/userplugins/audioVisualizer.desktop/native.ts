@@ -2,6 +2,8 @@ import { type ChildProcess, execFile, spawn } from "child_process";
 import { app, desktopCapturer, type IpcMainInvokeEvent } from "electron";
 
 export type AudioCaptureMode = "linux-pulse" | "windows-loopback" | "unavailable";
+export type AudioFocusMode = "smart" | "music" | "all";
+export type NativeFocusSource = "music" | "voice" | "system" | "idle";
 
 export interface StartAudioCaptureResult {
     ok: boolean;
@@ -17,6 +19,28 @@ export interface NativeAudioFrame {
     mid: number;
     treble: number;
     energy: number;
+    focusSource: NativeFocusSource;
+    focusLabel: string;
+}
+
+interface ParsedSinkInput {
+    id: string;
+    corked: boolean;
+    muted: boolean;
+    mediaRole: string;
+    mediaCategory: string;
+    appName: string;
+    nodeName: string;
+    mediaName: string;
+    binary: string;
+}
+
+interface LinuxCaptureTarget {
+    key: string;
+    kind: "stream" | "monitor" | "idle";
+    streamId?: string;
+    focusSource: NativeFocusSource;
+    focusLabel: string;
 }
 
 const SAMPLE_RATE = 16000;
@@ -31,6 +55,14 @@ const ATTACK_SMOOTH = 0.56;
 const RELEASE_SMOOTH = 0.24;
 const SILENCE_HOLD_MS = 1800;
 const IDLE_STALE_MS = 15000;
+const FOCUS_POLL_MS = 1800;
+
+const C_LOCALE_ENV = { ...process.env, LC_ALL: "C", LANG: "C" };
+
+const DISCORD_STREAM_RE = /\b(ewog|discord|vesktop|vencord|equicord|legcord|armcord|webrtc)\b/i;
+const MUSIC_PLAYER_RE = /\b(spotify|spotifyd|ncspot|tidal|rhythmbox|clementine|strawberry|amberol|elisa|lollypop|audacious|deadbeef|cmus|mpd|feishin|youtube\s*music|ytmdesktop|apple\s*music|deezer|vlc|mpv|celluloid|haruna|kodi|foobar|plexamp|qobuz|cider|sonixd|gapless|g4music|pragha|sayonara)\b/i;
+const BROWSER_VIDEO_RE = /\b(firefox|chrome|chromium|brave|zen|vivaldi|edge|opera|librewolf|floorp|waterfox|smplayer|totem|freetube|stremio)\b/i;
+const IGNORED_STREAM_RE = /\b(parec|pulsemixer|pavucontrol|easyeffects|pipewire-pulse)\b/i;
 
 // Precomputed DSP tables (allocated once)
 const HANN_WINDOW = new Float32Array(FFT_SIZE);
@@ -89,22 +121,37 @@ let lastFrameRequestAt = 0;
 let parecProc: ChildProcess | null = null;
 let captureGeneration = 0;
 let quitHookRegistered = false;
+let linuxSessionActive = false;
+let currentFocusMode: AudioFocusMode = "smart";
+let activeTargetKey = "";
+let activeFocusSource: NativeFocusSource = "idle";
+let activeFocusLabel = "";
+let focusPollTimer: NodeJS.Timeout | null = null;
+let reconcileTimer: NodeJS.Timeout | null = null;
+let reconcileInFlight = false;
 
-function resetDspState() {
+function normalizeFocusMode(value: unknown): AudioFocusMode {
+    if (value === "music" || value === "all") return value;
+    return "smart";
+}
+
+function resetDspState(preserveBars = false) {
     ringBuf.fill(0);
     fftRe.fill(0);
     fftIm.fill(0);
     magnitudes.fill(0);
-    smoothedBars.fill(0);
     ringWritePos = 0;
     samplesSinceFft = 0;
     carryByte = null;
-    currentBass = 0;
-    currentMid = 0;
-    currentTreble = 0;
-    currentEnergy = 0;
-    lastNonSilentAt = 0;
-    lastChunkAt = 0;
+    if (!preserveBars) {
+        smoothedBars.fill(0);
+        currentBass = 0;
+        currentMid = 0;
+        currentTreble = 0;
+        currentEnergy = 0;
+        lastNonSilentAt = 0;
+        lastChunkAt = 0;
+    }
 }
 
 function clamp01(value: number): number {
@@ -130,7 +177,6 @@ function recomputeSummaryMetrics() {
 }
 
 function runFftAndUpdateBands() {
-    // Load chronological ring buffer into bit-reversed FFT arrays with Hann window
     for (let i = 0; i < FFT_SIZE; i++) {
         const sample = ringBuf[(ringWritePos + i) & (FFT_SIZE - 1)];
         const rev = BIT_REV[i];
@@ -138,7 +184,6 @@ function runFftAndUpdateBands() {
         fftIm[rev] = 0;
     }
 
-    // Iterative Radix-2 Cooley-Tukey FFT
     for (let size = 2; size <= FFT_SIZE; size <<= 1) {
         const half = size >> 1;
         const tableStep = FFT_SIZE / size;
@@ -163,84 +208,70 @@ function runFftAndUpdateBands() {
         }
     }
 
-    // One-sided normalized magnitudes (coherent gain of Hann = 0.5, single-sided = 2x -> / (N * 0.25))
-    const norm = 1 / (FFT_SIZE * 0.25);
+    const invHalf = 2 / FFT_SIZE;
+    let totalMag = 0;
     for (let k = 1; k < HALF_FFT; k++) {
-        const re = fftRe[k];
-        const im = fftIm[k];
-        magnitudes[k] = Math.sqrt(re * re + im * im) * norm;
+        const mag = Math.hypot(fftRe[k], fftIm[k]) * invHalf;
+        magnitudes[k] = mag;
+        totalMag += mag;
     }
 
-    // Map bins into 24 logarithmic frequency bars
-    for (let b = 0; b < BAND_COUNT; b++) {
-        const lo = BAND_EDGES[b];
-        const hi = BAND_EDGES[b + 1];
-        const startBin = Math.floor(lo);
-        const endBin = Math.min(HALF_FFT - 1, Math.ceil(hi));
+    const now = Date.now();
+    const isSilent = totalMag / HALF_FFT < NOISE_FLOOR;
 
-        let bandMag = 0;
-        if (endBin <= startBin) {
-            const center = (lo + hi) * 0.5;
-            const c0 = Math.max(1, Math.min(HALF_FFT - 2, Math.floor(center)));
-            const frac = center - c0;
-            bandMag = magnitudes[c0] * (1 - frac) + magnitudes[c0 + 1] * frac;
-        } else {
-            let sumSq = 0;
+    for (let b = 0; b < BAND_COUNT; b++) {
+        let target = 0;
+        if (!isSilent) {
+            const startBin = Math.floor(BAND_EDGES[b]);
+            const endBin = Math.min(HALF_FFT - 1, Math.ceil(BAND_EDGES[b + 1]));
+            let sum = 0;
             let peak = 0;
             let count = 0;
             for (let k = Math.max(1, startBin); k <= endBin; k++) {
                 const m = magnitudes[k];
-                sumSq += m * m;
+                sum += m;
                 if (m > peak) peak = m;
                 count++;
             }
-            const rms = count > 0 ? Math.sqrt(sumSq / count) : 0;
-            bandMag = rms * 0.65 + peak * 0.35;
-        }
-
-        let target = 0;
-        if (bandMag > NOISE_FLOOR) {
-            const db = 20 * Math.log10(bandMag);
-            const normalized = clamp01((db - MIN_DB) / DB_RANGE);
-            const tiltBoost = 1 + (b / (BAND_COUNT - 1)) * 0.28;
-            target = clamp01(Math.pow(normalized, 1.12) * tiltBoost);
+            const avg = count > 0 ? sum / count : 0;
+            const combined = avg * 0.65 + peak * 0.35;
+            if (combined > NOISE_FLOOR * 0.6) {
+                const db = 20 * Math.log10(combined + 1e-7);
+                const norm = clamp01((db - MIN_DB) / DB_RANGE);
+                const tilt = 1 + (b / (BAND_COUNT - 1)) * 0.25;
+                target = clamp01(Math.pow(norm, 1.15) * tilt);
+            }
         }
 
         const prev = smoothedBars[b];
-        const factor = target > prev ? ATTACK_SMOOTH : RELEASE_SMOOTH;
-        const next = prev + (target - prev) * factor;
+        const alpha = target > prev ? ATTACK_SMOOTH : RELEASE_SMOOTH;
+        const next = prev + (target - prev) * alpha;
         smoothedBars[b] = next < 0.0025 ? 0 : next;
     }
 
     recomputeSummaryMetrics();
-    if (currentEnergy > 0.009) {
-        lastNonSilentAt = Date.now();
+    if (currentEnergy > 0.008) {
+        lastNonSilentAt = now;
     }
 }
 
 function ingestPcmChunk(chunk: Buffer) {
-    if (!chunk || chunk.length === 0) return;
-
-    const now = Date.now();
-    lastChunkAt = now;
-
-    // Safeguard: stop capture if renderer disappeared without calling stopAudioCapture
-    if (lastFrameRequestAt > 0 && now - lastFrameRequestAt > IDLE_STALE_MS) {
-        killParec();
-        return;
-    }
-
+    lastChunkAt = Date.now();
     let offset = 0;
-    if (carryByte !== null) {
-        const lo = carryByte;
-        const hi = chunk[0];
-        carryByte = null;
-        offset = 1;
-        let sample = lo | (hi << 8);
+
+    if (carryByte !== null && chunk.length > 0) {
+        let sample = carryByte | (chunk[0] << 8);
         if (sample >= 0x8000) sample -= 0x10000;
         ringBuf[ringWritePos] = sample / 32768;
         ringWritePos = (ringWritePos + 1) & (FFT_SIZE - 1);
         samplesSinceFft++;
+        carryByte = null;
+        offset = 1;
+
+        if (samplesSinceFft >= FFT_SIZE) {
+            samplesSinceFft = 0;
+            runFftAndUpdateBands();
+        }
     }
 
     const usableEnd = chunk.length - ((chunk.length - offset) & 1);
@@ -261,7 +292,18 @@ function ingestPcmChunk(chunk: Buffer) {
     }
 }
 
-function killParec() {
+function clearFocusTimers() {
+    if (focusPollTimer) {
+        clearInterval(focusPollTimer);
+        focusPollTimer = null;
+    }
+    if (reconcileTimer) {
+        clearTimeout(reconcileTimer);
+        reconcileTimer = null;
+    }
+}
+
+function killParec(preserveBars = false) {
     const proc = parecProc;
     parecProc = null;
 
@@ -288,16 +330,160 @@ function killParec() {
         }
     }
 
-    resetDspState();
+    resetDspState(preserveBars);
 }
 
 function ensureQuitCleanup() {
     if (quitHookRegistered) return;
     quitHookRegistered = true;
     app.once("will-quit", () => {
+        linuxSessionActive = false;
         captureGeneration++;
+        clearFocusTimers();
         killParec();
     });
+}
+
+function extractProp(block: string, key: string): string {
+    const escaped = key.replace(/\./g, "\\.");
+    const m = block.match(new RegExp(`^\\s*${escaped}\\s*=\\s*"([^"]*)"`, "m"));
+    return m ? m[1].trim() : "";
+}
+
+function parseSinkInputs(stdout: string): ParsedSinkInput[] {
+    const results: ParsedSinkInput[] = [];
+    const blocks = stdout.split(/(?=^Sink Input #\d+)/m);
+
+    for (const block of blocks) {
+        const idMatch = block.match(/^Sink Input #(\d+)/);
+        if (!idMatch) continue;
+
+        results.push({
+            id: idMatch[1],
+            corked: /^\s*Corked:\s*yes\b/im.test(block),
+            muted: /^\s*Mute:\s*yes\b/im.test(block),
+            mediaRole: extractProp(block, "media.role").toLowerCase(),
+            mediaCategory: extractProp(block, "media.category").toLowerCase(),
+            appName: extractProp(block, "application.name"),
+            nodeName: extractProp(block, "node.name"),
+            mediaName: extractProp(block, "media.name"),
+            binary: extractProp(block, "application.process.binary")
+        });
+    }
+
+    return results;
+}
+
+function querySinkInputs(): Promise<ParsedSinkInput[]> {
+    return new Promise(resolve => {
+        try {
+            execFile(
+                "pactl",
+                ["list", "sink-inputs"],
+                { timeout: 1500, encoding: "utf8", env: C_LOCALE_ENV, maxBuffer: 1024 * 512 },
+                (err, stdout) => {
+                    if (err || typeof stdout !== "string") {
+                        resolve([]);
+                        return;
+                    }
+                    resolve(parseSinkInputs(stdout));
+                }
+            );
+        } catch {
+            resolve([]);
+        }
+    });
+}
+
+function isDiscordStream(item: ParsedSinkInput): boolean {
+    if (item.mediaRole === "phone") return true;
+    const combined = `${item.appName} ${item.nodeName} ${item.binary}`;
+    return DISCORD_STREAM_RE.test(combined);
+}
+
+function scoreMediaStream(item: ParsedSinkInput): number {
+    if (item.corked || item.muted) return 0;
+    const combined = `${item.appName} ${item.nodeName} ${item.binary} ${item.mediaName}`;
+    if (IGNORED_STREAM_RE.test(combined)) return 0;
+    if (isDiscordStream(item)) return 0;
+    if (item.mediaRole === "event" || item.mediaRole === "notification") return 0;
+
+    if (item.mediaRole === "music" || MUSIC_PLAYER_RE.test(combined)) {
+        return 100;
+    }
+    if (item.mediaRole === "video" || BROWSER_VIDEO_RE.test(combined)) {
+        return 65;
+    }
+    if (item.mediaCategory === "playback") {
+        return 35;
+    }
+    return 0;
+}
+
+function formatStreamLabel(item: ParsedSinkInput): string {
+    const raw = item.appName || item.nodeName || item.binary || "Media";
+    if (raw.length <= 24) return raw;
+    return `${raw.slice(0, 23)}…`;
+}
+
+async function resolveLinuxTarget(focusMode: AudioFocusMode): Promise<LinuxCaptureTarget> {
+    if (focusMode === "all") {
+        return {
+            key: "monitor",
+            kind: "monitor",
+            focusSource: "system",
+            focusLabel: "System"
+        };
+    }
+
+    const inputs = await querySinkInputs();
+
+    let bestMedia: ParsedSinkInput | null = null;
+    let bestScore = 0;
+    let bestNumId = -1;
+    let hasActiveDiscord = false;
+
+    for (const item of inputs) {
+        if (!item.corked && !item.muted && isDiscordStream(item)) {
+            hasActiveDiscord = true;
+        }
+        const score = scoreMediaStream(item);
+        if (score > 0) {
+            const numId = Number(item.id) || 0;
+            if (score > bestScore || (score === bestScore && numId > bestNumId)) {
+                bestScore = score;
+                bestNumId = numId;
+                bestMedia = item;
+            }
+        }
+    }
+
+    if (bestMedia) {
+        return {
+            key: `stream:${bestMedia.id}`,
+            kind: "stream",
+            streamId: bestMedia.id,
+            focusSource: "music",
+            focusLabel: formatStreamLabel(bestMedia)
+        };
+    }
+
+    if (focusMode === "music") {
+        return {
+            key: "idle",
+            kind: "idle",
+            focusSource: "idle",
+            focusLabel: ""
+        };
+    }
+
+    // Smart mode when no music/media is playing: focus cleanly on voice chat / default monitor
+    return {
+        key: "monitor",
+        kind: "monitor",
+        focusSource: hasActiveDiscord ? "voice" : "voice",
+        focusLabel: hasActiveDiscord ? "Voice" : "Voice / Standby"
+    };
 }
 
 function resolveDefaultMonitorDevice(): Promise<string> {
@@ -306,7 +492,7 @@ function resolveDefaultMonitorDevice(): Promise<string> {
             execFile(
                 "pactl",
                 ["get-default-sink"],
-                { timeout: 1500, encoding: "utf8" },
+                { timeout: 1500, encoding: "utf8", env: C_LOCALE_ENV },
                 (err, stdout) => {
                     if (err || typeof stdout !== "string") {
                         resolve("@DEFAULT_MONITOR@");
@@ -322,7 +508,11 @@ function resolveDefaultMonitorDevice(): Promise<string> {
     });
 }
 
-function trySpawnParec(deviceArg: string | null, generation: number): Promise<{ ok: boolean; reason?: string; }> {
+function trySpawnParec(
+    targetArgs: string[],
+    generation: number,
+    onUnexpectedExit?: () => void
+): Promise<{ ok: boolean; reason?: string; }> {
     return new Promise(resolve => {
         if (generation !== captureGeneration) {
             resolve({ ok: false, reason: "Capture cancelled." });
@@ -333,11 +523,9 @@ function trySpawnParec(deviceArg: string | null, generation: number): Promise<{ 
             "--format=s16le",
             `--rate=${SAMPLE_RATE}`,
             "--channels=1",
-            "--latency-msec=35"
+            "--latency-msec=35",
+            ...targetArgs
         ];
-        if (deviceArg) {
-            args.push("--device", deviceArg);
-        }
 
         let proc: ChildProcess;
         try {
@@ -363,7 +551,7 @@ function trySpawnParec(deviceArg: string | null, generation: number): Promise<{ 
         const cleanupIfCurrent = () => {
             if (parecProc === proc) {
                 parecProc = null;
-                resetDspState();
+                resetDspState(true);
             }
         };
 
@@ -403,14 +591,16 @@ function trySpawnParec(deviceArg: string | null, generation: number): Promise<{ 
         });
 
         proc.once("exit", (code, signal) => {
+            const wasActive = parecProc === proc;
             cleanupIfCurrent();
             if (!settled) {
                 const detail = stderrText.trim() || `parec exited (${code ?? signal ?? "unknown"})`;
                 settle({ ok: false, reason: detail });
+            } else if (wasActive && generation === captureGeneration && linuxSessionActive) {
+                onUnexpectedExit?.();
             }
         });
 
-        // If parec stays alive for 220ms without exiting (e.g. monitor stream is idle/silent), accept it
         const probeTimer = setTimeout(() => {
             if (settled) return;
             if (generation !== captureGeneration) {
@@ -433,8 +623,145 @@ function trySpawnParec(deviceArg: string | null, generation: number): Promise<{ 
     });
 }
 
-export async function startAudioCapture(_event: IpcMainInvokeEvent): Promise<StartAudioCaptureResult> {
+async function spawnLinuxMonitor(generation: number): Promise<{ ok: boolean; reason?: string; }> {
+    const monitorDevice = await resolveDefaultMonitorDevice();
+    if (generation !== captureGeneration) {
+        return { ok: false, reason: "Capture superseded." };
+    }
+
+    const candidates: Array<string[]> = [
+        ["--device", monitorDevice]
+    ];
+    if (monitorDevice !== "@DEFAULT_MONITOR@") {
+        candidates.push(["--device", "@DEFAULT_MONITOR@"]);
+    }
+    candidates.push([]);
+
+    let lastReason = "parec unavailable.";
+    for (const candidateArgs of candidates) {
+        if (generation !== captureGeneration) {
+            return { ok: false, reason: "Capture superseded." };
+        }
+        const attempt = await trySpawnParec(candidateArgs, generation, scheduleQuickReconcile);
+        if (attempt.ok) return { ok: true };
+        if (attempt.reason) lastReason = attempt.reason;
+        if (lastReason.includes("ENOENT")) break;
+    }
+
+    return { ok: false, reason: lastReason };
+}
+
+async function applyLinuxTarget(
+    target: LinuxCaptureTarget,
+    generation: number,
+    preserveBars: boolean
+): Promise<{ ok: boolean; reason?: string; }> {
+    activeFocusSource = target.focusSource;
+    activeFocusLabel = target.focusLabel;
+
+    if (target.kind === "idle") {
+        activeTargetKey = "idle";
+        killParec(preserveBars);
+        return { ok: true };
+    }
+
+    const parecRunning = Boolean(parecProc && !parecProc.killed && parecProc.exitCode === null);
+    if (target.key === activeTargetKey && parecRunning) {
+        return { ok: true };
+    }
+
+    killParec(preserveBars);
+
+    if (target.kind === "stream" && target.streamId) {
+        const streamAttempt = await trySpawnParec(
+            ["--monitor-stream", target.streamId],
+            generation,
+            scheduleQuickReconcile
+        );
+        if (streamAttempt.ok) {
+            activeTargetKey = target.key;
+            return { ok: true };
+        }
+        if (generation !== captureGeneration) {
+            return { ok: false, reason: "Capture superseded." };
+        }
+        if (streamAttempt.reason?.includes("ENOENT")) {
+            return streamAttempt;
+        }
+        // If monitoring that specific stream failed (e.g. just closed), gracefully fall back to default monitor in smart mode
+        if (currentFocusMode === "music") {
+            activeTargetKey = "idle";
+            activeFocusSource = "idle";
+            activeFocusLabel = "";
+            return { ok: true };
+        }
+    }
+
+    const monAttempt = await spawnLinuxMonitor(generation);
+    if (monAttempt.ok) {
+        activeTargetKey = "monitor";
+        if (currentFocusMode === "smart") {
+            activeFocusSource = "voice";
+            activeFocusLabel = "Voice";
+        } else {
+            activeFocusSource = "system";
+            activeFocusLabel = "System";
+        }
+        return { ok: true };
+    }
+
+    activeTargetKey = "";
+    return monAttempt;
+}
+
+function scheduleQuickReconcile() {
+    if (!linuxSessionActive || reconcileTimer) return;
+    activeTargetKey = "";
+    reconcileTimer = setTimeout(() => {
+        reconcileTimer = null;
+        void reconcileLinuxFocus();
+    }, 220);
+    reconcileTimer.unref?.();
+}
+
+async function reconcileLinuxFocus() {
+    if (!linuxSessionActive || reconcileInFlight) return;
+
+    // Auto-stop if renderer has stopped polling frames (e.g. closed or crashed)
+    if (lastFrameRequestAt > 0 && Date.now() - lastFrameRequestAt > IDLE_STALE_MS) {
+        linuxSessionActive = false;
+        captureGeneration++;
+        clearFocusTimers();
+        killParec();
+        return;
+    }
+
+    reconcileInFlight = true;
+    const generation = captureGeneration;
+    try {
+        const target = await resolveLinuxTarget(currentFocusMode);
+        if (!linuxSessionActive || generation !== captureGeneration) return;
+        await applyLinuxTarget(target, generation, true);
+    } finally {
+        reconcileInFlight = false;
+    }
+}
+
+function startFocusWatcher() {
+    clearFocusTimers();
+    if (!linuxSessionActive || currentFocusMode === "all") return;
+    focusPollTimer = setInterval(() => {
+        void reconcileLinuxFocus();
+    }, FOCUS_POLL_MS);
+    focusPollTimer.unref?.();
+}
+
+export async function startAudioCapture(
+    _event: IpcMainInvokeEvent,
+    focusMode?: AudioFocusMode
+): Promise<StartAudioCaptureResult> {
     ensureQuitCleanup();
+    currentFocusMode = normalizeFocusMode(focusMode);
 
     if (process.platform === "win32") {
         try {
@@ -473,64 +800,66 @@ export async function startAudioCapture(_event: IpcMainInvokeEvent): Promise<Sta
         };
     }
 
-    // If parec is already running cleanly, reuse it
-    if (parecProc && !parecProc.killed && parecProc.exitCode === null) {
-        lastFrameRequestAt = Date.now();
-        return { ok: true, mode: "linux-pulse" };
-    }
-
     const generation = ++captureGeneration;
-    killParec();
+    linuxSessionActive = true;
+    activeTargetKey = "";
     lastFrameRequestAt = Date.now();
+    clearFocusTimers();
 
-    const monitorDevice = await resolveDefaultMonitorDevice();
+    const target = await resolveLinuxTarget(currentFocusMode);
     if (generation !== captureGeneration) {
         return { ok: false, mode: "unavailable", reason: "Capture superseded." };
     }
 
-    const candidates: Array<string | null> = [monitorDevice];
-    if (monitorDevice !== "@DEFAULT_MONITOR@") {
-        candidates.push("@DEFAULT_MONITOR@");
-    }
-    candidates.push(null);
-
-    let lastReason = "parec unavailable.";
-    for (const candidate of candidates) {
-        if (generation !== captureGeneration) {
-            return { ok: false, mode: "unavailable", reason: "Capture superseded." };
-        }
-        const attempt = await trySpawnParec(candidate, generation);
-        if (attempt.ok) {
-            lastFrameRequestAt = Date.now();
-            return { ok: true, mode: "linux-pulse" };
-        }
-        if (attempt.reason) lastReason = attempt.reason;
-        // If parec binary itself is missing (ENOENT), do not retry other device args
-        if (lastReason.includes("ENOENT")) break;
+    const result = await applyLinuxTarget(target, generation, false);
+    if (!result.ok) {
+        linuxSessionActive = false;
+        return {
+            ok: false,
+            mode: "unavailable",
+            reason: result.reason ?? "parec unavailable."
+        };
     }
 
-    return {
-        ok: false,
-        mode: "unavailable",
-        reason: lastReason
-    };
+    lastFrameRequestAt = Date.now();
+    startFocusWatcher();
+    return { ok: true, mode: "linux-pulse" };
+}
+
+export async function setAudioFocus(
+    _event: IpcMainInvokeEvent,
+    focusMode: AudioFocusMode
+): Promise<void> {
+    const next = normalizeFocusMode(focusMode);
+    if (next === currentFocusMode && linuxSessionActive) return;
+    currentFocusMode = next;
+    if (process.platform !== "linux" || !linuxSessionActive) return;
+
+    startFocusWatcher();
+    void reconcileLinuxFocus();
 }
 
 export async function stopAudioCapture(_event: IpcMainInvokeEvent): Promise<void> {
+    linuxSessionActive = false;
+    activeTargetKey = "";
+    activeFocusSource = "idle";
+    activeFocusLabel = "";
     captureGeneration++;
+    clearFocusTimers();
     killParec();
 }
 
 export async function getAudioFrame(_event: IpcMainInvokeEvent): Promise<NativeAudioFrame | null> {
-    if (process.platform !== "linux" || !parecProc || parecProc.killed || parecProc.exitCode !== null) {
+    if (process.platform !== "linux" || !linuxSessionActive) {
         return null;
     }
 
     const now = Date.now();
     lastFrameRequestAt = now;
 
-    // When PipeWire/PulseAudio pauses monitor delivery during total silence, decay bars cleanly to 0
-    if (lastChunkAt > 0 && now - lastChunkAt > 85 && currentEnergy > 0) {
+    // When idle (e.g. music-only mode with no music playing) or PipeWire pauses during silence, decay smoothly
+    const isIdleTarget = activeTargetKey === "idle" || !parecProc || parecProc.killed || parecProc.exitCode !== null;
+    if ((isIdleTarget || (lastChunkAt > 0 && now - lastChunkAt > 85)) && currentEnergy > 0) {
         for (let i = 0; i < BAND_COUNT; i++) {
             const decayed = smoothedBars[i] * 0.78;
             smoothedBars[i] = decayed < 0.0025 ? 0 : decayed;
@@ -538,7 +867,7 @@ export async function getAudioFrame(_event: IpcMainInvokeEvent): Promise<NativeA
         recomputeSummaryMetrics();
     }
 
-    const active = currentEnergy > 0.004 && now - lastNonSilentAt < SILENCE_HOLD_MS;
+    const active = !isIdleTarget && currentEnergy > 0.004 && now - lastNonSilentAt < SILENCE_HOLD_MS;
     const bars = new Array<number>(BAND_COUNT);
     for (let i = 0; i < BAND_COUNT; i++) {
         bars[i] = smoothedBars[i];
@@ -550,6 +879,8 @@ export async function getAudioFrame(_event: IpcMainInvokeEvent): Promise<NativeA
         bass: currentBass,
         mid: currentMid,
         treble: currentTreble,
-        energy: currentEnergy
+        energy: currentEnergy,
+        focusSource: activeFocusSource,
+        focusLabel: activeFocusLabel
     };
 }

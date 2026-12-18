@@ -12,8 +12,9 @@ import { createRoot, ReactDOM, useEffect, useRef, useState } from "@webpack/comm
 import type { CSSProperties, MouseEvent as ReactMouseEvent, RefObject } from "react";
 import type { Root } from "react-dom/client";
 
-import { resetAudioSpectrumBus } from "./bus";
+import { type AudioFocusSource, audioSpectrumBus, resetAudioSpectrumBus } from "./bus";
 import {
+    type AudioFocusMode,
     type CaptureMode,
     type ColorMode,
     DEFAULT_CUSTOM_PRIMARY,
@@ -46,6 +47,15 @@ const settings = definePluginSettings({
             { label: "Auto (System Audio + Rhythmic Fallback)", value: "auto", default: true },
             { label: "System Audio Only", value: "system" },
             { label: "Rhythmic Simulation (Zero Capture)", value: "rhythmic" }
+        ]
+    },
+    audioFocus: {
+        type: OptionType.SELECT,
+        description: "Smart Focus isolates playing music/media (excluding Discord voice on Linux) and automatically switches to voice speakers when no music is playing.",
+        options: [
+            { label: "Smart Focus (Music → Voice)", value: "smart", default: true },
+            { label: "Music / Media Only", value: "music" },
+            { label: "All System Audio", value: "all" }
         ]
     },
     visualStyle: {
@@ -146,6 +156,11 @@ function normalizeCaptureMode(value: unknown): CaptureMode {
     return "auto";
 }
 
+function normalizeAudioFocus(value: unknown): AudioFocusMode {
+    if (value === "music" || value === "all") return value;
+    return "smart";
+}
+
 function normalizeVisualStyle(value: unknown): VisualStyle {
     if (value === "pixel" || value === "bars" || value === "pulse" || value === "ambient") return value;
     return "wave";
@@ -236,6 +251,12 @@ const STYLE_ITEMS: ReadonlyArray<{ id: VisualStyle; en: string; tr: string; }> =
     { id: "ambient", en: "Halo", tr: "Ambi" }
 ];
 
+const FOCUS_ITEMS: ReadonlyArray<{ id: AudioFocusMode; en: string; tr: string; }> = [
+    { id: "smart", en: "Smart", tr: "Akıllı" },
+    { id: "music", en: "Music Only", tr: "Sadece Müzik" },
+    { id: "all", en: "All Audio", tr: "Tüm Sesler" }
+];
+
 const PALETTE_ITEMS: ReadonlyArray<{ id: ColorMode; en: string; tr: string; swatch: string; }> = [
     { id: "theme", en: "Theme", tr: "Tema", swatch: "linear-gradient(135deg, var(--ewog-accent, #9214c4), var(--brand-500, #5865f2))" },
     { id: "background", en: "Wallpaper", tr: "Arka Plan", swatch: "linear-gradient(135deg, var(--etemapaleti-swatch, var(--ewog-accent, #a855f7)), #38bdf8, #f472b6)" },
@@ -276,6 +297,7 @@ function AudioVisualizerPopover({
 
     const state = settings.use([
         "active",
+        "audioFocus",
         "visualStyle",
         "colorMode",
         "customColorPrimary",
@@ -291,6 +313,7 @@ function AudioVisualizerPopover({
     ]);
 
     const active = Boolean(state.active);
+    const audioFocus = normalizeAudioFocus(state.audioFocus);
     const visualStyle = normalizeVisualStyle(state.visualStyle);
     const colorMode = normalizeColorMode(state.colorMode);
     const primaryHex = normalizeHexColor(state.customColorPrimary, DEFAULT_CUSTOM_PRIMARY);
@@ -299,6 +322,28 @@ function AudioVisualizerPopover({
     const edgeSpread = typeof state.edgeSpread === "number" ? Math.round(state.edgeSpread) : 35;
     const intensity = typeof state.intensity === "number" ? Math.round(state.intensity) : 65;
     const sensitivity = typeof state.sensitivity === "number" ? state.sensitivity : 1.2;
+
+    const [liveFocus, setLiveFocus] = useState<{ source: AudioFocusSource; label: string; }>(() => ({
+        source: audioSpectrumBus.focusSource,
+        label: audioSpectrumBus.focusLabel
+    }));
+
+    useEffect(() => {
+        const sync = () => {
+            setLiveFocus(prev => {
+                if (prev.source === audioSpectrumBus.focusSource && prev.label === audioSpectrumBus.focusLabel) {
+                    return prev;
+                }
+                return {
+                    source: audioSpectrumBus.focusSource,
+                    label: audioSpectrumBus.focusLabel
+                };
+            });
+        };
+        sync();
+        const timer = window.setInterval(sync, 600);
+        return () => window.clearInterval(timer);
+    }, []);
 
     useEffect(() => {
         const onMouseDown = (e: MouseEvent) => {
@@ -356,6 +401,48 @@ function AudioVisualizerPopover({
                     <span className={cl("power-dot")} />
                     <span>{active ? t("On", "Açık", lang) : t("Off", "Kapalı", lang)}</span>
                 </button>
+            </div>
+
+            <div className={cl("pop-section")}>
+                <div className={cl("pop-label-row")}>
+                    <span className={cl("pop-label")}>
+                        {t("Audio Focus", "Ses Odağı", lang)}
+                    </span>
+                    <span className={classes(cl("focus-badge"), liveFocus.source === "music" && cl("focus-music"), liveFocus.source === "voice" && cl("focus-voice"))}>
+                        <span className={cl("focus-dot")} />
+                        <span>
+                            {!active
+                                ? t("Paused", "Duraklatıldı", lang)
+                                : liveFocus.source === "music"
+                                    ? (liveFocus.label || t("Music", "Müzik", lang))
+                                    : liveFocus.source === "voice"
+                                        ? t("Voice", "Sesli Sohbet", lang)
+                                        : liveFocus.source === "system"
+                                            ? t("All Audio", "Tüm Ses", lang)
+                                            : liveFocus.source === "rhythmic"
+                                                ? t("Rhythmic", "Ritmik", lang)
+                                                : t("Standby", "Beklemede", lang)}
+                        </span>
+                    </span>
+                </div>
+                <div className={cl("focus-grid")}>
+                    {FOCUS_ITEMS.map(item => {
+                        const selected = audioFocus === item.id;
+                        return (
+                            <button
+                                key={item.id}
+                                type="button"
+                                className={classes(cl("surface-chip"), selected && cl("selected"))}
+                                onClick={() => {
+                                    settings.store.audioFocus = item.id;
+                                }}
+                                aria-pressed={selected}
+                            >
+                                {t(item.en, item.tr, lang)}
+                            </button>
+                        );
+                    })}
+                </div>
             </div>
 
             <div className={cl("pop-section")}>
@@ -599,7 +686,7 @@ function AudioVisualizerHeaderButton() {
         const rect = el.getBoundingClientRect();
         const rawLeft = rect.right - POPOVER_WIDTH;
         const clampedLeft = Math.max(12, Math.min(window.innerWidth - POPOVER_WIDTH - 12, rawLeft));
-        const clampedTop = Math.max(36, Math.min(window.innerHeight - 430, rect.bottom + 8));
+        const clampedTop = Math.max(32, Math.min(window.innerHeight - 490, rect.bottom + 8));
         return { top: Math.round(clampedTop), left: Math.round(clampedLeft) };
     };
 
@@ -654,6 +741,7 @@ function AudioVisualizerRoot() {
     const state = settings.use([
         "active",
         "captureMode",
+        "audioFocus",
         "visualStyle",
         "colorMode",
         "customColorPrimary",
@@ -674,6 +762,7 @@ function AudioVisualizerRoot() {
             config={{
                 active: Boolean(state.active),
                 captureMode: normalizeCaptureMode(state.captureMode),
+                audioFocus: normalizeAudioFocus(state.audioFocus),
                 visualStyle: normalizeVisualStyle(state.visualStyle),
                 colorMode: normalizeColorMode(state.colorMode),
                 customColorPrimary: normalizeHexColor(state.customColorPrimary, DEFAULT_CUSTOM_PRIMARY),

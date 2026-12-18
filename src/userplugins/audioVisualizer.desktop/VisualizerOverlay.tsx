@@ -5,8 +5,9 @@ import type { PluginNative } from "@utils/types";
 import { RunningGameStore, useEffect, useRef, useState } from "@webpack/common";
 
 import { audioSpectrumBus, BAND_COUNT, resetAudioSpectrumBus } from "./bus";
-import type { NativeAudioFrame } from "./native";
+import type { AudioFocusMode, NativeAudioFrame } from "./native";
 
+export type { AudioFocusMode };
 export type CaptureMode = "auto" | "system" | "rhythmic";
 export type VisualStyle = "wave" | "pixel" | "bars" | "pulse" | "ambient";
 export type ColorMode = "theme" | "background" | "custom" | "aurora" | "cyber" | "ember" | "matrix" | "rainbow";
@@ -17,6 +18,7 @@ export const DEFAULT_CUSTOM_SECONDARY = "#38bdf8";
 export interface VisualizerConfig {
     active: boolean;
     captureMode: CaptureMode;
+    audioFocus: AudioFocusMode;
     visualStyle: VisualStyle;
     colorMode: ColorMode;
     customColorPrimary: string;
@@ -1582,6 +1584,11 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
         !(config.pauseInGames && gameRunning);
 
     useEffect(() => {
+        if (!shouldRun || config.captureMode === "rhythmic") return;
+        void getNative()?.setAudioFocus?.(config.audioFocus).catch(() => {});
+    }, [shouldRun, config.captureMode, config.audioFocus]);
+
+    useEffect(() => {
         const canvas = canvasRef.current;
         if (!shouldRun || !canvas) {
             if (canvas) {
@@ -1778,7 +1785,7 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
             }
 
             try {
-                const res = await native.startAudioCapture();
+                const res = await native.startAudioCapture(configRef.current.audioFocus);
                 if (disposed) {
                     if (res.mode === "linux-pulse") {
                         void native.stopAudioCapture?.().catch(() => {});
@@ -1898,15 +1905,39 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                     for (let i = 0; i < BAND_COUNT; i++) {
                         targetBars[i] = frame.bars[i];
                     }
+                    audioSpectrumBus.focusSource = frame.focusSource;
+                    audioSpectrumBus.focusLabel = frame.focusLabel;
                 } else {
                     targetBars.fill(0);
+                    audioSpectrumBus.focusSource = "idle";
+                    audioSpectrumBus.focusLabel = "";
                 }
             } else if (activeBackend === "windows-loopback") {
-                sampleWindowsAnalyser();
+                if (cfg.audioFocus === "music" && !layout.musicPlaying) {
+                    targetBars.fill(0);
+                    audioSpectrumBus.focusSource = "idle";
+                    audioSpectrumBus.focusLabel = "";
+                } else {
+                    sampleWindowsAnalyser();
+                    if (cfg.audioFocus === "all") {
+                        audioSpectrumBus.focusSource = "system";
+                        audioSpectrumBus.focusLabel = "System";
+                    } else if (layout.musicPlaying) {
+                        audioSpectrumBus.focusSource = "music";
+                        audioSpectrumBus.focusLabel = "Music";
+                    } else {
+                        audioSpectrumBus.focusSource = "voice";
+                        audioSpectrumBus.focusLabel = "Voice";
+                    }
+                }
             } else if (activeBackend === "rhythmic") {
                 fillRhythmicTarget(targetBars, now * 0.001, layout.musicPlaying);
+                audioSpectrumBus.focusSource = layout.musicPlaying ? "rhythmic" : "idle";
+                audioSpectrumBus.focusLabel = layout.musicPlaying ? "Rhythmic" : "";
             } else {
                 targetBars.fill(0);
+                audioSpectrumBus.focusSource = "idle";
+                audioSpectrumBus.focusLabel = "";
             }
 
             // Apply sensitivity, attack/release smoothing, and update falling peak-hold caps

@@ -1,5 +1,7 @@
 export const BAND_COUNT = 24;
 
+export type AudioFocusSource = "music" | "voice" | "system" | "rhythmic" | "idle";
+
 export interface AudioSpectrumFrame {
     bars: Float32Array;
     bass: number;
@@ -8,6 +10,8 @@ export interface AudioSpectrumFrame {
     energy: number;
     active: boolean;
     auroraBoost: number;
+    focusSource: AudioFocusSource;
+    focusLabel: string;
     updatedAt: number;
 }
 
@@ -19,6 +23,8 @@ export const audioSpectrumBus: AudioSpectrumFrame = {
     energy: 0,
     active: false,
     auroraBoost: 0,
+    focusSource: "idle",
+    focusLabel: "",
     updatedAt: 0
 };
 
@@ -30,6 +36,8 @@ export function resetAudioSpectrumBus() {
     audioSpectrumBus.energy = 0;
     audioSpectrumBus.active = false;
     audioSpectrumBus.auroraBoost = 0;
+    audioSpectrumBus.focusSource = "idle";
+    audioSpectrumBus.focusLabel = "";
     audioSpectrumBus.updatedAt = 0;
 }
 
