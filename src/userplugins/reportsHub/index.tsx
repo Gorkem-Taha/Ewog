@@ -9,7 +9,7 @@ import definePlugin from "@utils/types";
 import { Menu, showToast, UserStore } from "@webpack/common";
 
 import { renderInboxLink, renderInboxPage } from "./InboxPage";
-import { getUserNotifyOverride, loadInbox, ROUTE, settings, setUserNotifyOverride } from "./store";
+import { clearStartupSummaryTimer, getUserNotifyOverride, loadInbox, markStartupConnected, ROUTE, settings, setUserNotifyOverride } from "./store";
 
 export { addReport, type Category, jumpTo, type NewReport, type ReportMember, ROUTE, type Tone } from "./store";
 
@@ -102,10 +102,12 @@ export default definePlugin({
     ],
 
     flux: {
-        CHANNEL_SELECT: syncSidebar
+        CHANNEL_SELECT: syncSidebar,
+        CONNECTION_OPEN: markStartupConnected
     },
 
     start() {
+        markStartupConnected();
         cleanupSidebar = addSurfacePropsProvider("sidebar", () => ({
             "data-einbox-hide-sidebar": location.pathname === ROUTE ? "true" : undefined
         }));
@@ -116,6 +118,7 @@ export default definePlugin({
     },
 
     stop() {
+        clearStartupSummaryTimer();
         window.removeEventListener("popstate", syncSidebar);
         window.navigation?.removeEventListener("currententrychange", syncSidebar);
         cleanupSidebar?.();

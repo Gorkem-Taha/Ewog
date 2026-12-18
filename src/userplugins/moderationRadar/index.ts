@@ -250,11 +250,11 @@ async function reportUser(id: string, event: UserEvent, offline = false) {
         category: "friends",
         userId: id,
         avatarUrl: user?.getAvatarURL(undefined, 64, false)
-    });
+    }, { offline });
 }
 
 function reportPlace(event: PlaceEvent, offline = false) {
-    return addReport({ ...event, lines: [...event.lines ?? [], ...offline ? [offlineLine()] : []] });
+    return addReport({ ...event, lines: [...event.lines ?? [], ...offline ? [offlineLine()] : []] }, { offline });
 }
 
 const FRIEND_REMOVED: UserEvent = {

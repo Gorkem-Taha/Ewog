@@ -210,7 +210,7 @@ async function reportRoleChanges(guildId: string, me: string, added: string[], r
             lines: buildLines(audit, offline),
             guildId,
             roleIds: added
-        });
+        }, { offline });
     }
 
     if (removed.length) {
@@ -229,7 +229,7 @@ async function reportRoleChanges(guildId: string, me: string, added: string[], r
             lines: buildLines(audit, offline),
             guildId,
             roleIds: removed
-        });
+        }, { offline });
     }
 }
 

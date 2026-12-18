@@ -41,6 +41,8 @@ const cl = classNameFactory("vc-einbox-");
 
 const NOTIFY_SETTINGS_KEYS: [
     "notify",
+    "suppressStartupBurst",
+    "showStartupSummary",
     "muteWhileGaming",
     "vipBypassGameMute",
     "muteWhenDnd",
@@ -52,6 +54,8 @@ const NOTIFY_SETTINGS_KEYS: [
     "userOverrides"
 ] = [
     "notify",
+    "suppressStartupBurst",
+    "showStartupSummary",
     "muteWhileGaming",
     "vipBypassGameMute",
     "muteWhenDnd",
@@ -230,6 +234,24 @@ function NotificationSettingsInner() {
                             </div>
                             <Switch checked={Boolean(s.notify)} onChange={val => { settings.store.notify = val; }} />
                         </div>
+
+                        <div className={cl("notif-row")}>
+                            <div className={cl("notif-row-info")}>
+                                <strong>🚀 {t("Prevent startup notification flood", "Başlangıçta biriken bildirim selini engelle", lang)}</strong>
+                                <span>{t("Suppress individual popups for events that accumulated while Discord was closed (all reports are still saved).", "Discord kapalıyken biriken bildirimlerin açılışta tek tek patlamasını önler (tüm raporlar yine kaydedilir).", lang)}</span>
+                            </div>
+                            <Switch checked={Boolean(s.suppressStartupBurst)} onChange={val => { settings.store.suppressStartupBurst = val; }} />
+                        </div>
+
+                        {s.suppressStartupBurst ? (
+                            <div className={cl("notif-row")}>
+                                <div className={cl("notif-row-info")}>
+                                    <strong>📋 {t("Show one summary notification on startup", "Başlangıçta tek özet bildirim göster", lang)}</strong>
+                                    <span>{t("Combine accumulated startup reports into a single summary popup (turn off for completely silent startup).", "Başlangıçta biriken raporları tek bir özet bildirimde toplar (tamamen sessiz açılış için kapat).", lang)}</span>
+                                </div>
+                                <Switch checked={Boolean(s.showStartupSummary)} onChange={val => { settings.store.showStartupSummary = val; }} />
+                            </div>
+                        ) : null}
 
                         <div className={cl("notif-row")}>
                             <div className={cl("notif-row-info")}>

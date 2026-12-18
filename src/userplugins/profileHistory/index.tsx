@@ -176,7 +176,7 @@ async function compare() {
                 previewImageUrl: change.to ?? user.getAvatarURL(undefined, 512, true),
                 previousImageUrl: change.from ?? undefined
             } : {})
-        });
+        }, { offline });
     }
 }
 

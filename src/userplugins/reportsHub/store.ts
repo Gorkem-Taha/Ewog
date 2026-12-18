@@ -151,6 +151,16 @@ export const settings = definePluginSettings({
         description: "Show desktop notifications for new Ewog Reports (reports are always saved even when off).",
         default: true
     },
+    suppressStartupBurst: {
+        type: OptionType.BOOLEAN,
+        description: "Suppress individual accumulated startup popups when Discord opens (reports are still saved to Ewog Reports).",
+        default: true
+    },
+    showStartupSummary: {
+        type: OptionType.BOOLEAN,
+        description: "Show one compact summary notification after startup if reports accumulated while Discord was closed.",
+        default: true
+    },
     muteWhileGaming: {
         type: OptionType.BOOLEAN,
         description: "Silence desktop notifications automatically while you are playing a game.",
@@ -422,7 +432,62 @@ export function jumpTo(path: string) {
     NavigationRouter.transitionTo(path);
 }
 
-export async function addReport(report: NewReport, { silent = false } = {}) {
+const STARTUP_GRACE_MS = 15_000;
+const STARTUP_SUMMARY_DEBOUNCE_MS = 3_500;
+
+let startupWindowUntil = Date.now() + STARTUP_GRACE_MS;
+let startupSummaryTimer: ReturnType<typeof setTimeout> | undefined;
+const startupSuppressedCounts = new Map<Category, number>();
+
+export function markStartupConnected() {
+    startupWindowUntil = Date.now() + STARTUP_GRACE_MS;
+}
+
+export function clearStartupSummaryTimer() {
+    if (startupSummaryTimer) {
+        clearTimeout(startupSummaryTimer);
+        startupSummaryTimer = undefined;
+    }
+    startupSuppressedCounts.clear();
+}
+
+function flushStartupSummary() {
+    startupSummaryTimer = undefined;
+    const entries = [...startupSuppressedCounts.entries()].sort((a, b) => b[1] - a[1]);
+    startupSuppressedCounts.clear();
+    if (!entries.length || !settings.store.notify || !settings.store.showStartupSummary) return;
+
+    const total = entries.reduce((sum, [, count]) => sum + count, 0);
+    if (total === 0) return;
+
+    const hideContent = isLocked() && lockSettings.store.sanitizeNotifications;
+    const breakdown = entries
+        .slice(0, 4)
+        .map(([cat, count]) => `${getCategoryName(cat)} · ${count}`)
+        .join(", ");
+    const more = entries.length > 4 ? ` (+${entries.length - 4})` : "";
+
+    showNotification({
+        title: hideContent
+            ? "Ewog"
+            : t(
+                `Ewog · ${total} accumulated reports`,
+                `Ewog · ${total} birikmiş rapor`
+            ),
+        body: hideContent
+            ? t("Open Ewog Reports to review accumulated activity.", "Biriken raporları görmek için Ewog Raporları'nı aç.")
+            : `${breakdown}${more}`,
+        onClick: () => jumpTo(ROUTE)
+    });
+}
+
+function queueStartupSummary(catKey: Category) {
+    startupSuppressedCounts.set(catKey, (startupSuppressedCounts.get(catKey) ?? 0) + 1);
+    if (startupSummaryTimer) clearTimeout(startupSummaryTimer);
+    startupSummaryTimer = setTimeout(flushStartupSummary, STARTUP_SUMMARY_DEBOUNCE_MS);
+}
+
+export async function addReport(report: NewReport, { silent = false, offline = false } = {}) {
     const saved = { ...report, id: crypto.randomUUID(), time: Date.now() };
     await queueReports(async reports => {
         await DataStore.set(reportKey(saved.id), saved, reportStore);
@@ -436,6 +501,12 @@ export async function addReport(report: NewReport, { silent = false } = {}) {
 
     const catKey = categoryOf(saved);
     if (silent || !shouldSendReportNotification(report, catKey)) return;
+
+    if (settings.store.suppressStartupBurst && (offline || Date.now() < startupWindowUntil)) {
+        queueStartupSummary(catKey);
+        return;
+    }
+
     const { jump } = report;
     const hideContent = isLocked() && lockSettings.store.sanitizeNotifications;
     const { title, text, lines = [], members = [] } = report;

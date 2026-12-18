@@ -8,10 +8,12 @@ import NotificationComponent from "./NotificationComponent";
 import { openNotificationLogModal, persistNotification } from "./notificationLog";
 
 const NotificationQueue = new Queue();
+const MAX_QUEUED_POPUPS = 4;
 
 let reactRoot: Root;
 let id = 42;
 let missedCount = 0;
+let queuedCount = 0;
 let previewsHidden = false;
 let previewVersion = 0;
 let closeOnScreenPreview: (() => void) | undefined;
@@ -139,14 +141,24 @@ export async function showNotification(data: NotificationData) {
 
         if (!WindowStore.isFocused()) missedCount++;
     } else {
-        NotificationQueue.push(() =>
-            previewsHidden || version !== previewVersion ? undefined : _showNotification({
-                ...data,
-                onClose: () => {
-                    data.onClose?.();
-                    if (!WindowStore.isFocused()) missedCount++;
-                }
-            }, id++)
-        );
+        if (queuedCount >= MAX_QUEUED_POPUPS) {
+            missedCount++;
+            return;
+        }
+        queuedCount++;
+        NotificationQueue.push(async () => {
+            try {
+                if (previewsHidden || version !== previewVersion) return;
+                await _showNotification({
+                    ...data,
+                    onClose: () => {
+                        data.onClose?.();
+                        if (!WindowStore.isFocused()) missedCount++;
+                    }
+                }, id++);
+            } finally {
+                queuedCount = Math.max(0, queuedCount - 1);
+            }
+        });
     }
 }

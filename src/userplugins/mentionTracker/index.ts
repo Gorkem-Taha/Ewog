@@ -152,7 +152,7 @@ async function report(message: RawMessage, offline: boolean, reason: Reason) {
         roleIds: message.mention_roles?.length ? message.mention_roles : undefined,
         avatarUrl: user?.getAvatarURL(undefined, 64, false),
         jump: `/channels/${guildId ?? "@me"}/${message.channel_id}/${message.id}`
-    });
+    }, { offline });
     if (reason.kind !== "keyword") await saveLastId(message.id);
 }
 

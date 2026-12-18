@@ -233,6 +233,13 @@ interface PresenceUpdate {
     activities?: Activity[];
 }
 
+const STARTUP_HYDRATION_GRACE_MS = 12_000;
+let hydrationGraceUntil = Date.now() + STARTUP_HYDRATION_GRACE_MS;
+
+function resetHydrationGrace() {
+    hydrationGraceUntil = Date.now() + STARTUP_HYDRATION_GRACE_MS;
+}
+
 export default definePlugin({
     name: "WatchlistAlerts",
     description: "Sends ReportsHub alerts when watched users join or leave voice channels, start streaming, launch a game, or come online.",
@@ -256,6 +263,9 @@ export default definePlugin({
                 const stream = Boolean(selfStream);
                 const moved = channelId !== prev.channelId;
                 voiceOf.set(userId, { channelId, stream, since: moved ? channelId ? joinTime(userId) : undefined : prev.since });
+
+                // During initial post-login guild hydration, silently seed baseline state without firing alerts
+                if (Date.now() < hydrationGraceUntil) continue;
 
                 const prevGuild = prev.channelId ? ChannelStore.getChannel(prev.channelId)?.guild_id : undefined;
                 if (moved && prev.channelId && prevGuild && settings.store.voiceLeave) {
@@ -308,6 +318,9 @@ export default definePlugin({
                 gamesOf.set(id, games);
                 statusOf.set(id, status);
 
+                // During initial post-login guild presence hydration, silently seed baseline without firing false online/game alerts
+                if (Date.now() < hydrationGraceUntil) continue;
+
                 if (settings.store.games) {
                     for (const game of games.filter(g => !prevGames.includes(g))) {
                         await report(id, `game:${game}`, name => ({
@@ -330,11 +343,13 @@ export default definePlugin({
         },
 
         CONNECTION_OPEN() {
+            resetHydrationGrace();
             settings.store.users.forEach(baseline);
         }
     },
 
     start() {
+        resetHydrationGrace();
         if (UserStore.getCurrentUser()) settings.store.users.forEach(baseline);
     },
 
