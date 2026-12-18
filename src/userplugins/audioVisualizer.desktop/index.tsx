@@ -64,6 +64,7 @@ const settings = definePluginSettings({
         description: "Color palette used for audio-reactive animations.",
         options: [
             { label: "Theme Accent", value: "theme", default: true },
+            { label: "Match Background / Wallpaper", value: "background" },
             { label: "Custom Colors", value: "custom" },
             { label: "Aurora Gradient", value: "aurora" },
             { label: "Cyber Neon", value: "cyber" },
@@ -84,9 +85,16 @@ const settings = definePluginSettings({
     },
     sizeScale: {
         type: OptionType.SLIDER,
-        description: "Compact size and thickness scale (%).",
-        markers: [50, 75, 85, 100, 125, 150, 180],
-        default: 85,
+        description: "Animation size and wave reach (%). Lower for a sleeker, smaller footprint.",
+        markers: [25, 50, 75, 100, 125, 150, 180],
+        default: 75,
+        stickToMarkers: false
+    },
+    edgeSpread: {
+        type: OptionType.SLIDER,
+        description: "Ambient edge glow spread (%). Set to 0% for crisp animations with zero hazy glow wash.",
+        markers: [0, 20, 35, 50, 75, 100],
+        default: 35,
         stickToMarkers: false
     },
     sensitivity: {
@@ -145,6 +153,7 @@ function normalizeVisualStyle(value: unknown): VisualStyle {
 
 function normalizeColorMode(value: unknown): ColorMode {
     if (
+        value === "background" ||
         value === "custom" ||
         value === "aurora" ||
         value === "cyber" ||
@@ -229,6 +238,7 @@ const STYLE_ITEMS: ReadonlyArray<{ id: VisualStyle; en: string; tr: string; }> =
 
 const PALETTE_ITEMS: ReadonlyArray<{ id: ColorMode; en: string; tr: string; swatch: string; }> = [
     { id: "theme", en: "Theme", tr: "Tema", swatch: "linear-gradient(135deg, var(--ewog-accent, #9214c4), var(--brand-500, #5865f2))" },
+    { id: "background", en: "Wallpaper", tr: "Arka Plan", swatch: "linear-gradient(135deg, var(--etemapaleti-swatch, var(--ewog-accent, #a855f7)), #38bdf8, #f472b6)" },
     { id: "custom", en: "Custom", tr: "Özel", swatch: "" },
     { id: "aurora", en: "Aurora", tr: "Aurora", swatch: "linear-gradient(135deg, #8b5cf6, #38bdf8, #ec4899)" },
     { id: "cyber", en: "Cyber", tr: "Siber", swatch: "linear-gradient(135deg, #f43f5e, #a855f7, #06b6d4)" },
@@ -271,6 +281,7 @@ function AudioVisualizerPopover({
         "customColorPrimary",
         "customColorSecondary",
         "sizeScale",
+        "edgeSpread",
         "sensitivity",
         "intensity",
         "showEdgeGlow",
@@ -284,7 +295,8 @@ function AudioVisualizerPopover({
     const colorMode = normalizeColorMode(state.colorMode);
     const primaryHex = normalizeHexColor(state.customColorPrimary, DEFAULT_CUSTOM_PRIMARY);
     const secondaryHex = normalizeHexColor(state.customColorSecondary, DEFAULT_CUSTOM_SECONDARY);
-    const sizeScale = typeof state.sizeScale === "number" ? Math.round(state.sizeScale) : 85;
+    const sizeScale = typeof state.sizeScale === "number" ? Math.round(state.sizeScale) : 75;
+    const edgeSpread = typeof state.edgeSpread === "number" ? Math.round(state.edgeSpread) : 35;
     const intensity = typeof state.intensity === "number" ? Math.round(state.intensity) : 65;
     const sensitivity = typeof state.sensitivity === "number" ? state.sensitivity : 1.2;
 
@@ -452,18 +464,36 @@ function AudioVisualizerPopover({
             <div className={cl("pop-section")}>
                 <div className={cl("slider-row")}>
                     <div className={cl("slider-head")}>
-                        <span>{t("Size", "Boyut", lang)}</span>
+                        <span>{t("Size / Footprint", "Boyut / Alan", lang)}</span>
                         <span className={cl("slider-val")}>{sizeScale}%</span>
                     </div>
                     <input
                         type="range"
                         className={cl("range")}
-                        min={50}
+                        min={25}
                         max={180}
                         step={5}
                         value={sizeScale}
                         onChange={e => {
                             settings.store.sizeScale = Number(e.target.value);
+                        }}
+                    />
+                </div>
+
+                <div className={cl("slider-row")}>
+                    <div className={cl("slider-head")}>
+                        <span>{t("Edge Glow Spread", "Kenar Parıltı Yayılımı", lang)}</span>
+                        <span className={cl("slider-val")}>{edgeSpread}%</span>
+                    </div>
+                    <input
+                        type="range"
+                        className={cl("range")}
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={edgeSpread}
+                        onChange={e => {
+                            settings.store.edgeSpread = Number(e.target.value);
                         }}
                     />
                 </div>
@@ -569,7 +599,7 @@ function AudioVisualizerHeaderButton() {
         const rect = el.getBoundingClientRect();
         const rawLeft = rect.right - POPOVER_WIDTH;
         const clampedLeft = Math.max(12, Math.min(window.innerWidth - POPOVER_WIDTH - 12, rawLeft));
-        const clampedTop = Math.max(36, Math.min(window.innerHeight - 360, rect.bottom + 8));
+        const clampedTop = Math.max(36, Math.min(window.innerHeight - 430, rect.bottom + 8));
         return { top: Math.round(clampedTop), left: Math.round(clampedLeft) };
     };
 
@@ -629,6 +659,7 @@ function AudioVisualizerRoot() {
         "customColorPrimary",
         "customColorSecondary",
         "sizeScale",
+        "edgeSpread",
         "sensitivity",
         "intensity",
         "showEdgeGlow",
@@ -647,7 +678,8 @@ function AudioVisualizerRoot() {
                 colorMode: normalizeColorMode(state.colorMode),
                 customColorPrimary: normalizeHexColor(state.customColorPrimary, DEFAULT_CUSTOM_PRIMARY),
                 customColorSecondary: normalizeHexColor(state.customColorSecondary, DEFAULT_CUSTOM_SECONDARY),
-                sizeScale: typeof state.sizeScale === "number" ? state.sizeScale : 85,
+                sizeScale: typeof state.sizeScale === "number" ? state.sizeScale : 75,
+                edgeSpread: typeof state.edgeSpread === "number" ? state.edgeSpread : 35,
                 sensitivity: typeof state.sensitivity === "number" ? state.sensitivity : 1.2,
                 intensity: typeof state.intensity === "number" ? state.intensity : 65,
                 showEdgeGlow: Boolean(state.showEdgeGlow),

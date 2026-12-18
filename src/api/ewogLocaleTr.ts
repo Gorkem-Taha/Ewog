@@ -1146,9 +1146,10 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
             },
             colorMode: {
                 name: "Renk Paleti",
-                description: "Animasyonlarda kullanılacak renk paletini seç (veya Özel Renkler ile kendi renklerini belirle).",
+                description: "Animasyonlarda kullanılacak renk paletini seç (arka plan rengiyle otomatik eşleştirebilir veya Özel Renkler seçebilirsin).",
                 options: {
                     theme: "Tema / Bukalemun Rengine Uyumlu",
+                    background: "Arka Plan / Duvar Kâğıdı Rengine Uyumlu",
                     custom: "Özel Renkler (Renk 1 → Renk 2)",
                     aurora: "Aurora Gradyanı (Mor → Camgöbeği → Pembe)",
                     cyber: "Siber Neon (Kırmızı → Mor → Camgöbeği)",
@@ -1166,8 +1167,12 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
                 description: "Renk Paleti 'Özel Renkler' seçiliyken kullanılacak bitiş rengi (ör. #38bdf8)."
             },
             sizeScale: {
-                name: "Boyut ve Kalınlık (%)",
-                description: "Dalga, piksel ve kenar parıltısı genişliğini kompakt veya daha belirgin yap."
+                name: "Boyut ve Kapladığı Alan (%)",
+                description: "Dalga, piksel ve çubukların yüksekliğini/genişliğini istediğin kadar küçült (%25) veya büyüt (%180)."
+            },
+            edgeSpread: {
+                name: "Kenar Parıltı Yayılımı (%)",
+                description: "Kenar ve dock çevresindeki yumuşak parıltının içeri yayılma alanı (%0 = yalnızca net dalga/piksel, sıfır sis)."
             },
             sensitivity: {
                 name: "Ses Hassasiyeti",

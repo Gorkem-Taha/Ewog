@@ -1,5 +1,6 @@
 import { isLiteBackgroundPaused } from "@userplugins/liteMode";
 import { SpotifyStore } from "@userplugins/musicControls.desktop/spotifyStore";
+import { getChameleonSwatch } from "@userplugins/themePalette";
 import type { PluginNative } from "@utils/types";
 import { RunningGameStore, useEffect, useRef, useState } from "@webpack/common";
 
@@ -8,7 +9,7 @@ import type { NativeAudioFrame } from "./native";
 
 export type CaptureMode = "auto" | "system" | "rhythmic";
 export type VisualStyle = "wave" | "pixel" | "bars" | "pulse" | "ambient";
-export type ColorMode = "theme" | "custom" | "aurora" | "cyber" | "ember" | "matrix" | "rainbow";
+export type ColorMode = "theme" | "background" | "custom" | "aurora" | "cyber" | "ember" | "matrix" | "rainbow";
 
 export const DEFAULT_CUSTOM_PRIMARY = "#a855f7";
 export const DEFAULT_CUSTOM_SECONDARY = "#38bdf8";
@@ -21,6 +22,7 @@ export interface VisualizerConfig {
     customColorPrimary: string;
     customColorSecondary: string;
     sizeScale: number;
+    edgeSpread: number;
     sensitivity: number;
     intensity: number;
     showEdgeGlow: boolean;
@@ -64,17 +66,45 @@ interface LayoutCache {
     dock: RectBox | null;
     player: RectBox | null;
     theme: PaletteTriad;
+    bgTarget: PaletteTriad;
+    bgCurrent: PaletteTriad;
     musicPlaying: boolean;
     lastRectAt: number;
+    lastBgSampleAt: number;
     lastMusicAt: number;
 }
 
 const FRAME_INTERVAL_MS = 33; // ~30 FPS
 const MAX_DPR = 1.25;
 const RECT_REFRESH_MS = 1500;
+const BG_SAMPLE_MS = 1800;
+const BG_SAMPLE_SIZE = 24;
 const MUSIC_CHECK_MS = 450;
 const SILENCE_EPSILON = 0.008;
 const MAX_SPARKS = 24;
+
+const AURORA_BG_PALETTES: Readonly<Record<string, PaletteTriad>> = {
+    owog: {
+        primary: [168, 85, 247],
+        secondary: [236, 72, 153],
+        tertiary: [99, 102, 241]
+    },
+    northern: {
+        primary: [46, 214, 150],
+        secondary: [51, 184, 245],
+        tertiary: [138, 92, 240]
+    },
+    ocean: {
+        primary: [46, 173, 250],
+        secondary: [20, 189, 173],
+        tertiary: [56, 92, 224]
+    },
+    sunset: {
+        primary: [250, 133, 56],
+        secondary: [242, 61, 107],
+        tertiary: [173, 61, 194]
+    }
+};
 
 const DEFAULT_ACCENT: Rgb = [146, 20, 196]; // #9214c4
 const DEFAULT_CUSTOM_PRIMARY_RGB: Rgb = [168, 85, 247]; // #a855f7
@@ -305,6 +335,184 @@ function readThemePalette(): PaletteTriad {
     }
 }
 
+function liftBackgroundRgb(rgb: Rgb): Rgb {
+    const [h, s, l] = rgbToHsl(rgb);
+    if (s < 0.08) {
+        // Low-saturation / neutral background: softly lift luminance so it remains visible
+        const neutralLit = Math.max(0.5, Math.min(0.76, l + 0.34));
+        return hslToRgb(h, Math.max(0.14, s), neutralLit);
+    }
+    const sat = Math.max(0.42, Math.min(0.92, s * 1.15));
+    const lit = Math.max(0.46, Math.min(0.68, l < 0.35 ? l + 0.24 : l));
+    return hslToRgb(h, sat, lit);
+}
+
+function extractMediaPalette(
+    mediaEl: HTMLImageElement | HTMLVideoElement,
+    sampleCtx: CanvasRenderingContext2D | null
+): PaletteTriad | null {
+    if (!sampleCtx) return null;
+    if (mediaEl instanceof HTMLImageElement) {
+        if (!mediaEl.complete || mediaEl.naturalWidth <= 0 || mediaEl.naturalHeight <= 0) return null;
+    } else if (mediaEl.readyState < 2 || mediaEl.videoWidth <= 0 || mediaEl.videoHeight <= 0) {
+        return null;
+    }
+
+    let data: Uint8ClampedArray;
+    try {
+        sampleCtx.clearRect(0, 0, BG_SAMPLE_SIZE, BG_SAMPLE_SIZE);
+        sampleCtx.drawImage(mediaEl, 0, 0, BG_SAMPLE_SIZE, BG_SAMPLE_SIZE);
+        ({ data } = sampleCtx.getImageData(0, 0, BG_SAMPLE_SIZE, BG_SAMPLE_SIZE));
+    } catch {
+        // Cross-origin image/video without CORS headers taints the canvas
+        return null;
+    }
+
+    const BUCKETS = 12;
+    const weights = new Float64Array(BUCKETS);
+    const sumR = new Float64Array(BUCKETS);
+    const sumG = new Float64Array(BUCKETS);
+    const sumB = new Float64Array(BUCKETS);
+    let avgR = 0;
+    let avgG = 0;
+    let avgB = 0;
+    let count = 0;
+
+    for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 128) continue;
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        avgR += r;
+        avgG += g;
+        avgB += b;
+        count++;
+
+        const [h, s, l] = rgbToHsl([r, g, b]);
+        if (s < 0.14 || l < 0.06 || l > 0.94) continue;
+        const weight = s * (1 - Math.abs(l - 0.5) * 1.35);
+        if (weight <= 0.06) continue;
+
+        const idx = Math.floor(h / (360 / BUCKETS)) % BUCKETS;
+        weights[idx] += weight;
+        sumR[idx] += r * weight;
+        sumG[idx] += g * weight;
+        sumB[idx] += b * weight;
+    }
+
+    const ranked: number[] = [];
+    for (let b = 0; b < BUCKETS; b++) {
+        if (weights[b] > 0) ranked.push(b);
+    }
+    ranked.sort((a, b) => weights[b] - weights[a]);
+
+    if (ranked.length === 0) {
+        if (count === 0) return null;
+        return buildThemePalette(liftBackgroundRgb([
+            Math.round(avgR / count),
+            Math.round(avgG / count),
+            Math.round(avgB / count)
+        ]));
+    }
+
+    const bucketToRgb = (b: number): Rgb =>
+        liftBackgroundRgb([
+            Math.round(sumR[b] / weights[b]),
+            Math.round(sumG[b] / weights[b]),
+            Math.round(sumB[b] / weights[b])
+        ]);
+
+    const primaryBucket = ranked[0];
+    const primary = bucketToRgb(primaryBucket);
+
+    // Pick a secondary bucket at least 2 hue steps away if strong enough
+    let secondaryBucket = -1;
+    for (let i = 1; i < ranked.length; i++) {
+        const cand = ranked[i];
+        const dist = Math.min(
+            Math.abs(cand - primaryBucket),
+            BUCKETS - Math.abs(cand - primaryBucket)
+        );
+        if (dist >= 2 && weights[cand] >= weights[primaryBucket] * 0.18) {
+            secondaryBucket = cand;
+            break;
+        }
+    }
+
+    if (secondaryBucket < 0) {
+        return buildThemePalette(primary);
+    }
+
+    const tertiary = bucketToRgb(secondaryBucket);
+    const secondary = mixRgb(primary, tertiary, 0.5);
+    return { primary, secondary, tertiary };
+}
+
+function readBackgroundPalette(sampleCtx: CanvasRenderingContext2D | null, fallbackTheme: PaletteTriad): PaletteTriad {
+    // 1. Sample active CustomBackground layer directly (image, video, or Aurora shader)
+    const bgLayer = document.getElementById("vc-earkaplan-layer");
+    if (bgLayer) {
+        const mediaEl = bgLayer.querySelector("video, img");
+        if (mediaEl instanceof HTMLVideoElement || mediaEl instanceof HTMLImageElement) {
+            const extracted = extractMediaPalette(mediaEl, sampleCtx);
+            if (extracted) return extracted;
+        }
+
+        if (bgLayer.querySelector(".vc-earkaplan-aurora")) {
+            try {
+                const raw = localStorage.getItem("ewog_earkaplan_config");
+                const parsed = raw ? (JSON.parse(raw) as { auroraPreset?: string; }) : null;
+                const preset = parsed?.auroraPreset;
+                if (preset && AURORA_BG_PALETTES[preset]) {
+                    return AURORA_BG_PALETTES[preset];
+                }
+            } catch {
+                // Ignore invalid storage payload
+            }
+            return AURORA_BG_PALETTES.owog;
+        }
+    }
+
+    // 2. Fallback to ThemePalette's Chameleon wallpaper swatch if available
+    try {
+        const chameleon = parseCssColor(getChameleonSwatch());
+        if (chameleon) return buildThemePalette(liftBackgroundRgb(chameleon));
+    } catch {
+        // Ignore if ThemePalette is unavailable
+    }
+
+    // 3. Fallback to computed Discord/theme background color lifted into a luminous triad
+    try {
+        const rootStyle = getComputedStyle(document.documentElement);
+        const bodyStyle = getComputedStyle(document.body);
+        const bgColor =
+            parseCssColor(rootStyle.getPropertyValue("--background-primary")) ??
+            parseCssColor(rootStyle.getPropertyValue("--background-base-lower")) ??
+            parseCssColor(bodyStyle.backgroundColor);
+        if (bgColor) {
+            const [, sat] = rgbToHsl(bgColor);
+            if (sat >= 0.12) {
+                return buildThemePalette(liftBackgroundRgb(bgColor));
+            }
+            // Neutral dark Discord background: softly blend lifted surface with theme accent
+            const blended = mixRgb(liftBackgroundRgb(bgColor), fallbackTheme.primary, 0.45);
+            return buildThemePalette(blended);
+        }
+    } catch {
+        // Ignore style lookup errors
+    }
+
+    return fallbackTheme;
+}
+
+function lerpTriadInPlace(current: PaletteTriad, target: PaletteTriad, factor: number): PaletteTriad {
+    return {
+        primary: mixRgb(current.primary, target.primary, factor),
+        secondary: mixRgb(current.secondary, target.secondary, factor),
+        tertiary: mixRgb(current.tertiary, target.tertiary, factor)
+    };
+}
+
 function queryVisibleRect(selector: string, fallbackRadius: number): RectBox | null {
     const el = document.querySelector(selector);
     if (!(el instanceof HTMLElement)) return null;
@@ -355,6 +563,7 @@ function sampleColor(
     t: number,
     mode: ColorMode,
     theme: PaletteTriad,
+    bg: PaletteTriad,
     custom: PaletteTriad,
     phase: number
 ): Rgb {
@@ -367,6 +576,14 @@ function sampleColor(
 
     if (mode === "aurora" || mode === "cyber" || mode === "ember" || mode === "matrix") {
         return sampleTriad(u, PRESET_PALETTES[mode], phase, 0.1);
+    }
+
+    if (mode === "background") {
+        const shifted = clamp01(u + Math.sin(phase * 0.35) * 0.05);
+        if (shifted < 0.5) {
+            return mixRgb(bg.primary, bg.secondary, shifted * 2);
+        }
+        return mixRgb(bg.secondary, bg.tertiary, (shifted - 0.5) * 2);
     }
 
     if (mode === "custom") {
@@ -510,6 +727,7 @@ function updateAndDrawSparks(
     bassDelta: number,
     colorMode: ColorMode,
     theme: PaletteTriad,
+    bg: PaletteTriad,
     custom: PaletteTriad,
     phase: number,
     alphaScale: number,
@@ -567,7 +785,7 @@ function updateAndDrawSparks(
 
         const progress = p.life / p.maxLife;
         const fade = Math.sin(progress * Math.PI);
-        const col = sampleColor(p.colorT, colorMode, theme, custom, phase);
+        const col = sampleColor(p.colorT, colorMode, theme, bg, custom, phase);
         const coreCol = brightenRgb(col, 0.45);
         const a = clamp01(fade * 0.85 * alphaScale);
 
@@ -596,59 +814,67 @@ function drawEdgeGlow(
     style: VisualStyle,
     colorMode: ColorMode,
     theme: PaletteTriad,
+    bg: PaletteTriad,
     custom: PaletteTriad,
     phase: number,
     alphaScale: number,
-    sizeScale: number
+    sizeScale: number,
+    spreadScale: number
 ) {
-    const cBass = sampleColor(0.12, colorMode, theme, custom, phase);
-    const cMid = sampleColor(0.5, colorMode, theme, custom, phase);
-    const cTreble = sampleColor(0.88, colorMode, theme, custom, phase);
+    const cBass = sampleColor(0.12, colorMode, theme, bg, custom, phase);
+    const cMid = sampleColor(0.5, colorMode, theme, bg, custom, phase);
+    const cTreble = sampleColor(0.88, colorMode, theme, bg, custom, phase);
 
-    // 1. Sleek, low-profile AmbiLight border wash (much tighter so it never crowds content)
+    // 1. Sleek, user-controllable AmbiLight border wash (0% spread = zero hazy wash on non-ambient styles)
     const isAmbient = style === "ambient";
-    const washMul = isAmbient ? 1.0 : style === "pulse" ? 0.55 : 0.44;
-    const sideDepth = (isAmbient ? 16 + bass * 38 + energy * 12 : 7 + bass * 18 + energy * 7) * sizeScale;
-    const tbDepth = (isAmbient ? 13 + (bass * 0.6 + treble * 0.4) * 28 : 5 + (bass * 0.5 + treble * 0.5) * 14) * sizeScale;
-    const baseAlpha = clamp01((0.1 + bass * 0.28 + energy * 0.1) * alphaScale * washMul);
+    const drawWash = isAmbient || spreadScale > 0.01;
+    if (drawWash) {
+        const effSpread = isAmbient ? Math.max(0.28, spreadScale * 1.45) : spreadScale * 1.35;
+        const washMul = isAmbient ? 1.0 : style === "pulse" ? 0.58 : 0.48;
+        const sideDepth = (isAmbient ? 14 + bass * 38 + energy * 12 : 5 + bass * 20 + energy * 8) * sizeScale * effSpread;
+        const tbDepth = (isAmbient ? 11 + (bass * 0.6 + treble * 0.4) * 28 : 4 + (bass * 0.5 + treble * 0.5) * 15) * sizeScale * effSpread;
+        const spreadAlphaMul = isAmbient ? 1 : Math.min(1, 0.35 + spreadScale * 0.85);
+        const baseAlpha = clamp01((0.1 + bass * 0.28 + energy * 0.1) * alphaScale * washMul * spreadAlphaMul);
 
-    // Left edge wash
-    const leftGrad = ctx.createLinearGradient(0, 0, sideDepth, 0);
-    leftGrad.addColorStop(0, rgba(cBass, baseAlpha));
-    leftGrad.addColorStop(0.45, rgba(cMid, baseAlpha * 0.32));
-    leftGrad.addColorStop(1, rgba(cBass, 0));
-    ctx.fillStyle = leftGrad;
-    ctx.fillRect(0, 0, sideDepth, vh);
+        // Left edge wash
+        const leftGrad = ctx.createLinearGradient(0, 0, sideDepth, 0);
+        leftGrad.addColorStop(0, rgba(cBass, baseAlpha));
+        leftGrad.addColorStop(0.45, rgba(cMid, baseAlpha * 0.32));
+        leftGrad.addColorStop(1, rgba(cBass, 0));
+        ctx.fillStyle = leftGrad;
+        ctx.fillRect(0, 0, sideDepth, vh);
 
-    // Right edge wash
-    const rightGrad = ctx.createLinearGradient(vw, 0, vw - sideDepth, 0);
-    rightGrad.addColorStop(0, rgba(cTreble, baseAlpha));
-    rightGrad.addColorStop(0.45, rgba(cMid, baseAlpha * 0.32));
-    rightGrad.addColorStop(1, rgba(cTreble, 0));
-    ctx.fillStyle = rightGrad;
-    ctx.fillRect(vw - sideDepth, 0, sideDepth, vh);
+        // Right edge wash
+        const rightGrad = ctx.createLinearGradient(vw, 0, vw - sideDepth, 0);
+        rightGrad.addColorStop(0, rgba(cTreble, baseAlpha));
+        rightGrad.addColorStop(0.45, rgba(cMid, baseAlpha * 0.32));
+        rightGrad.addColorStop(1, rgba(cTreble, 0));
+        ctx.fillStyle = rightGrad;
+        ctx.fillRect(vw - sideDepth, 0, sideDepth, vh);
 
-    // Top edge wash
-    const topAlpha = clamp01((0.07 + treble * 0.22 + mid * 0.1) * alphaScale * washMul);
-    const topGrad = ctx.createLinearGradient(0, 0, 0, tbDepth);
-    topGrad.addColorStop(0, rgba(cTreble, topAlpha));
-    topGrad.addColorStop(0.48, rgba(cMid, topAlpha * 0.26));
-    topGrad.addColorStop(1, rgba(cTreble, 0));
-    ctx.fillStyle = topGrad;
-    ctx.fillRect(0, 0, vw, tbDepth);
+        // Top edge wash
+        const topAlpha = clamp01((0.07 + treble * 0.22 + mid * 0.1) * alphaScale * washMul * spreadAlphaMul);
+        const topGrad = ctx.createLinearGradient(0, 0, 0, tbDepth);
+        topGrad.addColorStop(0, rgba(cTreble, topAlpha));
+        topGrad.addColorStop(0.48, rgba(cMid, topAlpha * 0.26));
+        topGrad.addColorStop(1, rgba(cTreble, 0));
+        ctx.fillStyle = topGrad;
+        ctx.fillRect(0, 0, vw, tbDepth);
 
-    // Bottom edge wash
-    const botAlpha = clamp01((0.09 + bass * 0.26 + mid * 0.08) * alphaScale * washMul);
-    const botGrad = ctx.createLinearGradient(0, vh, 0, vh - tbDepth);
-    botGrad.addColorStop(0, rgba(cBass, botAlpha));
-    botGrad.addColorStop(0.45, rgba(cMid, botAlpha * 0.28));
-    botGrad.addColorStop(1, rgba(cBass, 0));
-    ctx.fillStyle = botGrad;
-    ctx.fillRect(0, vh - tbDepth, vw, tbDepth);
+        // Bottom edge wash
+        const botAlpha = clamp01((0.09 + bass * 0.26 + mid * 0.08) * alphaScale * washMul * spreadAlphaMul);
+        const botGrad = ctx.createLinearGradient(0, vh, 0, vh - tbDepth);
+        botGrad.addColorStop(0, rgba(cBass, botAlpha));
+        botGrad.addColorStop(0.45, rgba(cMid, botAlpha * 0.28));
+        botGrad.addColorStop(1, rgba(cBass, 0));
+        ctx.fillStyle = botGrad;
+        ctx.fillRect(0, vh - tbDepth, vw, tbDepth);
+    }
 
     if (isAmbient) {
-        // Refined compact corner bass blooms
-        const cornerRadius = Math.min(vw, vh) * (0.11 + bass * 0.075) * sizeScale;
+        // Refined compact corner bass blooms scaled by both size & spread
+        const effSpread = Math.max(0.3, spreadScale * 1.4);
+        const cornerRadius = Math.min(vw, vh) * (0.09 + bass * 0.07) * sizeScale * effSpread;
         const cornerAlpha = clamp01((0.12 + bass * 0.24) * alphaScale);
         const corners: ReadonlyArray<[number, number, Rgb]> = [
             [0, vh, cBass],
@@ -827,7 +1053,7 @@ function drawEdgeGlow(
         const cellW = Math.max(3, Math.round(3.5 * Math.max(0.7, Math.min(1.45, sizeScale))));
         const cellGap = 2;
         const cellStep = cellW + cellGap;
-        const maxCells = Math.max(3, Math.min(9, Math.round(5.6 * sizeScale)));
+        const maxCells = Math.max(2, Math.min(9, Math.round(5.6 * sizeScale)));
 
         for (let i = 0; i < BAND_COUNT; i++) {
             const distFromMid = Math.abs(i - (BAND_COUNT - 1) * 0.5) / ((BAND_COUNT - 1) * 0.5);
@@ -840,7 +1066,7 @@ function drawEdgeGlow(
             if (litCells === 0 && peakCell < 0) continue;
 
             const y = Math.round(padY + i * rowSlot + (rowSlot - cellH) * 0.5);
-            const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, custom, phase);
+            const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, bg, custom, phase);
 
             for (let c = 0; c < litCells; c++) {
                 const depthRatio = maxCells > 1 ? c / (maxCells - 1) : 1;
@@ -874,7 +1100,7 @@ function drawEdgeGlow(
             const val = bars[i];
             const lit = val >= 0.03 ? Math.max(1, Math.min(cornerMaxCells, Math.round(val * cornerMaxCells))) : 0;
             if (lit === 0) continue;
-            const col = sampleColor(i / cornerCols, colorMode, theme, custom, phase);
+            const col = sampleColor(i / cornerCols, colorMode, theme, bg, custom, phase);
             const lx = 10 + i * (pxSize + pxGap);
             const rx = vw - 10 - (i + 1) * (pxSize + pxGap) + pxGap;
             for (let c = 0; c < lit; c++) {
@@ -902,7 +1128,7 @@ function drawEdgeGlow(
         if (val < 0.015 && peak < 0.05) continue;
 
         const y = padY + i * barSlot + (barSlot - barThick) * 0.5;
-        const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, custom, phase);
+        const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, bg, custom, phase);
 
         if (val >= 0.015) {
             const len = 2 + val * maxLen;
@@ -936,7 +1162,7 @@ function drawEdgeGlow(
         if (val < 0.025) continue;
         const h = 2 + val * cornerMaxH;
         const offset = 10 + i * (cornerBarW + cornerGap);
-        const col = sampleColor(i / cornerCount, colorMode, theme, custom, phase);
+        const col = sampleColor(i / cornerCount, colorMode, theme, bg, custom, phase);
         ctx.fillStyle = rgba(col, clamp01((0.28 + val * 0.46) * alphaScale));
 
         roundedRectPath(ctx, offset, vh - h - 2, cornerBarW, h, 1.5);
@@ -957,33 +1183,39 @@ function drawDockWaves(
     style: VisualStyle,
     colorMode: ColorMode,
     theme: PaletteTriad,
+    bg: PaletteTriad,
     custom: PaletteTriad,
     phase: number,
     alphaScale: number,
-    sizeScale: number
+    sizeScale: number,
+    spreadScale: number
 ) {
     const cx = dock.left + dock.width * 0.5;
-    const cBass = sampleColor(0.15, colorMode, theme, custom, phase);
-    const cMid = sampleColor(0.5, colorMode, theme, custom, phase);
-    const cHigh = sampleColor(0.85, colorMode, theme, custom, phase);
+    const cBass = sampleColor(0.15, colorMode, theme, bg, custom, phase);
+    const cMid = sampleColor(0.5, colorMode, theme, bg, custom, phase);
+    const cHigh = sampleColor(0.85, colorMode, theme, bg, custom, phase);
 
-    // 1. Tight bass-reactive elliptical halo glow beneath & behind the Server Dock
-    const haloRx = dock.width * 0.52 + (11 + bass * 13) * sizeScale;
-    const haloRy = dock.height * 0.5 + (8 + bass * 9) * sizeScale;
-    const haloCy = dock.bottom - dock.height * 0.28;
+    // 1. User-controllable elliptical halo glow beneath & behind the Server Dock
+    if (style === "ambient" || spreadScale > 0.01) {
+        const effSpread = style === "ambient" ? Math.max(0.35, spreadScale * 1.4) : spreadScale * 1.35;
+        const haloRx = dock.width * 0.51 + (10 + bass * 13) * sizeScale * effSpread;
+        const haloRy = dock.height * 0.48 + (7 + bass * 9) * sizeScale * effSpread;
+        const haloCy = dock.bottom - dock.height * 0.28;
+        const haloOpacity = style === "ambient" ? 1 : Math.min(1, 0.3 + spreadScale * 0.9);
 
-    ctx.save();
-    ctx.translate(cx, haloCy);
-    ctx.scale(1, haloRy / Math.max(1, haloRx));
-    const haloGrad = ctx.createRadialGradient(0, 0, haloRx * 0.12, 0, 0, haloRx);
-    haloGrad.addColorStop(0, rgba(cBass, clamp01((0.2 + bass * 0.3) * alphaScale)));
-    haloGrad.addColorStop(0.55, rgba(cMid, clamp01((0.1 + energy * 0.16) * alphaScale)));
-    haloGrad.addColorStop(1, rgba(cHigh, 0));
-    ctx.fillStyle = haloGrad;
-    ctx.beginPath();
-    ctx.arc(0, 0, haloRx, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+        ctx.save();
+        ctx.translate(cx, haloCy);
+        ctx.scale(1, haloRy / Math.max(1, haloRx));
+        const haloGrad = ctx.createRadialGradient(0, 0, haloRx * 0.12, 0, 0, haloRx);
+        haloGrad.addColorStop(0, rgba(cBass, clamp01((0.2 + bass * 0.3) * alphaScale * haloOpacity)));
+        haloGrad.addColorStop(0.55, rgba(cMid, clamp01((0.1 + energy * 0.16) * alphaScale * haloOpacity)));
+        haloGrad.addColorStop(1, rgba(cHigh, 0));
+        ctx.fillStyle = haloGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, haloRx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
 
     // Crisp glowing rim outline around the dock container
     const rimGrad = ctx.createLinearGradient(dock.left, dock.top, dock.right, dock.top);
@@ -1032,7 +1264,7 @@ function drawDockWaves(
         const pxW = Math.max(2.5, Math.min(4.5, Math.floor(slotW * 0.6)));
         const pxH = Math.max(2, Math.round(2.6 * Math.max(0.75, Math.min(1.35, sizeScale))));
         const pxGap = 1.6;
-        const maxCells = Math.max(3, Math.min(7, Math.round(4.4 * sizeScale)));
+        const maxCells = Math.max(2, Math.min(7, Math.round(4.4 * sizeScale)));
 
         for (let i = 0; i < totalCols; i++) {
             const distCenter = Math.abs(i - (totalCols - 1) * 0.5) / ((totalCols - 1) * 0.5);
@@ -1044,7 +1276,7 @@ function drawDockWaves(
             if (lit === 0 && peakIdx < 0) continue;
 
             const x = Math.round(spanLeft + i * slotW + (slotW - pxW) * 0.5);
-            const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, custom, phase);
+            const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, bg, custom, phase);
 
             for (let c = 0; c < lit; c++) {
                 const ratio = maxCells > 1 ? c / (maxCells - 1) : 1;
@@ -1087,7 +1319,7 @@ function drawDockWaves(
             if (val < 0.02 && peak < 0.05) continue;
 
             const x = spanLeft + i * slotW + (slotW - barW) * 0.5;
-            const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, custom, phase);
+            const col = sampleColor(bandIdx / (BAND_COUNT - 1), colorMode, theme, bg, custom, phase);
 
             if (val >= 0.02) {
                 const h = 1.8 + val * maxRise;
@@ -1169,26 +1401,32 @@ function drawPlayerCardSpectrum(
     style: VisualStyle,
     colorMode: ColorMode,
     theme: PaletteTriad,
+    bg: PaletteTriad,
     custom: PaletteTriad,
     phase: number,
     alphaScale: number,
-    sizeScale: number
+    sizeScale: number,
+    spreadScale: number
 ) {
     ctx.save();
     roundedRectPath(ctx, player.left, player.top, player.width, player.height, player.radius);
     ctx.clip();
 
-    const maxH = Math.max(8, Math.min(player.height * 0.26, 23 * sizeScale));
-    const cBass = sampleColor(0.14, colorMode, theme, custom, phase);
-    const cMid = sampleColor(0.52, colorMode, theme, custom, phase);
-    const cHigh = sampleColor(0.86, colorMode, theme, custom, phase);
+    const maxH = Math.max(6, Math.min(player.height * 0.26, 23 * sizeScale));
+    const cBass = sampleColor(0.14, colorMode, theme, bg, custom, phase);
+    const cMid = sampleColor(0.52, colorMode, theme, bg, custom, phase);
+    const cHigh = sampleColor(0.86, colorMode, theme, bg, custom, phase);
 
-    // Subtle compact bottom bass wash inside the card
-    const washGrad = ctx.createLinearGradient(0, player.bottom, 0, player.bottom - maxH * 1.15);
-    washGrad.addColorStop(0, rgba(cBass, clamp01((0.1 + bass * 0.16) * alphaScale)));
-    washGrad.addColorStop(1, rgba(cBass, 0));
-    ctx.fillStyle = washGrad;
-    ctx.fillRect(player.left, player.bottom - maxH * 1.15, player.width, maxH * 1.15);
+    // Subtle bottom bass wash inside the card (respects spreadScale)
+    if (style === "ambient" || spreadScale > 0.01) {
+        const washOpacity = style === "ambient" ? 1 : Math.min(1, 0.35 + spreadScale * 0.85);
+        const washH = maxH * (0.75 + spreadScale * 0.55);
+        const washGrad = ctx.createLinearGradient(0, player.bottom, 0, player.bottom - washH);
+        washGrad.addColorStop(0, rgba(cBass, clamp01((0.1 + bass * 0.16) * alphaScale * washOpacity)));
+        washGrad.addColorStop(1, rgba(cBass, 0));
+        ctx.fillStyle = washGrad;
+        ctx.fillRect(player.left, player.bottom - washH, player.width, washH);
+    }
 
     if (style === "ambient") {
         ctx.restore();
@@ -1227,7 +1465,7 @@ function drawPlayerCardSpectrum(
             if (lit === 0 && peakIdx < 0) continue;
 
             const x = Math.round(player.left + padX + i * slotW + (slotW - pxW) * 0.5);
-            const col = sampleColor(i / (colCount - 1), colorMode, theme, custom, phase);
+            const col = sampleColor(i / (colCount - 1), colorMode, theme, bg, custom, phase);
 
             for (let c = 0; c < lit; c++) {
                 const y = Math.round(player.bottom - 1 - (c + 1) * (pxH + pxGap) + pxGap);
@@ -1258,7 +1496,7 @@ function drawPlayerCardSpectrum(
             if (val < 0.02 && peak < 0.05) continue;
 
             const x = player.left + padX + i * slotW + (slotW - barW) * 0.5;
-            const col = sampleColor(i / (barCount - 1), colorMode, theme, custom, phase);
+            const col = sampleColor(i / (barCount - 1), colorMode, theme, bg, custom, phase);
 
             if (val >= 0.02) {
                 const h = 1.5 + val * maxH;
@@ -1387,12 +1625,28 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
         let cachedSecondaryHex = "";
         let cachedCustomPalette = buildCustomPalette(DEFAULT_CUSTOM_PRIMARY, DEFAULT_CUSTOM_SECONDARY);
 
+        let bgSampleCanvas: HTMLCanvasElement | null = null;
+        let bgSampleCtx: CanvasRenderingContext2D | null = null;
+        const getBgSampleCtx = (): CanvasRenderingContext2D | null => {
+            if (!bgSampleCanvas) {
+                bgSampleCanvas = document.createElement("canvas");
+                bgSampleCanvas.width = BG_SAMPLE_SIZE;
+                bgSampleCanvas.height = BG_SAMPLE_SIZE;
+                bgSampleCtx = bgSampleCanvas.getContext("2d", { willReadFrequently: true });
+            }
+            return bgSampleCtx;
+        };
+
+        const initialTheme = readThemePalette();
         const layout: LayoutCache = {
             dock: null,
             player: null,
-            theme: readThemePalette(),
+            theme: initialTheme,
+            bgTarget: initialTheme,
+            bgCurrent: initialTheme,
             musicPlaying: checkMusicPlaying(),
             lastRectAt: 0,
+            lastBgSampleAt: 0,
             lastMusicAt: 0
         };
 
@@ -1716,8 +1970,23 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
             ctx.clearRect(0, 0, cachedW, cachedH);
             canvasIsClear = false;
 
+            // Periodically sample background image/video/Aurora/theme when in Background Match mode
+            if (cfg.colorMode === "background") {
+                if (now - layout.lastBgSampleAt >= BG_SAMPLE_MS || layout.lastBgSampleAt === 0) {
+                    const firstSample = layout.lastBgSampleAt === 0;
+                    layout.lastBgSampleAt = now;
+                    layout.bgTarget = readBackgroundPalette(getBgSampleCtx(), layout.theme);
+                    if (firstSample) {
+                        layout.bgCurrent = layout.bgTarget;
+                    }
+                } else {
+                    layout.bgCurrent = lerpTriadInPlace(layout.bgCurrent, layout.bgTarget, 0.12);
+                }
+            }
+
             const alphaScale = Math.max(0.15, Math.min(1, (cfg.intensity || 65) / 100));
-            const sizeScale = Math.max(0.45, Math.min(1.9, (cfg.sizeScale || 85) / 100));
+            const sizeScale = Math.max(0.25, Math.min(1.8, (cfg.sizeScale || 75) / 100));
+            const spreadScale = Math.max(0, Math.min(1, (Number.isFinite(cfg.edgeSpread) ? cfg.edgeSpread : 35) / 100));
             const phase = now * 0.001;
 
             if (cfg.showEdgeGlow) {
@@ -1734,10 +2003,12 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                     cfg.visualStyle,
                     cfg.colorMode,
                     layout.theme,
+                    layout.bgCurrent,
                     cachedCustomPalette,
                     phase,
                     alphaScale,
-                    sizeScale
+                    sizeScale,
+                    spreadScale
                 );
             }
 
@@ -1752,10 +2023,12 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                     cfg.visualStyle,
                     cfg.colorMode,
                     layout.theme,
+                    layout.bgCurrent,
                     cachedCustomPalette,
                     phase,
                     alphaScale,
-                    sizeScale
+                    sizeScale,
+                    spreadScale
                 );
             }
 
@@ -1769,10 +2042,12 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                     cfg.visualStyle,
                     cfg.colorMode,
                     layout.theme,
+                    layout.bgCurrent,
                     cachedCustomPalette,
                     phase,
                     alphaScale,
-                    sizeScale
+                    sizeScale,
+                    spreadScale
                 );
             }
 
@@ -1789,6 +2064,7 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
                     bassDelta,
                     cfg.colorMode,
                     layout.theme,
+                    layout.bgCurrent,
                     cachedCustomPalette,
                     phase,
                     alphaScale,
@@ -1804,6 +2080,8 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
             cancelAnimationFrame(rafId);
             window.removeEventListener("resize", handleResize);
             stopWindowsAudio();
+            bgSampleCanvas = null;
+            bgSampleCtx = null;
             void getNative()?.stopAudioCapture?.().catch(() => {});
             ctx.clearRect(0, 0, cachedW || canvas.width, cachedH || canvas.height);
             resetAudioSpectrumBus();
