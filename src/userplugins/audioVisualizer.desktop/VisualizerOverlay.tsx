@@ -2,7 +2,7 @@ import { isLiteBackgroundPaused } from "@userplugins/liteMode";
 import { SpotifyStore } from "@userplugins/musicControls.desktop/spotifyStore";
 import { getChameleonSwatch } from "@userplugins/themePalette";
 import type { PluginNative } from "@utils/types";
-import { RunningGameStore, useEffect, useRef, useState } from "@webpack/common";
+import { ApplicationStreamingStore, RunningGameStore, useEffect, useRef, useState } from "@webpack/common";
 
 import { audioSpectrumBus, BAND_COUNT, resetAudioSpectrumBus } from "./bus";
 import type { AudioFocusMode, NativeAudioFrame } from "./native";
@@ -34,6 +34,7 @@ export interface VisualizerConfig {
     showPlayerBars: boolean;
     syncAuroraShader: boolean;
     pauseInGames: boolean;
+    pauseOnStream: boolean;
 }
 
 type Rgb = readonly [number, number, number];
@@ -2043,20 +2044,35 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
     const [docHidden, setDocHidden] = useState<boolean>(() => document.hidden);
     const [litePaused, setLitePaused] = useState<boolean>(() => isLiteBackgroundPaused());
     const [gameRunning, setGameRunning] = useState<boolean>(() => detectRunningGame());
+    const [streamActive, setStreamActive] = useState<boolean>(() =>
+        Boolean(
+            ApplicationStreamingStore?.getCurrentUserActiveStream?.()
+            || (ApplicationStreamingStore?.getAllActiveStreams?.()?.length ?? 0) > 0
+        )
+    );
 
     useEffect(() => {
         const onVisibility = () => setDocHidden(document.hidden);
         const onLiteChange = () => setLitePaused(isLiteBackgroundPaused());
         const onGameChange = () => setGameRunning(detectRunningGame());
+        const onStreamChange = () =>
+            setStreamActive(
+                Boolean(
+                    ApplicationStreamingStore?.getCurrentUserActiveStream?.()
+                    || (ApplicationStreamingStore?.getAllActiveStreams?.()?.length ?? 0) > 0
+                )
+            );
 
         document.addEventListener("visibilitychange", onVisibility);
         window.addEventListener("ewog:litemod-changed", onLiteChange);
         RunningGameStore?.addChangeListener?.(onGameChange);
+        ApplicationStreamingStore?.addChangeListener?.(onStreamChange);
 
         return () => {
             document.removeEventListener("visibilitychange", onVisibility);
             window.removeEventListener("ewog:litemod-changed", onLiteChange);
             RunningGameStore?.removeChangeListener?.(onGameChange);
+            ApplicationStreamingStore?.removeChangeListener?.(onStreamChange);
         };
     }, []);
 
@@ -2064,7 +2080,8 @@ export function VisualizerOverlay({ config }: { config: VisualizerConfig; }) {
         config.active &&
         !docHidden &&
         !litePaused &&
-        !(config.pauseInGames && gameRunning);
+        !(config.pauseInGames && gameRunning) &&
+        !(config.pauseOnStream && streamActive);
 
     useEffect(() => {
         if (!shouldRun || config.captureMode === "rhythmic") return;

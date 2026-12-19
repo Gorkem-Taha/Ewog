@@ -156,6 +156,11 @@ const settings = definePluginSettings({
         type: OptionType.BOOLEAN,
         description: "Automatically pause audio capture and animations while a game is running or LiteMode is active.",
         default: true
+    },
+    pauseOnStream: {
+        type: OptionType.BOOLEAN,
+        description: "Automatically pause audio capture and animations while streaming or watching a live stream.",
+        default: true
     }
 });
 
@@ -808,7 +813,8 @@ function AudioVisualizerRoot() {
         "showDockWaves",
         "showPlayerBars",
         "syncAuroraShader",
-        "pauseInGames"
+        "pauseInGames",
+        "pauseOnStream"
     ]);
 
     return (
@@ -830,7 +836,8 @@ function AudioVisualizerRoot() {
                 showDockWaves: Boolean(state.showDockWaves),
                 showPlayerBars: Boolean(state.showPlayerBars),
                 syncAuroraShader: Boolean(state.syncAuroraShader),
-                pauseInGames: Boolean(state.pauseInGames)
+                pauseInGames: Boolean(state.pauseInGames),
+                pauseOnStream: Boolean(state.pauseOnStream)
             }}
         />
     );

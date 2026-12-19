@@ -1219,6 +1219,10 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
             pauseInGames: {
                 name: "Oyunda / LiteMode'da Otomatik Duraklat",
                 description: "Bir oyun çalışırken veya LiteMode aktifken ses yakalamayı ve animasyonları %0 yük için duraklat."
+            },
+            pauseOnStream: {
+                name: "Yayındayken Otomatik Duraklat",
+                description: "Ekran paylaşımı yaparken veya canlı yayın izlerken ses yakalamayı ve animasyonları duraklat."
             }
         }
     },
