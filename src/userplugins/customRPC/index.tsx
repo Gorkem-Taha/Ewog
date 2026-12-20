@@ -409,7 +409,19 @@ export default definePlugin({
     authors: [EwogDevs.OWog],
     tags: ["Appearance", "Utility"],
     enabledByDefault: false,
+    requiresRestart: false,
     settings,
+
+    // Discord hides Rich Presence buttons when viewing your own profile; disable that check so you can see them too.
+    patches: [
+        {
+            find: ".USER_PROFILE_ACTIVITY_BUTTONS),",
+            replacement: {
+                match: /\.getId\(\)===\i\.id/,
+                replace: "$& && false"
+            }
+        }
+    ],
 
     flux: {
         CONNECTION_OPEN() {

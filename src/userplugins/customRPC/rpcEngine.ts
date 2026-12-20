@@ -54,6 +54,7 @@ export interface RpcActivityPayload {
     application_id: string;
     name: string;
     type: RpcActivityType;
+    flags: number;
     details?: string;
     state?: string;
     url?: string;
@@ -426,7 +427,8 @@ export async function applyCustomRpc(
     const activity: RpcActivityPayload = {
         application_id: appId,
         name,
-        type: activityType
+        type: activityType,
+        flags: 1 << 0
     };
 
     if (activityType === 1) {
@@ -457,12 +459,16 @@ export async function applyCustomRpc(
 
     const largeText = clampString(config.largeText, 128);
     const smallText = clampString(config.smallText, 128);
-    if (largeRes.asset || largeText || smallRes.asset || smallText) {
+    if (largeRes.asset || smallRes.asset) {
         activity.assets = {};
-        if (largeRes.asset) activity.assets.large_image = largeRes.asset;
-        if (largeText) activity.assets.large_text = largeText;
-        if (smallRes.asset) activity.assets.small_image = smallRes.asset;
-        if (smallText) activity.assets.small_text = smallText;
+        if (largeRes.asset) {
+            activity.assets.large_image = largeRes.asset;
+            if (largeText) activity.assets.large_text = largeText;
+        }
+        if (smallRes.asset) {
+            activity.assets.small_image = smallRes.asset;
+            if (smallText) activity.assets.small_text = smallText;
+        }
     }
 
     const partySize = parsePartySize(config.partySize, config.partyMax);
