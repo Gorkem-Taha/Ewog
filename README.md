@@ -102,7 +102,7 @@ All 89 plugins live in `src/userplugins/` and can be turned on, off, or configur
 | Plugin | Default | Description |
 | --- | :---: | --- |
 | **MusicControls** | On | Adds a music player for Spotify and system media sessions, with playlists, synced lyrics from LRCLIB, and optional speech Auto-Ducking. |
-| **AudioVisualizer** | On | Real-time FFT audio visualizer along the app borders, bottom Server Dock, MusicControls card, and WebGL Aurora shader, with 5 styles (Wave, Pixel LED, Bars, Pulse, Ambient), 8 palettes (incl. live wallpaper color match & custom dual color picker), Smart Audio Focus, Automatic Gain Control, compact size/spread sliders, 20/24/30 FPS selector, and live quick-customize popover. |
+| **AudioVisualizer** | On | Real-time FFT audio visualizer along the app borders, bottom Server Dock, MusicControls card, and WebGL Aurora shader, with 5 styles (Wave, Pixel LED, Bars, Pulse, Ambient), 8 palettes (incl. live wallpaper color match & custom dual color picker), Smart Audio Focus, Automatic Gain Control, auto-pause during streams/games, compact size/spread sliders, 20/24/30 FPS selector, and live quick-customize popover. |
 | **QuickKeybinds** | On | Assigns custom global (in-game) or in-app keyboard shortcuts for self-mute, deafen, camera toggle, voice disconnect, Push-to-Talk, Krisp, Stream Privacy, and Ewog panels. |
 | **VoiceActivityLog** | On | Logs joins, leaves, moves, mutes, cameras, and streams per channel with automatic old-log pruning, a session-scoped live drawer, and rapid join/leave flags. |
 | **ScreenRecorder** | On | Takes screenshots with `Alt+Shift+S` and records `.webm` video with `Alt+Shift+R`, with separate microphone and system audio options. |
@@ -110,7 +110,7 @@ All 89 plugins live in `src/userplugins/` and can be turned on, off, or configur
 | **VoiceFriendsTracker** | On | Shows friends currently in voice, grouped by server and channel. |
 | **VoiceVolumeMemory** | On | Remembers the volume you set for each user and reapplies it in voice. |
 | **StreamViewers** | On | Shows who is watching below the Go Live panel while you share your screen. |
-| **ActivityToggle** | On | Adds an activity sharing button next to mute and deafen. |
+| **ActivityToggle** | On | Adds an activity sharing toggle next to mute/deafen and lets you hide specific games or all real games (while keeping `CustomRPC` and Spotify visible) across Linux arRPC and Windows. |
 | **VoiceTimer** | Off | Shows how long each participant has been connected. |
 | **WatchlistAlerts** | Off | Notifies you when selected users join voice, stream, start a game, or come online. |
 | **VoiceFollow** | On | Follows a user you select between voice channels, with adjustable delay and permission checks. |
