@@ -29,8 +29,14 @@ export const PLUGIN_TR_LOCALE: Record<string, PluginLocaleEntry> = {
         }
     },
     ActivityToggle: {
-        name: "Etkinlik Paylaşım Düğmesi",
-        description: "Sustur ve sağırlaştır düğmelerinin yanına oyun/etkinlik durumunu tek tıkla açıp kapatan bir düğme ekler."
+        name: "Etkinlik Paylaşımı ve Oyun Gizleme",
+        description: "Sustur/sağırlaştır yanına etkinlik paylaşım düğmesi ekler; belirli oyunları veya tüm gerçek oyunları (CustomRPC ve Spotify kalacak şekilde) Linux arRPC ve Windows'ta tek tıkla gizlemeni sağlar.",
+        settings: {
+            hiddenGamesManager: {
+                name: "Oyun Gizleme Yöneticisi",
+                description: "Gizlenen oyun/uygulama listesini ve 'Tüm oyunları gizle (CustomRPC kalsın)' ayarını yönet."
+            }
+        }
     },
     AutoBackup: {
         name: "Otomatik Yedekleme",
